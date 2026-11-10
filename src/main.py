@@ -3,19 +3,26 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 import pico2d
 import pico2d.pico2d as pico2d_backend
 
 from entities.player import Player
+from stages.tile_map import TileMap
 
 
 VIRTUAL_WIDTH = 800
 VIRTUAL_HEIGHT = 600
 LOGIC_FPS = 60
 RENDER_FPS_LIMIT = 144
+TILE_SIZE = 40
 
-player = Player(VIRTUAL_WIDTH / 2, VIRTUAL_HEIGHT / 2, VIRTUAL_WIDTH, VIRTUAL_HEIGHT)
+stage = TileMap.from_file(
+    Path(__file__).parent / "stages" / "test_map.txt",
+    TILE_SIZE,
+)
+player = Player(*stage.player_start_position(), VIRTUAL_WIDTH, VIRTUAL_HEIGHT)
 
 
 def handle_events() -> bool:
@@ -37,6 +44,7 @@ def update(delta_time: float) -> None:
 def render() -> None:
     """Draw the current game state."""
     pico2d.clear_canvas()
+    stage.draw()
     player.draw()
     pico2d.update_canvas()
 
