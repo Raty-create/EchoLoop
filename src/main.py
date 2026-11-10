@@ -22,7 +22,12 @@ stage = TileMap.from_file(
     Path(__file__).parent / "stages" / "test_map.txt",
     TILE_SIZE,
 )
-player = Player(*stage.player_start_position(), VIRTUAL_WIDTH, VIRTUAL_HEIGHT)
+player = Player(
+    *stage.player_start_position(),
+    VIRTUAL_WIDTH,
+    VIRTUAL_HEIGHT,
+    stage.is_solid_at,
+)
 
 
 def handle_events() -> bool:

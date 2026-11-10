@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 import pico2d
 
@@ -13,11 +14,19 @@ class Player:
     SIZE = 24
     SPEED = 240.0
 
-    def __init__(self, x: float, y: float, canvas_width: int, canvas_height: int) -> None:
+    def __init__(
+        self,
+        x: float,
+        y: float,
+        canvas_width: int,
+        canvas_height: int,
+        is_solid_at: Callable[[float, float], bool] | None = None,
+    ) -> None:
         self.x = x
         self.y = y
         self._canvas_width = canvas_width
         self._canvas_height = canvas_height
+        self._is_solid_at = is_solid_at
         self._pressed_keys: set[int] = set()
 
     def handle_key_event(self, event_type: int, key: int) -> None:
@@ -49,12 +58,29 @@ class Player:
             return
 
         direction_length = math.hypot(horizontal, vertical)
-        self.x += horizontal / direction_length * self.SPEED * delta_time
-        self.y += vertical / direction_length * self.SPEED * delta_time
+        movement_x = horizontal / direction_length * self.SPEED * delta_time
+        movement_y = vertical / direction_length * self.SPEED * delta_time
+
+        if self._can_move_to(self.x + movement_x, self.y):
+            self.x += movement_x
+        if self._can_move_to(self.x, self.y + movement_y):
+            self.y += movement_y
 
         half_size = self.SIZE / 2
         self.x = max(half_size, min(self.x, self._canvas_width - half_size))
         self.y = max(half_size, min(self.y, self._canvas_height - half_size))
+
+    def _can_move_to(self, x: float, y: float) -> bool:
+        """Return whether the player's four corners avoid solid tiles."""
+        if self._is_solid_at is None:
+            return True
+
+        half_size = self.SIZE / 2
+        return not any(
+            self._is_solid_at(corner_x, corner_y)
+            for corner_x in (x - half_size, x + half_size)
+            for corner_y in (y - half_size, y + half_size)
+        )
 
     def draw(self) -> None:
         """Draw the player as a temporary visible placeholder."""
