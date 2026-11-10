@@ -17,9 +17,19 @@ class Stage1:
         self.tile_map = tile_map
         self.has_key = False
         self.is_complete = False
+        switches = tile_map._find_tiles(tile_map.SWITCH)
+        doors = tile_map._find_tiles(tile_map.DOOR)
+        if len(switches) != 1 or len(doors) != 1:
+            raise ValueError("Stage 1 must contain exactly one switch and door.")
+        self.switch_position = switches[0]
+        self.door_position = doors[0]
+        self.door_open = False
 
     def update(self, player: Player) -> None:
         """Collect the key and complete the stage at the unlocked exit."""
+        self.door_open = player.is_interacting and self._near_tile(
+            player, self.switch_position
+        )
         if not self.has_key and self._near_tile(player, self.tile_map.key_position):
             self.has_key = True
 
@@ -35,4 +45,5 @@ class Stage1:
         self.tile_map.draw(
             key_collected=self.has_key,
             exit_unlocked=self.has_key,
+            door_open=self.door_open,
         )
