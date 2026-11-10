@@ -8,11 +8,13 @@ import pico2d
 
 
 class TileMap:
-    """A rectangular map made from wall, floor, and player-start tiles."""
+    """A rectangular map made from walls, floors, and stage objects."""
 
     WALL = "#"
     FLOOR = "."
     PLAYER_START = "P"
+    KEY = "K"
+    EXIT = "E"
 
     def __init__(self, rows: list[str], tile_size: int) -> None:
         if not rows or any(len(row) != len(rows[0]) for row in rows):
@@ -32,6 +34,22 @@ class TileMap:
         self.width = len(rows[0])
         self.height = len(rows)
         self.player_start = starts[0]
+
+        keys = self._find_tiles(self.KEY)
+        exits = self._find_tiles(self.EXIT)
+        if len(keys) != 1 or len(exits) != 1:
+            raise ValueError("Tile map must contain exactly one key and exit.")
+
+        self.key_position = keys[0]
+        self.exit_position = exits[0]
+
+    def _find_tiles(self, tile_type: str) -> list[tuple[int, int]]:
+        return [
+            (column, row)
+            for row, tiles in enumerate(self.rows)
+            for column, tile in enumerate(tiles)
+            if tile == tile_type
+        ]
 
     @classmethod
     def from_file(cls, path: Path, tile_size: int) -> TileMap:
@@ -59,13 +77,25 @@ class TileMap:
         row = int(y // self.tile_size)
         return self.is_wall_at(column, row)
 
+    def position_for_tile(self, tile: tuple[int, int]) -> tuple[float, float]:
+        """Return the world-space center of a map tile."""
+        column, row = tile
+        return (
+            (column + 0.5) * self.tile_size,
+            (self.height - row - 0.5) * self.tile_size,
+        )
+
     def draw(self) -> None:
         """Draw floor and wall tiles."""
         for row, tiles in enumerate(self.rows):
             y = (self.height - row - 0.5) * self.tile_size
             for column, tile in enumerate(tiles):
                 x = (column + 0.5) * self.tile_size
-                color = (45, 50, 65) if tile == self.WALL else (25, 30, 40)
+                color = {
+                    self.WALL: (45, 50, 65),
+                    self.KEY: (230, 190, 40),
+                    self.EXIT: (50, 180, 90),
+                }.get(tile, (25, 30, 40))
                 pico2d.draw_rectangle(
                     x - self.tile_size / 2,
                     y - self.tile_size / 2,
