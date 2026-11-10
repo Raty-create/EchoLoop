@@ -47,6 +47,18 @@ class TileMap:
             (self.height - row - 0.5) * self.tile_size,
         )
 
+    def is_wall_at(self, column: int, row: int) -> bool:
+        """Return whether a tile coordinate contains a wall."""
+        if not 0 <= column < self.width or not 0 <= row < self.height:
+            return True
+        return self.rows[self.height - row - 1][column] == self.WALL
+
+    def is_solid_at(self, x: float, y: float) -> bool:
+        """Return whether a world position is inside a wall tile."""
+        column = int(x // self.tile_size)
+        row = int(y // self.tile_size)
+        return self.is_wall_at(column, row)
+
     def draw(self) -> None:
         """Draw floor and wall tiles."""
         for row, tiles in enumerate(self.rows):
