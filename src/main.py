@@ -7,8 +7,8 @@ import time
 import pico2d
 
 
-WINDOW_WIDTH = 800
-WINDOW_HEIGHT = 600
+VIRTUAL_WIDTH = 800
+VIRTUAL_HEIGHT = 600
 LOGIC_FPS = 60
 RENDER_FPS_LIMIT = 144
 
@@ -33,6 +33,27 @@ def render() -> None:
     pico2d.update_canvas()
 
 
+def open_fullscreen_canvas() -> None:
+    """Open a desktop-sized fullscreen canvas with a fixed logical resolution."""
+    pico2d.open_canvas(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, sync=False)
+
+    if (
+        pico2d.SDL_SetWindowFullscreen(
+            pico2d.window, pico2d.SDL_WINDOW_FULLSCREEN_DESKTOP
+        )
+        != 0
+    ):
+        raise RuntimeError("Unable to switch to desktop fullscreen mode.")
+
+    if (
+        pico2d.SDL_RenderSetLogicalSize(
+            pico2d.renderer, VIRTUAL_WIDTH, VIRTUAL_HEIGHT
+        )
+        != 0
+    ):
+        raise RuntimeError("Unable to configure the fullscreen logical resolution.")
+
+
 def run() -> None:
     """Run the fixed-step game loop until the window is closed."""
     logic_step = 1.0 / LOGIC_FPS
@@ -41,7 +62,7 @@ def run() -> None:
     previous_time = time.perf_counter()
     running = True
 
-    pico2d.open_canvas(WINDOW_WIDTH, WINDOW_HEIGHT, sync=False)
+    open_fullscreen_canvas()
     try:
         while running:
             current_time = time.perf_counter()
