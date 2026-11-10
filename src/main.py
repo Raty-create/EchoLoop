@@ -28,7 +28,7 @@ player = Player(
     *stage_map.player_start_position(),
     VIRTUAL_WIDTH,
     VIRTUAL_HEIGHT,
-    stage_map.is_solid_at,
+    lambda x, y: stage_map.is_solid_at(x, y, stage.door_open),
 )
 
 
