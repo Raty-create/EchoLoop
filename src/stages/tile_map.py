@@ -15,6 +15,8 @@ class TileMap:
     PLAYER_START = "P"
     KEY = "K"
     EXIT = "E"
+    SWITCH = "S"
+    DOOR = "D"
 
     def __init__(self, rows: list[str], tile_size: int) -> None:
         if not rows or any(len(row) != len(rows[0]) for row in rows):
@@ -65,17 +67,18 @@ class TileMap:
             (self.height - row - 0.5) * self.tile_size,
         )
 
-    def is_wall_at(self, column: int, row: int) -> bool:
+    def is_wall_at(self, column: int, row: int, door_open: bool = False) -> bool:
         """Return whether a tile coordinate contains a wall."""
         if not 0 <= column < self.width or not 0 <= row < self.height:
             return True
-        return self.rows[self.height - row - 1][column] == self.WALL
+        tile = self.rows[self.height - row - 1][column]
+        return tile == self.WALL or (tile == self.DOOR and not door_open)
 
-    def is_solid_at(self, x: float, y: float) -> bool:
+    def is_solid_at(self, x: float, y: float, door_open: bool = False) -> bool:
         """Return whether a world position is inside a wall tile."""
         column = int(x // self.tile_size)
         row = int(y // self.tile_size)
-        return self.is_wall_at(column, row)
+        return self.is_wall_at(column, row, door_open)
 
     def position_for_tile(self, tile: tuple[int, int]) -> tuple[float, float]:
         """Return the world-space center of a map tile."""
@@ -85,7 +88,12 @@ class TileMap:
             (self.height - row - 0.5) * self.tile_size,
         )
 
-    def draw(self, key_collected: bool = False, exit_unlocked: bool = False) -> None:
+    def draw(
+        self,
+        key_collected: bool = False,
+        exit_unlocked: bool = False,
+        door_open: bool = False,
+    ) -> None:
         """Draw floor and stage objects."""
         for row, tiles in enumerate(self.rows):
             y = (self.height - row - 0.5) * self.tile_size
@@ -93,10 +101,14 @@ class TileMap:
                 x = (column + 0.5) * self.tile_size
                 if tile == self.KEY and key_collected:
                     tile = self.FLOOR
+                if tile == self.DOOR and door_open:
+                    tile = self.FLOOR
                 color = {
                     self.WALL: (45, 50, 65),
                     self.KEY: (230, 190, 40),
                     self.EXIT: (70, 220, 110) if exit_unlocked else (50, 100, 70),
+                    self.SWITCH: (220, 150, 40),
+                    self.DOOR: (150, 60, 170),
                 }.get(tile, (25, 30, 40))
                 pico2d.draw_rectangle(
                     x - self.tile_size / 2,
