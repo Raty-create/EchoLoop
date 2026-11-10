@@ -28,6 +28,7 @@ class Player:
         self._canvas_height = canvas_height
         self._is_solid_at = is_solid_at
         self._pressed_keys: set[int] = set()
+        self.is_interacting = False
 
     def handle_key_event(self, event_type: int, key: int) -> None:
         """Update the set of currently pressed movement keys."""
@@ -37,6 +38,12 @@ class Player:
             pico2d.SDLK_LEFT,
             pico2d.SDLK_RIGHT,
         }
+        if key == pico2d.SDLK_SPACE:
+            if event_type == pico2d.SDL_KEYDOWN:
+                self.is_interacting = True
+            elif event_type == pico2d.SDL_KEYUP:
+                self.is_interacting = False
+            return
         if key not in movement_keys:
             return
 
