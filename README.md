@@ -18,3 +18,13 @@ EchoLoop/
 ```
 
 개발이 진행되면 `src`와 `assets` 아래에 기능 또는 리소스 종류별 하위 폴더를 추가합니다. 기획서와 발표 자료는 `docs/presentations`에 보관합니다.
+
+## 실행
+
+Python과 `pico2d`를 설치한 뒤 다음 명령으로 기본 게임 루프를 실행합니다.
+
+```powershell
+python src/main.py
+```
+
+게임 창에서 `Esc`를 누르면 종료됩니다.

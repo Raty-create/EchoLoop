@@ -1,0 +1,67 @@
+"""EchoLoop application entry point."""
+
+from __future__ import annotations
+
+import time
+
+import pico2d
+
+
+WINDOW_WIDTH = 800
+WINDOW_HEIGHT = 600
+LOGIC_FPS = 60
+RENDER_FPS_LIMIT = 144
+
+
+def handle_events() -> bool:
+    """Return whether the application should continue running."""
+    for event in pico2d.get_events():
+        if event.type == pico2d.SDL_QUIT:
+            return False
+        if event.type == pico2d.SDL_KEYDOWN and event.key == pico2d.SDLK_ESCAPE:
+            return False
+    return True
+
+
+def update(_delta_time: float) -> None:
+    """Advance game logic by one fixed timestep."""
+
+
+def render() -> None:
+    """Draw the current game state."""
+    pico2d.clear_canvas()
+    pico2d.update_canvas()
+
+
+def run() -> None:
+    """Run the fixed-step game loop until the window is closed."""
+    logic_step = 1.0 / LOGIC_FPS
+    render_step = 1.0 / RENDER_FPS_LIMIT
+    accumulated_time = 0.0
+    previous_time = time.perf_counter()
+    running = True
+
+    pico2d.open_canvas(WINDOW_WIDTH, WINDOW_HEIGHT, sync=False)
+    try:
+        while running:
+            current_time = time.perf_counter()
+            elapsed_time = min(current_time - previous_time, 0.25)
+            previous_time = current_time
+            accumulated_time += elapsed_time
+
+            running = handle_events()
+            while accumulated_time >= logic_step:
+                update(logic_step)
+                accumulated_time -= logic_step
+
+            render()
+
+            frame_time = time.perf_counter() - current_time
+            if frame_time < render_step:
+                pico2d.delay(render_step - frame_time)
+    finally:
+        pico2d.close_canvas()
+
+
+if __name__ == "__main__":
+    run()
