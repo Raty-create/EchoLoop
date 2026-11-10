@@ -1,0 +1,16 @@
+# EchoLoop
+
+EchoLoop 게임 프로젝트 저장소입니다.
+
+## 폴더 구조
+
+```text
+EchoLoop/
+├─ assets/                 # 이미지, 사운드 등 게임 리소스
+├─ docs/
+│  └─ presentations/       # 기획서와 발표 자료
+├─ src/                    # 게임 소스 코드
+└─ tests/                  # 테스트 코드
+```
+
+개발이 진행되면 `src`와 `assets` 아래에 기능 또는 리소스 종류별 하위 폴더를 추가합니다. 기획서와 발표 자료는 `docs/presentations`에 보관합니다.
