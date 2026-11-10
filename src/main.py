@@ -9,6 +9,7 @@ import pico2d
 import pico2d.pico2d as pico2d_backend
 
 from entities.player import Player
+from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 
 
@@ -18,15 +19,16 @@ LOGIC_FPS = 60
 RENDER_FPS_LIMIT = 144
 TILE_SIZE = 40
 
-stage = TileMap.from_file(
+stage_map = TileMap.from_file(
     Path(__file__).parent / "stages" / "test_map.txt",
     TILE_SIZE,
 )
+stage = Stage1(stage_map)
 player = Player(
-    *stage.player_start_position(),
+    *stage_map.player_start_position(),
     VIRTUAL_WIDTH,
     VIRTUAL_HEIGHT,
-    stage.is_solid_at,
+    stage_map.is_solid_at,
 )
 
 
@@ -43,7 +45,9 @@ def handle_events() -> bool:
 
 def update(delta_time: float) -> None:
     """Advance game logic by one fixed timestep."""
-    player.update(delta_time)
+    if not stage.is_complete:
+        player.update(delta_time)
+        stage.update(player)
 
 
 def render() -> None:
