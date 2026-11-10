@@ -29,3 +29,10 @@ class Stage1:
     def _near_tile(self, player: Player, tile: tuple[int, int]) -> bool:
         target_x, target_y = self.tile_map.position_for_tile(tile)
         return math.hypot(player.x - target_x, player.y - target_y) <= self.INTERACTION_RADIUS
+
+    def draw(self) -> None:
+        """Draw stage 1 with its current objective state."""
+        self.tile_map.draw(
+            key_collected=self.has_key,
+            exit_unlocked=self.has_key,
+        )

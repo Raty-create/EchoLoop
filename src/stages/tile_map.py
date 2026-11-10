@@ -85,16 +85,18 @@ class TileMap:
             (self.height - row - 0.5) * self.tile_size,
         )
 
-    def draw(self) -> None:
-        """Draw floor and wall tiles."""
+    def draw(self, key_collected: bool = False, exit_unlocked: bool = False) -> None:
+        """Draw floor and stage objects."""
         for row, tiles in enumerate(self.rows):
             y = (self.height - row - 0.5) * self.tile_size
             for column, tile in enumerate(tiles):
                 x = (column + 0.5) * self.tile_size
+                if tile == self.KEY and key_collected:
+                    tile = self.FLOOR
                 color = {
                     self.WALL: (45, 50, 65),
                     self.KEY: (230, 190, 40),
-                    self.EXIT: (50, 180, 90),
+                    self.EXIT: (70, 220, 110) if exit_unlocked else (50, 100, 70),
                 }.get(tile, (25, 30, 40))
                 pico2d.draw_rectangle(
                     x - self.tile_size / 2,
