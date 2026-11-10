@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 
 import pico2d
+import pico2d.pico2d as pico2d_backend
 
 
 VIRTUAL_WIDTH = 800
@@ -39,7 +40,7 @@ def open_fullscreen_canvas() -> None:
 
     if (
         pico2d.SDL_SetWindowFullscreen(
-            pico2d.window, pico2d.SDL_WINDOW_FULLSCREEN_DESKTOP
+            pico2d_backend.window, pico2d.SDL_WINDOW_FULLSCREEN_DESKTOP
         )
         != 0
     ):
@@ -47,7 +48,7 @@ def open_fullscreen_canvas() -> None:
 
     if (
         pico2d.SDL_RenderSetLogicalSize(
-            pico2d.renderer, VIRTUAL_WIDTH, VIRTUAL_HEIGHT
+            pico2d_backend.renderer, VIRTUAL_WIDTH, VIRTUAL_HEIGHT
         )
         != 0
     ):
