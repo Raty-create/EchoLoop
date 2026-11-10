@@ -7,11 +7,15 @@ import time
 import pico2d
 import pico2d.pico2d as pico2d_backend
 
+from entities.player import Player
+
 
 VIRTUAL_WIDTH = 800
 VIRTUAL_HEIGHT = 600
 LOGIC_FPS = 60
 RENDER_FPS_LIMIT = 144
+
+player = Player(VIRTUAL_WIDTH / 2, VIRTUAL_HEIGHT / 2, VIRTUAL_WIDTH, VIRTUAL_HEIGHT)
 
 
 def handle_events() -> bool:
@@ -21,16 +25,19 @@ def handle_events() -> bool:
             return False
         if event.type == pico2d.SDL_KEYDOWN and event.key == pico2d.SDLK_ESCAPE:
             return False
+        player.handle_key_event(event.type, event.key)
     return True
 
 
-def update(_delta_time: float) -> None:
+def update(delta_time: float) -> None:
     """Advance game logic by one fixed timestep."""
+    player.update(delta_time)
 
 
 def render() -> None:
     """Draw the current game state."""
     pico2d.clear_canvas()
+    player.draw()
     pico2d.update_canvas()
 
 
