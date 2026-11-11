@@ -32,10 +32,16 @@ class CollisionTests(unittest.TestCase):
     def test_tileset_selects_state_and_surface_tiles(self) -> None:
         floor_index = self.stage._tile_index(1, 3, self.stage.FLOOR, False, False, False, False)
         shadow_index = self.stage._tile_index(1, 1, self.stage.FLOOR, False, False, False, False)
-        wall_index = self.stage._tile_index(0, 0, self.stage.WALL, False, False, False, False)
+        top_wall_index = self.stage._tile_index(
+            1, 0, self.stage.WALL, False, False, False, False
+        )
+        side_wall_index = self.stage._tile_index(
+            0, 1, self.stage.WALL, False, False, False, False
+        )
         self.assertIn(floor_index, self.stage.FLOOR_TILES)
         self.assertEqual(shadow_index, self.stage.FLOOR_SHADOW)
-        self.assertEqual(wall_index, self.stage.WALL_SIDE)
+        self.assertEqual(top_wall_index, self.stage.WALL_TOP_BOTTOM)
+        self.assertEqual(side_wall_index, self.stage.WALL_SIDE)
         self.assertEqual(
             self.stage._tile_index(11, 12, self.stage.SWITCH, False, False, False, True),
             8,
