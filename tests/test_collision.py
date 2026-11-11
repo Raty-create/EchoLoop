@@ -18,6 +18,10 @@ class CollisionTests(unittest.TestCase):
 
     def test_map_has_wall_and_floor_queries(self) -> None:
         self.assertEqual((self.stage.width, self.stage.height), (32, 24))
+        self.assertEqual(self.stage.TILESET_PATH.name, "tileset.png")
+        self.assertEqual(self.stage.TILE_INDICES[self.stage.KEY], 6)
+        self.assertEqual(self.stage.TILE_INDICES[self.stage.DOOR], 7)
+        self.assertEqual(self.stage.TILE_INDICES[self.stage.SWITCH], 8)
         self.assertTrue(self.stage.is_wall_at(0, 0))
         self.assertFalse(self.stage.is_wall_at(1, 1))
         self.assertTrue(self.stage.is_solid_at(-1, 260))

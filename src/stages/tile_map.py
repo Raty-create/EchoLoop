@@ -19,6 +19,17 @@ class TileMap:
     EXIT = "E"
     SWITCH = "S"
     DOOR = "D"
+    TILESET_PATH = Path(__file__).parents[2] / "assets" / "tileset.png"
+    TILESET_COLUMNS = 9
+    TILESET_TILE_SIZE = 32
+    TILE_INDICES = {
+        FLOOR: 0,
+        WALL: 2,
+        KEY: 6,
+        EXIT: 5,
+        SWITCH: 8,
+        DOOR: 7,
+    }
 
     def __init__(self, rows: list[str], tile_size: int) -> None:
         if not rows or any(len(row) != len(rows[0]) for row in rows):
@@ -46,6 +57,7 @@ class TileMap:
 
         self.key_position = keys[0]
         self.exit_position = exits[0]
+        self._tileset: pico2d.Image | None = None
 
     def _find_tiles(self, tile_type: str) -> list[tuple[int, int]]:
         return [
@@ -98,6 +110,9 @@ class TileMap:
         camera: Camera | None = None,
     ) -> None:
         """Draw floor and stage objects."""
+        if self._tileset is None:
+            self._tileset = pico2d.load_image(str(self.TILESET_PATH))
+
         for row, tiles in enumerate(self.rows):
             y = (self.height - row - 0.5) * self.tile_size
             for column, tile in enumerate(tiles):
@@ -110,18 +125,14 @@ class TileMap:
                     screen_x, screen_y = x, y
                 else:
                     screen_x, screen_y = camera.world_to_screen(x, y)
-                color = {
-                    self.WALL: (45, 50, 65),
-                    self.KEY: (230, 190, 40),
-                    self.EXIT: (70, 220, 110) if exit_unlocked else (50, 100, 70),
-                    self.SWITCH: (220, 150, 40),
-                    self.DOOR: (150, 60, 170),
-                }.get(tile, (25, 30, 40))
-                pico2d.draw_rectangle(
-                    screen_x - self.tile_size / 2,
-                    screen_y - self.tile_size / 2,
-                    screen_x + self.tile_size / 2,
-                    screen_y + self.tile_size / 2,
-                    *color,
-                    filled=True,
+                tile_index = self.TILE_INDICES.get(tile, self.TILE_INDICES[self.FLOOR])
+                self._tileset.clip_draw(
+                    tile_index * self.TILESET_TILE_SIZE,
+                    0,
+                    self.TILESET_TILE_SIZE,
+                    self.TILESET_TILE_SIZE,
+                    screen_x,
+                    screen_y,
+                    self.tile_size,
+                    self.tile_size,
                 )
