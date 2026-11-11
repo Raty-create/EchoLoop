@@ -26,8 +26,9 @@ class Stage1:
         self.door_position = doors[0]
         self.door_open = False
 
-    def update(self, player: Player) -> None:
+    def update(self, player: Player, delta_time: float = 1.0 / 60.0) -> None:
         """Collect the key and complete the stage at the unlocked exit."""
+        self.tile_map.update(delta_time)
         self.door_open = player.is_interacting and self._near_tile(
             player, self.switch_position
         )

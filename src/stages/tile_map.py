@@ -19,20 +19,34 @@ class TileMap:
     EXIT = "E"
     SWITCH = "S"
     DOOR = "D"
-    TILESET_PATH = Path(__file__).parents[2] / "assets" / "tileset.png"
-    TILESET_COLUMNS = 11
+    STAGE_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage1_tileset.png"
+    STAGE2_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage2_tileset.png"
+    OBJECT_TILESET_PATH = Path(__file__).parents[2] / "assets" / "object.png"
+    TILESET_PATH = STAGE_TILESET_PATH
+    TILESET_COLUMNS = 6
+    OBJECT_TILESET_COLUMNS = 11
     TILESET_TILE_SIZE = 32
     FLOOR_TILES = (0, 1, 2)
     FLOOR_SHADOW = 3
     WALL_SIDE = 4
     WALL_TOP_BOTTOM = 5
-    TILE_INDICES = {
-        KEY: 6,
-        SWITCH: 7,
-        EXIT: 9,
-    }
+    DOOR_CLOSED_SIDE = 0
+    DOOR_CLOSED_TOP_BOTTOM = 1
+    DOOR_OPEN_SIDE = 2
+    DOOR_OPEN_TOP_BOTTOM = 3
+    KEY_FRAMES = (4, 5, 6)
+    SWITCH_OFF = 7
+    SWITCH_ON = 8
+    EXIT_OFF = 9
+    EXIT_ON = 10
+    KEY_ANIMATION_INTERVAL = 0.2
 
-    def __init__(self, rows: list[str], tile_size: int) -> None:
+    def __init__(
+        self,
+        rows: list[str],
+        tile_size: int,
+        stage_tileset_path: Path | None = None,
+    ) -> None:
         if not rows or any(len(row) != len(rows[0]) for row in rows):
             raise ValueError("Tile map must contain equally sized rows.")
 
@@ -58,7 +72,11 @@ class TileMap:
 
         self.key_position = keys[0]
         self.exit_position = exits[0]
-        self._tileset: pico2d.Image | None = None
+        self.stage_tileset_path = stage_tileset_path or self.STAGE_TILESET_PATH
+        self._stage_tileset: pico2d.Image | None = None
+        self._object_tileset: pico2d.Image | None = None
+        self._key_animation_elapsed = 0.0
+        self._key_frame = 0
 
     def _find_tiles(self, tile_type: str) -> list[tuple[int, int]]:
         return [
@@ -69,10 +87,24 @@ class TileMap:
         ]
 
     @classmethod
-    def from_file(cls, path: Path, tile_size: int) -> TileMap:
+    def from_file(
+        cls,
+        path: Path,
+        tile_size: int,
+        stage_tileset_path: Path | None = None,
+    ) -> TileMap:
         """Load a tile map from a UTF-8 text file."""
         rows = path.read_text(encoding="utf-8").splitlines()
-        return cls(rows, tile_size)
+        return cls(rows, tile_size, stage_tileset_path)
+
+    def update(self, delta_time: float) -> None:
+        """Advance animated map objects."""
+        if delta_time < 0:
+            raise ValueError("Delta time must not be negative.")
+        self._key_animation_elapsed += delta_time
+        while self._key_animation_elapsed >= self.KEY_ANIMATION_INTERVAL:
+            self._key_animation_elapsed -= self.KEY_ANIMATION_INTERVAL
+            self._key_frame = (self._key_frame + 1) % len(self.KEY_FRAMES)
 
     def player_start_position(self) -> tuple[float, float]:
         """Return the player start in the game's bottom-left coordinate system."""
@@ -112,8 +144,10 @@ class TileMap:
         camera: Camera | None = None,
     ) -> None:
         """Draw floor and stage objects."""
-        if self._tileset is None:
-            self._tileset = pico2d.load_image(str(self.TILESET_PATH))
+        if self._stage_tileset is None:
+            self._stage_tileset = pico2d.load_image(str(self.stage_tileset_path))
+        if self._object_tileset is None:
+            self._object_tileset = pico2d.load_image(str(self.OBJECT_TILESET_PATH))
 
         for row, tiles in enumerate(self.rows):
             y = (self.height - row - 0.5) * self.tile_size
@@ -132,16 +166,34 @@ class TileMap:
                     screen_x, screen_y = x, y
                 else:
                     screen_x, screen_y = camera.world_to_screen(x, y)
-                if tile in (self.KEY, self.SWITCH, self.EXIT):
+                if self._uses_object_tile(tile, door_open):
                     self._draw_tile(
                         self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)],
                         screen_x,
                         screen_y,
                     )
-                self._draw_tile(tile_index, screen_x, screen_y)
+                if self._uses_object_tile(tile, door_open):
+                    self._draw_object_tile(tile_index, screen_x, screen_y)
+                else:
+                    self._draw_tile(tile_index, screen_x, screen_y)
+
+    def _uses_object_tile(self, tile: str, door_open: bool) -> bool:
+        return tile in (self.KEY, self.SWITCH, self.EXIT, self.DOOR)
 
     def _draw_tile(self, tile_index: int, x: float, y: float) -> None:
-        self._tileset.clip_draw(
+        self._stage_tileset.clip_draw(
+            tile_index * self.TILESET_TILE_SIZE,
+            0,
+            self.TILESET_TILE_SIZE,
+            self.TILESET_TILE_SIZE,
+            x,
+            y,
+            self.tile_size,
+            self.tile_size,
+        )
+
+    def _draw_object_tile(self, tile_index: int, x: float, y: float) -> None:
+        self._object_tileset.clip_draw(
             tile_index * self.TILESET_TILE_SIZE,
             0,
             self.TILESET_TILE_SIZE,
@@ -170,17 +222,28 @@ class TileMap:
         if tile == self.WALL:
             return self._wall_tile_index(column, row, door_open)
         if tile == self.DOOR:
+            wall_direction = self._wall_tile_index(column, row, door_open)
+            if door_open:
+                return (
+                    self.DOOR_OPEN_TOP_BOTTOM
+                    if wall_direction == self.WALL_TOP_BOTTOM
+                    else self.DOOR_OPEN_SIDE
+                )
             return (
-                self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
-                if door_open
-                else self.WALL_SIDE
+                self.DOOR_CLOSED_TOP_BOTTOM
+                if wall_direction == self.WALL_TOP_BOTTOM
+                else self.DOOR_CLOSED_SIDE
             )
         if tile == self.KEY:
-            return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)] if key_collected else self.TILE_INDICES[self.KEY]
+            return (
+                self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
+                if key_collected
+                else self.KEY_FRAMES[self._key_frame]
+            )
         if tile == self.SWITCH:
-            return 8 if switch_active else self.TILE_INDICES[self.SWITCH]
+            return self.SWITCH_ON if switch_active else self.SWITCH_OFF
         if tile == self.EXIT:
-            return 10 if exit_unlocked else self.TILE_INDICES[self.EXIT]
+            return self.EXIT_ON if exit_unlocked else self.EXIT_OFF
         return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
 
     def _is_wall_tile(self, column: int, row: int, door_open: bool) -> bool:

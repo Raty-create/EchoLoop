@@ -18,11 +18,20 @@ class CollisionTests(unittest.TestCase):
 
     def test_map_has_wall_and_floor_queries(self) -> None:
         self.assertEqual((self.stage.width, self.stage.height), (32, 24))
-        self.assertEqual(self.stage.TILESET_PATH.name, "tileset.png")
-        self.assertEqual(self.stage.TILESET_COLUMNS, 11)
-        self.assertEqual(self.stage.TILE_INDICES[self.stage.KEY], 6)
-        self.assertEqual(self.stage.TILE_INDICES[self.stage.SWITCH], 7)
-        self.assertEqual(self.stage.TILE_INDICES[self.stage.EXIT], 9)
+        self.assertEqual(self.stage.TILESET_PATH.name, "stage1_tileset.png")
+        self.assertEqual(self.stage.STAGE2_TILESET_PATH.name, "stage2_tileset.png")
+        self.assertEqual(self.stage.OBJECT_TILESET_PATH.name, "object.png")
+        self.assertEqual(self.stage.TILESET_COLUMNS, 6)
+        self.assertEqual(self.stage.OBJECT_TILESET_COLUMNS, 11)
+        self.assertEqual(self.stage.KEY_FRAMES, (4, 5, 6))
+        self.assertEqual(self.stage.SWITCH_OFF, 7)
+        self.assertEqual(self.stage.SWITCH_ON, 8)
+        self.assertEqual(self.stage.DOOR_CLOSED_SIDE, 0)
+        self.assertEqual(self.stage.DOOR_CLOSED_TOP_BOTTOM, 1)
+        self.assertEqual(self.stage.DOOR_OPEN_SIDE, 2)
+        self.assertEqual(self.stage.DOOR_OPEN_TOP_BOTTOM, 3)
+        self.assertEqual(self.stage.EXIT_OFF, 9)
+        self.assertEqual(self.stage.EXIT_ON, 10)
         self.assertEqual(self.stage.WALL_SIDE, 4)
         self.assertEqual(self.stage.WALL_TOP_BOTTOM, 5)
         self.assertTrue(self.stage.is_wall_at(0, 0))
@@ -78,11 +87,42 @@ class CollisionTests(unittest.TestCase):
         )
         self.assertEqual(
             self.stage._tile_index(11, 12, self.stage.SWITCH, False, False, False, True),
-            8,
+            self.stage.SWITCH_ON,
         )
         self.assertEqual(
             self.stage._tile_index(25, 12, self.stage.EXIT, False, True, False, False),
-            10,
+            self.stage.EXIT_ON,
+        )
+        self.assertEqual(
+            self.stage._tile_index(14, 12, self.stage.DOOR, False, False, False, False),
+            self.stage.DOOR_CLOSED_TOP_BOTTOM,
+        )
+        self.assertEqual(
+            self.stage._tile_index(14, 12, self.stage.DOOR, False, False, True, False),
+            self.stage.DOOR_OPEN_TOP_BOTTOM,
+        )
+
+    def test_key_animation_cycles_through_three_object_frames(self) -> None:
+        initial_frame = self.stage._tile_index(
+            4, 12, self.stage.KEY, False, False, False, False
+        )
+
+        self.stage.update(self.stage.KEY_ANIMATION_INTERVAL)
+        second_frame = self.stage._tile_index(
+            4, 12, self.stage.KEY, False, False, False, False
+        )
+        self.stage.update(self.stage.KEY_ANIMATION_INTERVAL)
+        third_frame = self.stage._tile_index(
+            4, 12, self.stage.KEY, False, False, False, False
+        )
+        self.stage.update(self.stage.KEY_ANIMATION_INTERVAL)
+        cycled_frame = self.stage._tile_index(
+            4, 12, self.stage.KEY, False, False, False, False
+        )
+
+        self.assertEqual(
+            (initial_frame, second_frame, third_frame, cycled_frame),
+            self.stage.KEY_FRAMES + (self.stage.KEY_FRAMES[0],),
         )
 
     def test_player_cannot_enter_wall(self) -> None:

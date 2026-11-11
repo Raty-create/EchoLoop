@@ -63,7 +63,7 @@ def update(delta_time: float) -> None:
     """Advance game logic by one fixed timestep."""
     if not stage.is_complete:
         player.update(delta_time)
-        stage.update(player)
+        stage.update(player, delta_time)
         camera.follow(player.x, player.y)
 
 
