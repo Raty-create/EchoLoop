@@ -35,19 +35,15 @@ class Player:
     SPRITE_SIZE = 32
     SPEED = 240.0
     ANIMATION_FPS = 8.0
-    SPRITE_COLUMNS = 4
-    STATE_ROWS = {
-        PlayerState.IDLE: 0,
-        PlayerState.MOVE: 1,
-        PlayerState.INTERACT: 0,
-        PlayerState.DEAD: 2,
+    SPRITE_COLUMNS = 6
+    DIRECTION_ROWS = {
+        PlayerDirection.DOWN: 0,
+        PlayerDirection.LEFT: 1,
+        PlayerDirection.RIGHT: 1,
+        PlayerDirection.UP: 2,
     }
-    STATE_FRAME_COUNTS = {
-        PlayerState.IDLE: 2,
-        PlayerState.MOVE: 4,
-        PlayerState.INTERACT: 2,
-        PlayerState.DEAD: 4,
-    }
+    DEAD_ROW = 3
+    DEAD_FRAME_COUNT = 3
     SPRITE_SHEET_PATH = Path(__file__).parents[2] / "assets" / "player_sheet.png"
 
     def __init__(
@@ -152,7 +148,12 @@ class Player:
             self.state = PlayerState.IDLE
             animation_state = PlayerState.IDLE
 
-        max_frame = self.STATE_FRAME_COUNTS[animation_state] - 1
+        if animation_state is PlayerState.DEAD:
+            max_frame = self.DEAD_FRAME_COUNT - 1
+        elif animation_state is PlayerState.MOVE:
+            max_frame = self.SPRITE_COLUMNS - 1
+        else:
+            max_frame = 0
         if self._animation_state is not animation_state:
             self._animation_frame = 0
             self._animation_time = 0.0
@@ -182,16 +183,22 @@ class Player:
         if self._sprite_sheet is None:
             self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
 
-        animation_state = (
-            PlayerState.IDLE if self.state is PlayerState.INTERACT else self.state
-        )
-        state_row = self.STATE_ROWS[animation_state]
-        source_bottom = (2 - state_row) * self.SPRITE_SIZE
-        self._sprite_sheet.clip_draw(
-            self._animation_frame * self.SPRITE_SIZE,
+        if self.state is PlayerState.DEAD:
+            frame_column = min(self._animation_frame, self.DEAD_FRAME_COUNT - 1)
+            state_row = self.DEAD_ROW
+        else:
+            frame_column = 0 if self.state in (PlayerState.IDLE, PlayerState.INTERACT) else self._animation_frame
+            state_row = self.DIRECTION_ROWS[self.direction]
+
+        source_bottom = (3 - state_row) * self.SPRITE_SIZE
+        flip = "h" if self.direction is PlayerDirection.LEFT else "none"
+        self._sprite_sheet.clip_composite_draw(
+            frame_column * self.SPRITE_SIZE,
             source_bottom,
             self.SPRITE_SIZE,
             self.SPRITE_SIZE,
+            0,
+            flip,
             self.x,
             self.y,
             self.SPRITE_SIZE,

@@ -51,12 +51,30 @@ class CollisionTests(unittest.TestCase):
 
         self.assertEqual(player.state, PlayerState.INTERACT)
 
+    def test_idle_uses_first_frame(self) -> None:
+        player = Player(*self.stage.player_start_position(), 800, 600)
+
+        player.update(2.0)
+
+        self.assertEqual(player.state, PlayerState.IDLE)
+        self.assertEqual(player._animation_frame, 0)
+
+    def test_move_cycles_six_frames(self) -> None:
+        player = Player(*self.stage.player_start_position(), 800, 600)
+        player.handle_key_event(768, 1073741903)
+
+        player.update(0.125)
+
+        self.assertEqual(player.state, PlayerState.MOVE)
+        self.assertEqual(player._animation_frame, 1)
+
     def test_player_sheet_uses_three_state_rows(self) -> None:
         self.assertEqual(Player.SPRITE_SHEET_PATH.name, "player_sheet.png")
-        self.assertEqual(Player.STATE_ROWS[PlayerState.IDLE], 0)
-        self.assertEqual(Player.STATE_ROWS[PlayerState.MOVE], 1)
-        self.assertEqual(Player.STATE_ROWS[PlayerState.DEAD], 2)
-        self.assertEqual(Player.STATE_ROWS[PlayerState.INTERACT], 0)
+        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.DOWN], 0)
+        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.LEFT], 1)
+        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.UP], 2)
+        self.assertEqual(Player.DEAD_ROW, 3)
+        self.assertEqual(Player.SPRITE_COLUMNS, 6)
 
     def test_dead_animation_stays_on_last_frame(self) -> None:
         player = Player(*self.stage.player_start_position(), 800, 600)
@@ -65,7 +83,7 @@ class CollisionTests(unittest.TestCase):
         player.update(2.0)
 
         self.assertEqual(player.state, PlayerState.DEAD)
-        self.assertEqual(player._animation_frame, 3)
+        self.assertEqual(player._animation_frame, Player.DEAD_FRAME_COUNT - 1)
 
 
 if __name__ == "__main__":
