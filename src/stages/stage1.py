@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 
+from camera import Camera
 from entities.player import Player
 from stages.tile_map import TileMap
 
@@ -40,10 +41,11 @@ class Stage1:
         target_x, target_y = self.tile_map.position_for_tile(tile)
         return math.hypot(player.x - target_x, player.y - target_y) <= self.INTERACTION_RADIUS
 
-    def draw(self) -> None:
+    def draw(self, camera: Camera | None = None) -> None:
         """Draw stage 1 with its current objective state."""
         self.tile_map.draw(
             key_collected=self.has_key,
             exit_unlocked=self.has_key,
             door_open=self.door_open,
+            camera=camera,
         )
