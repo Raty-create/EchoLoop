@@ -20,15 +20,16 @@ class TileMap:
     SWITCH = "S"
     DOOR = "D"
     TILESET_PATH = Path(__file__).parents[2] / "assets" / "tileset.png"
-    TILESET_COLUMNS = 9
+    TILESET_COLUMNS = 11
     TILESET_TILE_SIZE = 32
+    FLOOR_TILES = (0, 1, 2)
+    FLOOR_SHADOW = 3
+    WALL_TOP = 4
+    WALL_FRONT = 5
     TILE_INDICES = {
-        FLOOR: 0,
-        WALL: 2,
         KEY: 6,
-        EXIT: 5,
-        SWITCH: 8,
-        DOOR: 7,
+        SWITCH: 7,
+        EXIT: 9,
     }
 
     def __init__(self, rows: list[str], tile_size: int) -> None:
@@ -107,6 +108,7 @@ class TileMap:
         key_collected: bool = False,
         exit_unlocked: bool = False,
         door_open: bool = False,
+        switch_active: bool = False,
         camera: Camera | None = None,
     ) -> None:
         """Draw floor and stage objects."""
@@ -117,15 +119,19 @@ class TileMap:
             y = (self.height - row - 0.5) * self.tile_size
             for column, tile in enumerate(tiles):
                 x = (column + 0.5) * self.tile_size
-                if tile == self.KEY and key_collected:
-                    tile = self.FLOOR
-                if tile == self.DOOR and door_open:
-                    tile = self.FLOOR
+                tile_index = self._tile_index(
+                    column,
+                    row,
+                    tile,
+                    key_collected,
+                    exit_unlocked,
+                    door_open,
+                    switch_active,
+                )
                 if camera is None:
                     screen_x, screen_y = x, y
                 else:
                     screen_x, screen_y = camera.world_to_screen(x, y)
-                tile_index = self.TILE_INDICES.get(tile, self.TILE_INDICES[self.FLOOR])
                 self._tileset.clip_draw(
                     tile_index * self.TILESET_TILE_SIZE,
                     0,
@@ -136,3 +142,38 @@ class TileMap:
                     self.tile_size,
                     self.tile_size,
                 )
+
+    def _tile_index(
+        self,
+        column: int,
+        row: int,
+        tile: str,
+        key_collected: bool,
+        exit_unlocked: bool,
+        door_open: bool,
+        switch_active: bool,
+    ) -> int:
+        """Select a tileset cell from tile type, state, and neighbors."""
+        if tile == self.FLOOR:
+            if self._is_wall_tile(column, row - 1, door_open):
+                return self.FLOOR_SHADOW
+            return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
+        if tile == self.WALL:
+            if not self._is_wall_tile(column, row - 1, door_open):
+                return self.WALL_TOP
+            return self.WALL_FRONT
+        if tile == self.DOOR:
+            return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)] if door_open else self.WALL_FRONT
+        if tile == self.KEY:
+            return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)] if key_collected else self.TILE_INDICES[self.KEY]
+        if tile == self.SWITCH:
+            return 8 if switch_active else self.TILE_INDICES[self.SWITCH]
+        if tile == self.EXIT:
+            return 10 if exit_unlocked else self.TILE_INDICES[self.EXIT]
+        return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
+
+    def _is_wall_tile(self, column: int, row: int, door_open: bool) -> bool:
+        if not 0 <= column < self.width or not 0 <= row < self.height:
+            return True
+        tile = self.rows[row][column]
+        return tile == self.WALL or (tile == self.DOOR and not door_open)

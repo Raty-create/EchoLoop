@@ -47,5 +47,6 @@ class Stage1:
             key_collected=self.has_key,
             exit_unlocked=self.has_key,
             door_open=self.door_open,
+            switch_active=self.door_open,
             camera=camera,
         )

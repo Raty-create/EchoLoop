@@ -19,12 +19,31 @@ class CollisionTests(unittest.TestCase):
     def test_map_has_wall_and_floor_queries(self) -> None:
         self.assertEqual((self.stage.width, self.stage.height), (32, 24))
         self.assertEqual(self.stage.TILESET_PATH.name, "tileset.png")
+        self.assertEqual(self.stage.TILESET_COLUMNS, 11)
         self.assertEqual(self.stage.TILE_INDICES[self.stage.KEY], 6)
-        self.assertEqual(self.stage.TILE_INDICES[self.stage.DOOR], 7)
-        self.assertEqual(self.stage.TILE_INDICES[self.stage.SWITCH], 8)
+        self.assertEqual(self.stage.TILE_INDICES[self.stage.SWITCH], 7)
+        self.assertEqual(self.stage.TILE_INDICES[self.stage.EXIT], 9)
+        self.assertEqual(self.stage.WALL_TOP, 4)
+        self.assertEqual(self.stage.WALL_FRONT, 5)
         self.assertTrue(self.stage.is_wall_at(0, 0))
         self.assertFalse(self.stage.is_wall_at(1, 1))
         self.assertTrue(self.stage.is_solid_at(-1, 260))
+
+    def test_tileset_selects_state_and_surface_tiles(self) -> None:
+        floor_index = self.stage._tile_index(1, 3, self.stage.FLOOR, False, False, False, False)
+        shadow_index = self.stage._tile_index(1, 1, self.stage.FLOOR, False, False, False, False)
+        wall_index = self.stage._tile_index(0, 0, self.stage.WALL, False, False, False, False)
+        self.assertIn(floor_index, self.stage.FLOOR_TILES)
+        self.assertEqual(shadow_index, self.stage.FLOOR_SHADOW)
+        self.assertEqual(wall_index, self.stage.WALL_FRONT)
+        self.assertEqual(
+            self.stage._tile_index(11, 12, self.stage.SWITCH, False, False, False, True),
+            8,
+        )
+        self.assertEqual(
+            self.stage._tile_index(25, 12, self.stage.EXIT, False, True, False, False),
+            10,
+        )
 
     def test_player_cannot_enter_wall(self) -> None:
         player = Player(220, 420, 800, 600, self.stage.is_solid_at)
