@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pico2d
 
+from camera import Camera
+
 
 class TileMap:
     """A rectangular map made from walls, floors, and stage objects."""
@@ -93,6 +95,7 @@ class TileMap:
         key_collected: bool = False,
         exit_unlocked: bool = False,
         door_open: bool = False,
+        camera: Camera | None = None,
     ) -> None:
         """Draw floor and stage objects."""
         for row, tiles in enumerate(self.rows):
@@ -103,6 +106,10 @@ class TileMap:
                     tile = self.FLOOR
                 if tile == self.DOOR and door_open:
                     tile = self.FLOOR
+                if camera is None:
+                    screen_x, screen_y = x, y
+                else:
+                    screen_x, screen_y = camera.world_to_screen(x, y)
                 color = {
                     self.WALL: (45, 50, 65),
                     self.KEY: (230, 190, 40),
@@ -111,10 +118,10 @@ class TileMap:
                     self.DOOR: (150, 60, 170),
                 }.get(tile, (25, 30, 40))
                 pico2d.draw_rectangle(
-                    x - self.tile_size / 2,
-                    y - self.tile_size / 2,
-                    x + self.tile_size / 2,
-                    y + self.tile_size / 2,
+                    screen_x - self.tile_size / 2,
+                    screen_y - self.tile_size / 2,
+                    screen_x + self.tile_size / 2,
+                    screen_y + self.tile_size / 2,
                     *color,
                     filled=True,
                 )

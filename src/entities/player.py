@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pico2d
 
+from camera import Camera
+
 
 class PlayerState(Enum):
     """Animation states represented by the player sprite sheet."""
@@ -178,7 +180,7 @@ class Player:
             for corner_y in (y - half_size, y + half_size)
         )
 
-    def draw(self) -> None:
+    def draw(self, camera: Camera | None = None) -> None:
         """Draw the current state, direction, and animation frame."""
         if self._sprite_sheet is None:
             self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
@@ -192,6 +194,11 @@ class Player:
 
         source_bottom = (3 - state_row) * self.SPRITE_SIZE
         flip = "h" if self.direction is PlayerDirection.LEFT else "none"
+        screen_x, screen_y = (
+            camera.world_to_screen(self.x, self.y)
+            if camera is not None
+            else (self.x, self.y)
+        )
         self._sprite_sheet.clip_composite_draw(
             frame_column * self.SPRITE_SIZE,
             source_bottom,
@@ -199,8 +206,8 @@ class Player:
             self.SPRITE_SIZE,
             0,
             flip,
-            self.x,
-            self.y,
+            screen_x,
+            screen_y,
             self.SPRITE_SIZE,
             self.SPRITE_SIZE,
         )

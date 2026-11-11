@@ -8,6 +8,7 @@ from pathlib import Path
 import pico2d
 import pico2d.pico2d as pico2d_backend
 
+from camera import Camera
 from entities.player import Player
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
@@ -26,10 +27,17 @@ stage_map = TileMap.from_file(
 stage = Stage1(stage_map)
 player = Player(
     *stage_map.player_start_position(),
-    VIRTUAL_WIDTH,
-    VIRTUAL_HEIGHT,
+    stage_map.width * TILE_SIZE,
+    stage_map.height * TILE_SIZE,
     lambda x, y: stage_map.is_solid_at(x, y, stage.door_open),
 )
+camera = Camera(
+    VIRTUAL_WIDTH,
+    VIRTUAL_HEIGHT,
+    stage_map.width * TILE_SIZE,
+    stage_map.height * TILE_SIZE,
+)
+camera.follow(player.x, player.y)
 
 
 def handle_events() -> bool:
@@ -48,13 +56,14 @@ def update(delta_time: float) -> None:
     if not stage.is_complete:
         player.update(delta_time)
         stage.update(player)
+        camera.follow(player.x, player.y)
 
 
 def render() -> None:
     """Draw the current game state."""
     pico2d.clear_canvas()
-    stage.draw()
-    player.draw()
+    stage.draw(camera=camera)
+    player.draw(camera)
     pico2d.update_canvas()
 
 
