@@ -23,8 +23,8 @@ class CollisionTests(unittest.TestCase):
         self.assertEqual(self.stage.TILE_INDICES[self.stage.KEY], 6)
         self.assertEqual(self.stage.TILE_INDICES[self.stage.SWITCH], 7)
         self.assertEqual(self.stage.TILE_INDICES[self.stage.EXIT], 9)
-        self.assertEqual(self.stage.WALL_TOP, 4)
-        self.assertEqual(self.stage.WALL_FRONT, 5)
+        self.assertEqual(self.stage.WALL_SIDE, 4)
+        self.assertEqual(self.stage.WALL_TOP_BOTTOM, 5)
         self.assertTrue(self.stage.is_wall_at(0, 0))
         self.assertFalse(self.stage.is_wall_at(1, 1))
         self.assertTrue(self.stage.is_solid_at(-1, 260))
@@ -35,7 +35,7 @@ class CollisionTests(unittest.TestCase):
         wall_index = self.stage._tile_index(0, 0, self.stage.WALL, False, False, False, False)
         self.assertIn(floor_index, self.stage.FLOOR_TILES)
         self.assertEqual(shadow_index, self.stage.FLOOR_SHADOW)
-        self.assertEqual(wall_index, self.stage.WALL_FRONT)
+        self.assertEqual(wall_index, self.stage.WALL_SIDE)
         self.assertEqual(
             self.stage._tile_index(11, 12, self.stage.SWITCH, False, False, False, True),
             8,

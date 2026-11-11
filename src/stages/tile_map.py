@@ -24,8 +24,8 @@ class TileMap:
     TILESET_TILE_SIZE = 32
     FLOOR_TILES = (0, 1, 2)
     FLOOR_SHADOW = 3
-    WALL_TOP = 4
-    WALL_FRONT = 5
+    WALL_SIDE = 4
+    WALL_TOP_BOTTOM = 5
     TILE_INDICES = {
         KEY: 6,
         SWITCH: 7,
@@ -132,16 +132,25 @@ class TileMap:
                     screen_x, screen_y = x, y
                 else:
                     screen_x, screen_y = camera.world_to_screen(x, y)
-                self._tileset.clip_draw(
-                    tile_index * self.TILESET_TILE_SIZE,
-                    0,
-                    self.TILESET_TILE_SIZE,
-                    self.TILESET_TILE_SIZE,
-                    screen_x,
-                    screen_y,
-                    self.tile_size,
-                    self.tile_size,
-                )
+                if tile in (self.KEY, self.SWITCH, self.EXIT):
+                    self._draw_tile(
+                        self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)],
+                        screen_x,
+                        screen_y,
+                    )
+                self._draw_tile(tile_index, screen_x, screen_y)
+
+    def _draw_tile(self, tile_index: int, x: float, y: float) -> None:
+        self._tileset.clip_draw(
+            tile_index * self.TILESET_TILE_SIZE,
+            0,
+            self.TILESET_TILE_SIZE,
+            self.TILESET_TILE_SIZE,
+            x,
+            y,
+            self.tile_size,
+            self.tile_size,
+        )
 
     def _tile_index(
         self,
@@ -160,10 +169,14 @@ class TileMap:
             return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
         if tile == self.WALL:
             if not self._is_wall_tile(column, row - 1, door_open):
-                return self.WALL_TOP
-            return self.WALL_FRONT
+                return self.WALL_TOP_BOTTOM
+            return self.WALL_SIDE
         if tile == self.DOOR:
-            return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)] if door_open else self.WALL_FRONT
+            return (
+                self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
+                if door_open
+                else self.WALL_SIDE
+            )
         if tile == self.KEY:
             return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)] if key_collected else self.TILE_INDICES[self.KEY]
         if tile == self.SWITCH:
