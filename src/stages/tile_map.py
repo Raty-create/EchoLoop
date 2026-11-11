@@ -168,9 +168,7 @@ class TileMap:
                 return self.FLOOR_SHADOW
             return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
         if tile == self.WALL:
-            if self._has_floor_neighbor(column, row, door_open):
-                return self.WALL_TOP_BOTTOM
-            return self.WALL_SIDE
+            return self._wall_tile_index(column, row, door_open)
         if tile == self.DOOR:
             return (
                 self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
@@ -191,7 +189,17 @@ class TileMap:
         tile = self.rows[row][column]
         return tile == self.WALL or (tile == self.DOOR and not door_open)
 
-    def _has_floor_neighbor(self, column: int, row: int, door_open: bool) -> bool:
+    def _wall_tile_index(self, column: int, row: int, door_open: bool) -> int:
+        """Select a top/bottom surface or side face for a wall."""
+        if self._has_floor_above_or_below(column, row, door_open):
+            return self.WALL_TOP_BOTTOM
+        if row == self.height - 1 and column in (0, self.width - 1):
+            return self.WALL_TOP_BOTTOM
+        return self.WALL_SIDE
+
+    def _has_floor_above_or_below(
+        self, column: int, row: int, door_open: bool
+    ) -> bool:
         """Return whether a wall borders walkable space above or below."""
         return any(
             not self._is_wall_tile(neighbor_column, neighbor_row, door_open)

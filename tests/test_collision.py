@@ -38,10 +38,36 @@ class CollisionTests(unittest.TestCase):
         side_wall_index = self.stage._tile_index(
             0, 1, self.stage.WALL, False, False, False, False
         )
+        bottom_left_corner_index = self.stage._tile_index(
+            0, self.stage.height - 1, self.stage.WALL, False, False, False, False
+        )
+        bottom_right_corner_index = self.stage._tile_index(
+            self.stage.width - 1,
+            self.stage.height - 1,
+            self.stage.WALL,
+            False,
+            False,
+            False,
+            False,
+        )
         self.assertIn(floor_index, self.stage.FLOOR_TILES)
         self.assertEqual(shadow_index, self.stage.FLOOR_SHADOW)
         self.assertEqual(top_wall_index, self.stage.WALL_TOP_BOTTOM)
         self.assertEqual(side_wall_index, self.stage.WALL_SIDE)
+        self.assertEqual(bottom_left_corner_index, self.stage.WALL_TOP_BOTTOM)
+        self.assertEqual(bottom_right_corner_index, self.stage.WALL_TOP_BOTTOM)
+        self.assertEqual(
+            self.stage._tile_index(7, 4, self.stage.WALL, False, False, False, False),
+            self.stage.WALL_TOP_BOTTOM,
+        )
+        self.assertEqual(
+            self.stage._tile_index(7, 5, self.stage.WALL, False, False, False, False),
+            self.stage.WALL_SIDE,
+        )
+        self.assertEqual(
+            self.stage._tile_index(7, 8, self.stage.WALL, False, False, False, False),
+            self.stage.WALL_TOP_BOTTOM,
+        )
         self.assertEqual(
             self.stage._tile_index(11, 12, self.stage.SWITCH, False, False, False, True),
             8,
