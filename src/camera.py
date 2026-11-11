@@ -37,6 +37,11 @@ class Camera:
         """Convert a world position to a screen position."""
         return x - self.x, y - self.y
 
+    def set_viewport(self, width: int, height: int) -> None:
+        """Update the viewport while keeping the current camera target position."""
+        self.viewport_width = width
+        self.viewport_height = height
+
     @staticmethod
     def _clamp(value: float, minimum: float, maximum: float) -> float:
         return max(minimum, min(value, maximum))

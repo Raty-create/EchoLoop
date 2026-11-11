@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from ctypes import byref, c_int
 from pathlib import Path
 
 import pico2d
@@ -40,6 +41,13 @@ camera = Camera(
 camera.follow(player.x, player.y)
 
 
+def logical_viewport_for_display(display_width: int, display_height: int) -> tuple[int, int]:
+    """Return a full-screen logical viewport with a fixed base height."""
+    if display_width <= 0 or display_height <= 0:
+        raise ValueError("Display dimensions must be positive.")
+    return round(VIRTUAL_HEIGHT * display_width / display_height), VIRTUAL_HEIGHT
+
+
 def handle_events() -> bool:
     """Return whether the application should continue running."""
     for event in pico2d.get_events():
@@ -67,8 +75,8 @@ def render() -> None:
     pico2d.update_canvas()
 
 
-def open_fullscreen_canvas() -> None:
-    """Open a desktop-sized fullscreen canvas with a fixed logical resolution."""
+def open_fullscreen_canvas() -> tuple[int, int]:
+    """Open fullscreen and configure a logical viewport matching its aspect ratio."""
     pico2d.open_canvas(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, sync=False)
 
     if (
@@ -79,13 +87,22 @@ def open_fullscreen_canvas() -> None:
     ):
         raise RuntimeError("Unable to switch to desktop fullscreen mode.")
 
+    display_width = c_int()
+    display_height = c_int()
+    pico2d.SDL_GetWindowSize(
+        pico2d_backend.window, byref(display_width), byref(display_height)
+    )
+    logical_width, logical_height = logical_viewport_for_display(
+        display_width.value, display_height.value
+    )
     if (
         pico2d.SDL_RenderSetLogicalSize(
-            pico2d_backend.renderer, VIRTUAL_WIDTH, VIRTUAL_HEIGHT
+            pico2d_backend.renderer, logical_width, logical_height
         )
         != 0
     ):
         raise RuntimeError("Unable to configure the fullscreen logical resolution.")
+    return logical_width, logical_height
 
 
 def run() -> None:
@@ -96,7 +113,9 @@ def run() -> None:
     previous_time = time.perf_counter()
     running = True
 
-    open_fullscreen_canvas()
+    viewport_width, viewport_height = open_fullscreen_canvas()
+    camera.set_viewport(viewport_width, viewport_height)
+    camera.follow(player.x, player.y)
     try:
         while running:
             current_time = time.perf_counter()

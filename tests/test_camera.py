@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
 from camera import Camera
+from main import logical_viewport_for_display
 
 
 class CameraTests(unittest.TestCase):
@@ -23,6 +24,14 @@ class CameraTests(unittest.TestCase):
 
         self.camera.follow(1200, 900)
         self.assertEqual((self.camera.x, self.camera.y), (480, 360))
+
+    def test_logical_viewport_matches_display_aspect_ratio(self) -> None:
+        self.assertEqual(logical_viewport_for_display(1920, 1080), (1067, 600))
+        self.assertEqual(logical_viewport_for_display(2560, 1440), (1067, 600))
+
+    def test_logical_viewport_rejects_invalid_display_size(self) -> None:
+        with self.assertRaises(ValueError):
+            logical_viewport_for_display(0, 1080)
 
 
 if __name__ == "__main__":
