@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
-from entities.player import Player
+from entities.player import Player, PlayerDirection, PlayerState
 from stages.tile_map import TileMap
 
 
@@ -33,6 +33,23 @@ class CollisionTests(unittest.TestCase):
         player.handle_key_event(768, 1073741904)
         player.update(1 / 60)
         self.assertLess(player.x, start_x)
+
+    def test_player_uses_move_state_and_direction(self) -> None:
+        player = Player(*self.stage.player_start_position(), 800, 600)
+        player.handle_key_event(768, 1073741903)
+
+        player.update(1 / 60)
+
+        self.assertEqual(player.state, PlayerState.MOVE)
+        self.assertEqual(player.direction, PlayerDirection.RIGHT)
+
+    def test_interaction_uses_interact_state(self) -> None:
+        player = Player(*self.stage.player_start_position(), 800, 600)
+        player.is_interacting = True
+
+        player.update(1 / 60)
+
+        self.assertEqual(player.state, PlayerState.INTERACT)
 
 
 if __name__ == "__main__":
