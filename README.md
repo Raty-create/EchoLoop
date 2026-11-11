@@ -36,5 +36,5 @@ python src/main.py
 ## 플레이어 스프라이트
 
 플레이어 시트는 [`assets/player_sheet.png`](assets/player_sheet.png)의 32×32 셀을 사용합니다.
-행은 위에서부터 `IDLE`, `MOVE`, `DEAD`이며, `INTERACT`는 현재 `IDLE` 프레임을 재사용합니다.
-이동 방향은 입력과 상태에 저장되며, 방향별 스프라이트는 추후 시트가 확장되면 적용합니다.
+시트의 위 세 행은 아래·좌우·위 방향이고, 마지막 행은 `DEAD` 애니메이션입니다.
+`IDLE`과 `INTERACT`는 각 방향의 첫 프레임을 사용하고, `MOVE`는 방향별 6프레임을 순환합니다.
