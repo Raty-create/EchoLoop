@@ -166,19 +166,28 @@ class TileMap:
                     screen_x, screen_y = x, y
                 else:
                     screen_x, screen_y = camera.world_to_screen(x, y)
-                if self._uses_object_tile(tile, door_open):
+                uses_object_tile = self._uses_object_tile(
+                    tile, door_open, key_collected
+                )
+                if uses_object_tile:
                     self._draw_tile(
                         self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)],
                         screen_x,
                         screen_y,
                     )
-                if self._uses_object_tile(tile, door_open):
+                if uses_object_tile:
                     self._draw_object_tile(tile_index, screen_x, screen_y)
                 else:
                     self._draw_tile(tile_index, screen_x, screen_y)
 
-    def _uses_object_tile(self, tile: str, door_open: bool) -> bool:
-        return tile in (self.KEY, self.SWITCH, self.EXIT, self.DOOR)
+    def _uses_object_tile(
+        self, tile: str, door_open: bool, key_collected: bool = False
+    ) -> bool:
+        return (
+            tile in (self.SWITCH, self.EXIT, self.DOOR)
+            or tile == self.KEY
+            and not key_collected
+        )
 
     def _draw_tile(self, tile_index: int, x: float, y: float) -> None:
         self._stage_tileset.clip_draw(

@@ -125,6 +125,14 @@ class CollisionTests(unittest.TestCase):
             self.stage.KEY_FRAMES + (self.stage.KEY_FRAMES[0],),
         )
 
+    def test_collected_key_uses_floor_without_object_overlay(self) -> None:
+        self.assertTrue(self.stage._uses_object_tile(self.stage.KEY, False, False))
+        self.assertFalse(self.stage._uses_object_tile(self.stage.KEY, False, True))
+        self.assertIn(
+            self.stage._tile_index(4, 12, self.stage.KEY, True, False, False, False),
+            self.stage.FLOOR_TILES,
+        )
+
     def test_player_cannot_enter_wall(self) -> None:
         player = Player(220, 420, 800, 600, self.stage.is_solid_at)
         player.handle_key_event(768, 1073741904)
