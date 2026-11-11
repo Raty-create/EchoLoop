@@ -51,6 +51,22 @@ class CollisionTests(unittest.TestCase):
 
         self.assertEqual(player.state, PlayerState.INTERACT)
 
+    def test_player_sheet_uses_three_state_rows(self) -> None:
+        self.assertEqual(Player.SPRITE_SHEET_PATH.name, "player_sheet.png")
+        self.assertEqual(Player.STATE_ROWS[PlayerState.IDLE], 0)
+        self.assertEqual(Player.STATE_ROWS[PlayerState.MOVE], 1)
+        self.assertEqual(Player.STATE_ROWS[PlayerState.DEAD], 2)
+        self.assertEqual(Player.STATE_ROWS[PlayerState.INTERACT], 0)
+
+    def test_dead_animation_stays_on_last_frame(self) -> None:
+        player = Player(*self.stage.player_start_position(), 800, 600)
+        player.set_dead()
+
+        player.update(2.0)
+
+        self.assertEqual(player.state, PlayerState.DEAD)
+        self.assertEqual(player._animation_frame, 3)
+
 
 if __name__ == "__main__":
     unittest.main()

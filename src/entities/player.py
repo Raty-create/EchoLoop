@@ -35,10 +35,20 @@ class Player:
     SPRITE_SIZE = 32
     SPEED = 240.0
     ANIMATION_FPS = 8.0
-    SPRITE_COLUMNS_PER_DIRECTION = 8
-    SPRITE_SHEET_PATH = (
-        Path(__file__).parents[2] / "assets" / "player_spritesheet.png"
-    )
+    SPRITE_COLUMNS = 4
+    STATE_ROWS = {
+        PlayerState.IDLE: 0,
+        PlayerState.MOVE: 1,
+        PlayerState.INTERACT: 0,
+        PlayerState.DEAD: 2,
+    }
+    STATE_FRAME_COUNTS = {
+        PlayerState.IDLE: 2,
+        PlayerState.MOVE: 4,
+        PlayerState.INTERACT: 2,
+        PlayerState.DEAD: 4,
+    }
+    SPRITE_SHEET_PATH = Path(__file__).parents[2] / "assets" / "player_sheet.png"
 
     def __init__(
         self,
@@ -59,6 +69,7 @@ class Player:
         self.direction = PlayerDirection.DOWN
         self._animation_frame = 0
         self._animation_time = 0.0
+        self._animation_state = PlayerState.IDLE
         self._sprite_sheet: pico2d.Image | None = None
 
     def handle_key_event(self, event_type: int, key: int) -> None:
@@ -116,6 +127,7 @@ class Player:
         self.state = PlayerState.DEAD
         self._animation_frame = 0
         self._animation_time = 0.0
+        self._animation_state = PlayerState.DEAD
 
     def _update_direction(self, horizontal: int, vertical: int) -> None:
         if horizontal < 0:
@@ -129,22 +141,28 @@ class Player:
 
     def _update_animation_state(self, is_moving: bool, delta_time: float) -> None:
         if self.state is PlayerState.DEAD:
-            max_frame = self.SPRITE_COLUMNS_PER_DIRECTION - 1
+            animation_state = PlayerState.DEAD
         elif self.is_interacting:
             self.state = PlayerState.INTERACT
-            max_frame = self.SPRITE_COLUMNS_PER_DIRECTION - 1
+            animation_state = PlayerState.INTERACT
         elif is_moving:
             self.state = PlayerState.MOVE
-            max_frame = self.SPRITE_COLUMNS_PER_DIRECTION - 1
+            animation_state = PlayerState.MOVE
         else:
             self.state = PlayerState.IDLE
-            max_frame = 1
+            animation_state = PlayerState.IDLE
+
+        max_frame = self.STATE_FRAME_COUNTS[animation_state] - 1
+        if self._animation_state is not animation_state:
+            self._animation_frame = 0
+            self._animation_time = 0.0
+            self._animation_state = animation_state
 
         self._animation_time += delta_time
         while self._animation_time >= 1.0 / self.ANIMATION_FPS:
             self._animation_time -= 1.0 / self.ANIMATION_FPS
             self._animation_frame = min(self._animation_frame + 1, max_frame)
-            if self.state is not PlayerState.DEAD and self._animation_frame == max_frame:
+            if animation_state is not PlayerState.DEAD and self._animation_frame == max_frame:
                 self._animation_frame = 0
 
     def _can_move_to(self, x: float, y: float) -> bool:
@@ -164,15 +182,13 @@ class Player:
         if self._sprite_sheet is None:
             self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
 
-        direction_offset = (
-            self.direction.value * self.SPRITE_COLUMNS_PER_DIRECTION
+        animation_state = (
+            PlayerState.IDLE if self.state is PlayerState.INTERACT else self.state
         )
-        frame_column = direction_offset + self._animation_frame
-        state_row = list(PlayerState).index(self.state)
-        sheet_height = self.SPRITE_SIZE * len(PlayerState)
-        source_bottom = sheet_height - (state_row + 1) * self.SPRITE_SIZE
+        state_row = self.STATE_ROWS[animation_state]
+        source_bottom = (2 - state_row) * self.SPRITE_SIZE
         self._sprite_sheet.clip_draw(
-            frame_column * self.SPRITE_SIZE,
+            self._animation_frame * self.SPRITE_SIZE,
             source_bottom,
             self.SPRITE_SIZE,
             self.SPRITE_SIZE,
