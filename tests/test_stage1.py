@@ -45,21 +45,9 @@ class Stage1Tests(unittest.TestCase):
 
         self.assertTrue(stage.is_complete)
 
-    def test_switch_opens_door_only_while_interacting(self) -> None:
-        stage = Stage1(self.tile_map)
-        player = Player(
-            *self.tile_map.position_for_tile(stage.switch_position),
-            800,
-            600,
-            lambda x, y: self.tile_map.is_solid_at(x, y, stage.door_open),
-        )
-
-        stage.update(player)
-        self.assertFalse(stage.door_open)
-        player.is_interacting = True
-        stage.update(player)
-        self.assertTrue(stage.door_open)
-        self.assertFalse(self.tile_map.is_solid_at(580, 260, stage.door_open))
+    def test_stage1_map_has_no_switch_or_door(self) -> None:
+        self.assertNotIn(self.tile_map.SWITCH, "".join(self.tile_map.rows))
+        self.assertNotIn(self.tile_map.DOOR, "".join(self.tile_map.rows))
 
 
 if __name__ == "__main__":

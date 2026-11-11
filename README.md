@@ -31,7 +31,6 @@ python src/main.py
 방향키로 플레이어를 8방향으로 이동할 수 있습니다.
 현재 테스트 맵은 `src/stages/test_map.txt`에 텍스트 타일 데이터로 정의되어 있습니다.
 스테이지 1에서는 노란색 열쇠를 획득한 뒤 초록색 출구로 이동하면 클리어됩니다.
-주황색 스위치 근처에서 `Space`를 누르고 있는 동안 보라색 문이 열립니다.
 테스트 맵은 32×24 타일로 확장되었으며, 플레이어가 이동하면 카메라가 플레이어를 따라갑니다. 전체화면의 가로세로 비율에 맞춰 논리 화면 폭을 자동 조정해 좌우 여백을 줄입니다.
 스테이지 1 맵 타일은 [`assets/stage1_tileset.png`](assets/stage1_tileset.png)에서,
 스테이지 2 맵 타일은 [`assets/stage2_tileset.png`](assets/stage2_tileset.png)에서

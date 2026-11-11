@@ -30,7 +30,7 @@ player = Player(
     *stage_map.player_start_position(),
     stage_map.width * TILE_SIZE,
     stage_map.height * TILE_SIZE,
-    lambda x, y: stage_map.is_solid_at(x, y, stage.door_open),
+    stage_map.is_solid_at,
 )
 camera = Camera(
     VIRTUAL_WIDTH,
