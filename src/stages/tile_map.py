@@ -191,11 +191,23 @@ class TileMap:
 
     def _wall_tile_index(self, column: int, row: int, door_open: bool) -> int:
         """Select a top/bottom surface or side face for a wall."""
+        if self._is_internal_top_corner(column, row, door_open):
+            return self.WALL_SIDE
         if self._has_floor_above_or_below(column, row, door_open):
             return self.WALL_TOP_BOTTOM
         if row == self.height - 1 and column in (0, self.width - 1):
             return self.WALL_TOP_BOTTOM
         return self.WALL_SIDE
+
+    def _is_internal_top_corner(
+        self, column: int, row: int, door_open: bool
+    ) -> bool:
+        """Return whether a wall is an inner horizontal wall's upper endpoint."""
+        if row == 0 or self._is_wall_tile(column, row - 1, door_open):
+            return False
+        left_wall = self._is_wall_tile(column - 1, row, door_open)
+        right_wall = self._is_wall_tile(column + 1, row, door_open)
+        return left_wall != right_wall
 
     def _has_floor_above_or_below(
         self, column: int, row: int, door_open: bool

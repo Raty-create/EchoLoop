@@ -58,6 +58,14 @@ class CollisionTests(unittest.TestCase):
         self.assertEqual(bottom_right_corner_index, self.stage.WALL_TOP_BOTTOM)
         self.assertEqual(
             self.stage._tile_index(7, 4, self.stage.WALL, False, False, False, False),
+            self.stage.WALL_SIDE,
+        )
+        self.assertEqual(
+            self.stage._tile_index(13, 4, self.stage.WALL, False, False, False, False),
+            self.stage.WALL_SIDE,
+        )
+        self.assertEqual(
+            self.stage._tile_index(8, 4, self.stage.WALL, False, False, False, False),
             self.stage.WALL_TOP_BOTTOM,
         )
         self.assertEqual(
