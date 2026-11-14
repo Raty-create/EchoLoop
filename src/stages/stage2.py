@@ -41,6 +41,10 @@ class Stage2:
         if self.has_key and self._near_tile(player, self.tile_map.exit_position):
             self.is_complete = True
 
+    def switch_active_for(self, player: Player) -> bool:
+        """Return whether the player is holding the switch interaction."""
+        return player.is_interacting and self._near_tile(player, self.switch_position)
+
     def _near_tile(self, player: Player, tile: tuple[int, int]) -> bool:
         target_x, target_y = self.tile_map.position_for_tile(tile)
         return math.hypot(player.x - target_x, player.y - target_y) <= self.INTERACTION_RADIUS

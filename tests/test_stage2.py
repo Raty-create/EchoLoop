@@ -52,6 +52,19 @@ class Stage2Tests(unittest.TestCase):
 
         self.assertTrue(stage.is_complete)
 
+    def test_switch_active_requires_interaction_near_switch(self) -> None:
+        stage = Stage2(self.tile_map)
+        player = Player(
+            *self.tile_map.position_for_tile(stage.switch_position),
+            800,
+            600,
+        )
+
+        self.assertFalse(stage.switch_active_for(player))
+        player.is_interacting = True
+
+        self.assertTrue(stage.switch_active_for(player))
+
 
 if __name__ == "__main__":
     unittest.main()

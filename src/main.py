@@ -12,6 +12,7 @@ import pico2d.pico2d as pico2d_backend
 from camera import Camera
 from entities.player import Player
 from stages.stage1 import Stage1
+from stages.stage2 import Stage2
 from stages.tile_map import TileMap
 
 
@@ -21,16 +22,22 @@ LOGIC_FPS = 60
 RENDER_FPS_LIMIT = 144
 TILE_SIZE = 40
 
-stage_map = TileMap.from_file(
-    Path(__file__).parent / "stages" / "test_map.txt",
-    TILE_SIZE,
-)
-stage = Stage1(stage_map)
+STAGES_PATH = Path(__file__).parent / "stages"
+stage_map = TileMap.from_file(STAGES_PATH / "test_map.txt", TILE_SIZE)
+stage: Stage1 | Stage2 = Stage1(stage_map)
+stage_number = 1
+
+
+def is_solid_at(x: float, y: float) -> bool:
+    """Use the active stage's door state for player collision."""
+    return stage_map.is_solid_at(x, y, getattr(stage, "door_open", False))
+
+
 player = Player(
     *stage_map.player_start_position(),
     stage_map.width * TILE_SIZE,
     stage_map.height * TILE_SIZE,
-    stage_map.is_solid_at,
+    is_solid_at,
 )
 camera = Camera(
     VIRTUAL_WIDTH,
@@ -39,6 +46,27 @@ camera = Camera(
     stage_map.height * TILE_SIZE,
 )
 camera.follow(player.x, player.y)
+
+
+def load_stage2() -> None:
+    """Replace the completed stage 1 with a fresh stage 2 session."""
+    global camera, player, stage, stage_map, stage_number
+    stage_map = TileMap.from_file(
+        STAGES_PATH / "stage2_map.txt",
+        TILE_SIZE,
+        TileMap.STAGE2_TILESET_PATH,
+    )
+    stage = Stage2(stage_map)
+    stage_number = 2
+    player = Player(
+        *stage_map.player_start_position(),
+        stage_map.width * TILE_SIZE,
+        stage_map.height * TILE_SIZE,
+        is_solid_at,
+    )
+    camera.world_width = stage_map.width * TILE_SIZE
+    camera.world_height = stage_map.height * TILE_SIZE
+    camera.follow(player.x, player.y)
 
 
 def logical_viewport_for_display(display_width: int, display_height: int) -> tuple[int, int]:
@@ -63,8 +91,13 @@ def update(delta_time: float) -> None:
     """Advance game logic by one fixed timestep."""
     if not stage.is_complete:
         player.update(delta_time)
-        stage.update(player, delta_time)
+        if isinstance(stage, Stage1):
+            stage.update(player, delta_time)
+        else:
+            stage.update(player, stage.switch_active_for(player), delta_time)
         camera.follow(player.x, player.y)
+    elif isinstance(stage, Stage1):
+        load_stage2()
 
 
 def render() -> None:
