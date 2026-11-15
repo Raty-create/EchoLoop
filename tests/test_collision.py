@@ -334,13 +334,40 @@ class CollisionTests(unittest.TestCase):
                     destination_x,
                     destination_y + destination_height / 2,
                     destination_width,
+                    destination_height,
                 )
             )
 
         self.assertEqual(
             centers,
-            [(100, 216.0, 16.375), (100, 216.0, 16.625), (100, 216.0, 16.75)],
+            [
+                (100, 216.0, 15.525925925925926, 32),
+                (100, 216.0, 15.880597014925373, 32),
+                (100, 216.0, 15.881481481481481, 32),
+            ],
         )
+
+    def test_idle_and_move_frames_share_render_height(self) -> None:
+        player = Player(*self.stage.player_start_position(), 800, 600)
+        player.direction = PlayerDirection.RIGHT
+
+        heights = []
+        for state in (PlayerState.IDLE, PlayerState.MOVE):
+            player.state = state
+            player._animation_frame = 0
+            source = player._sprite_source_rect()
+            direction_row = Player.DIRECTION_ROWS[player.direction]
+            bounds = player._sprite_frame_bounds(direction_row, 0)
+            _, _, _, destination_height = player._sprite_destination_rect(
+                100,
+                200,
+                bounds,
+                source[2],
+                source[3],
+            )
+            heights.append(destination_height)
+
+        self.assertEqual(heights, [Player.RENDER_SIZE, Player.RENDER_SIZE])
 
 
 if __name__ == "__main__":

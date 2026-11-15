@@ -358,13 +358,13 @@ class Player:
         if frame_bounds == full_bounds:
             return screen_x, screen_y, self.RENDER_SIZE, self.RENDER_SIZE
 
-        scale = self.RENDER_SIZE / self.SPRITE_WIDTH
         destination_bottom = screen_y + self.RENDER_SIZE / 2
-        destination_height = source_height * scale
+        destination_height = self.RENDER_SIZE
+        destination_width = source_width * destination_height / source_height
         return (
             screen_x,
             destination_bottom - destination_height / 2,
-            source_width * scale,
+            destination_width,
             destination_height,
         )
 
