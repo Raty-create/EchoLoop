@@ -34,7 +34,7 @@ class HudTests(unittest.TestCase):
         self.assertIn("기록 라운드 1", lines[0][0])
         self.assertIn("Space: 스위치 누르기", lines[1][0])
         self.assertIn("Enter: 기록 종료", lines[2][0])
-        self.assertEqual(lines[3][0], "분신 0/1")
+        self.assertIn("R: 재시작", lines[3][0])
 
     def test_stage2_replay_round_describes_the_cooperation(self) -> None:
         stage = Stage2(self.stage2_map)

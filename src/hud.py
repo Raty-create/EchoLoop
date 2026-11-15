@@ -44,7 +44,7 @@ class Hud:
                     (f"STAGE 2 · 기록 라운드 {stage.round_number}", cls.TITLE_COLOR),
                     ("방향키: 이동   Space: 스위치 누르기", cls.TEXT_COLOR),
                     ("스위치를 누른 채 Enter: 기록 종료", cls.TEXT_COLOR),
-                    (clones, cls.TEXT_COLOR),
+                    (f"{clones}   R: 재시작", cls.TEXT_COLOR),
                 ]
             return [
                 (f"STAGE 2 · 재생 라운드 {stage.round_number}", cls.TITLE_COLOR),
