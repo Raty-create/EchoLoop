@@ -28,8 +28,8 @@ class TileMap:
     TILESET_TILE_SIZE = 32
     FLOOR_TILES = (0, 1, 2)
     FLOOR_SHADOW = 3
-    WALL_SIDE = 4
-    WALL_TOP_BOTTOM = 5
+    WALL_TOP = 4
+    WALL_TOP_FRONT = 5
     DOOR_CLOSED_HORIZONTAL = 0
     DOOR_OPEN_HORIZONTAL = 1
     DOOR_CLOSED_VERTICAL = 2
@@ -231,8 +231,7 @@ class TileMap:
         if tile == self.WALL:
             return self._wall_tile_index(column, row)
         if tile == self.DOOR:
-            wall_direction = self._wall_tile_index(column, row)
-            if wall_direction == self.WALL_TOP_BOTTOM:
+            if self._door_is_horizontal(column, row):
                 return (
                     self.DOOR_OPEN_HORIZONTAL
                     if door_open
@@ -267,29 +266,26 @@ class TileMap:
         return tile == self.WALL or tile == self.DOOR
 
     def _wall_tile_index(self, column: int, row: int) -> int:
-        """Select a top/bottom surface or side face for a wall."""
-        if self._is_internal_top_corner(column, row):
-            return self.WALL_SIDE
-        if self._has_floor_above_or_below(column, row):
-            return self.WALL_TOP_BOTTOM
-        if row == self.height - 1 and column in (0, self.width - 1):
-            return self.WALL_TOP_BOTTOM
-        return self.WALL_SIDE
+        """Select a wall surface for the low top-down view.
 
-    def _is_internal_top_corner(self, column: int, row: int) -> bool:
-        """Return whether a wall is an inner horizontal wall's upper endpoint."""
-        if row == 0 or self._is_wall_tile(column, row - 1):
-            return False
-        left_wall = self._is_wall_tile(column - 1, row)
-        right_wall = self._is_wall_tile(column + 1, row)
-        return left_wall != right_wall
+        Every wall shows its raised top face. Only the southern edge of a
+        wall, where floor is directly below it, also shows the darker front
+        face. Thick wall blocks therefore stay solid instead of gaining a
+        dark stripe wherever floor happens to be above them.
+        """
+        if self._is_wall_tile(column, row + 1):
+            return self.WALL_TOP
+        return self.WALL_TOP_FRONT
 
-    def _has_floor_above_or_below(self, column: int, row: int) -> bool:
-        """Return whether a wall borders walkable space above or below."""
-        return any(
-            not self._is_wall_tile(neighbor_column, neighbor_row)
-            for neighbor_column, neighbor_row in (
-                (column, row - 1),
-                (column, row + 1),
-            )
-        )
+    def _door_is_horizontal(self, column: int, row: int) -> bool:
+        """Return whether a door is set into a horizontally running wall."""
+        left = self._is_wall_tile(column - 1, row)
+        right = self._is_wall_tile(column + 1, row)
+        above = self._is_wall_tile(column, row - 1)
+        below = self._is_wall_tile(column, row + 1)
+
+        horizontal_walls = left or right
+        vertical_walls = above or below
+        if horizontal_walls == vertical_walls:
+            return True
+        return horizontal_walls
