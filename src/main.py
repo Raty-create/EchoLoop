@@ -69,6 +69,30 @@ def load_stage2() -> None:
     camera.follow(player.x, player.y)
 
 
+def restart_stage() -> None:
+    """Restart the active stage from its first round."""
+    global player, stage
+    stage = Stage1(stage_map) if stage_number == 1 else Stage2(stage_map)
+    player = Player(
+        *stage_map.player_start_position(),
+        stage_map.width * TILE_SIZE,
+        stage_map.height * TILE_SIZE,
+        is_solid_at,
+    )
+    camera.follow(player.x, player.y)
+
+
+def finish_stage2_recording() -> bool:
+    """Create an echo from the current recording and restart the round."""
+    if not isinstance(stage, Stage2) or stage.is_complete:
+        return False
+    if not stage.finish_recording():
+        return False
+    player.move_to(*stage_map.player_start_position())
+    camera.follow(player.x, player.y)
+    return True
+
+
 def logical_viewport_for_display(display_width: int, display_height: int) -> tuple[int, int]:
     """Return a full-screen logical viewport with a fixed base height."""
     if display_width <= 0 or display_height <= 0:
@@ -81,8 +105,13 @@ def handle_events() -> bool:
     for event in pico2d.get_events():
         if event.type == pico2d.SDL_QUIT:
             return False
-        if event.type == pico2d.SDL_KEYDOWN and event.key == pico2d.SDLK_ESCAPE:
-            return False
+        if event.type == pico2d.SDL_KEYDOWN:
+            if event.key == pico2d.SDLK_ESCAPE:
+                return False
+            if event.key == pico2d.SDLK_r:
+                restart_stage()
+            elif event.key in (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER):
+                finish_stage2_recording()
         player.handle_key_event(event.type, event.key)
     return True
 
