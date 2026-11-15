@@ -104,6 +104,8 @@ class Stage2Tests(unittest.TestCase):
         self._tick(stage, player, {pico2d.SDLK_RIGHT}, False, 20)
         self._tick(stage, player, set(), True, 10)
         player.move_to(*self.tile_map.position_for_tile(self.tile_map.key_position))
+        stage.update(player)
+        self.assertTrue(stage.has_key)
 
         self.assertTrue(stage.finish_recording())
 
