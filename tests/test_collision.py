@@ -284,6 +284,10 @@ class CollisionTests(unittest.TestCase):
 
         self.assertEqual(player._sprite_source_rect(), (78, 5324, 148, 256))
 
+        player.direction = PlayerDirection.DOWN
+        player._animation_frame = 0
+        self.assertEqual(player._sprite_source_rect(), (85, 5034, 149, 266))
+
         player.direction = PlayerDirection.LEFT
         player._animation_frame = 0
         self.assertEqual(player._sprite_source_rect(), (84, 4482, 131, 270))
