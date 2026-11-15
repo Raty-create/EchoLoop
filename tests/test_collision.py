@@ -232,7 +232,7 @@ class CollisionTests(unittest.TestCase):
         self.assertEqual(Player.STATE_FRAME_COUNTS[PlayerState.IDLE], 1)
         self.assertEqual(Player.STATE_FRAME_COUNTS[PlayerState.MOVE], 8)
         self.assertEqual(Player.SPRITE_WIDTH, 256)
-        self.assertEqual(Player.SPRITE_HEIGHT, 252)
+        self.assertEqual(Player.SPRITE_HEIGHT, 256)
         self.assertEqual(Player.SPRITE_SHEET_HEIGHT, 8172)
 
     def test_diagonal_input_selects_diagonal_direction(self) -> None:

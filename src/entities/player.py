@@ -39,7 +39,7 @@ class Player:
 
     SIZE = 24
     SPRITE_WIDTH = 256
-    SPRITE_HEIGHT = 252
+    SPRITE_HEIGHT = 256
     RENDER_SIZE = 32
     SPEED = 240.0
     ANIMATION_FPS = 8.0
@@ -70,23 +70,6 @@ class Player:
     SPRITE_SHEET_PATH = (
         Path(__file__).parents[2] / "assets" / "EchoLoop_character_sheet.png"
     )
-
-    # Vertical offset (in source pixels) applied to each animation frame so the
-    # character's visual center stays aligned with the entity center. The sheet
-    # places each frame on its own 252px row, but the first IDLE frame and the
-    # DEAD/INTERACT frames are drawn with the body shifted down inside the cell,
-    # so we lift those frames by this many pixels when clipping.
-    VERTICAL_OFFSETS: dict[int, int] = {
-
-        PlayerState.IDLE: 6,
-
-        PlayerState.MOVE: 0,
-
-        PlayerState.INTERACT: 2,
-
-        PlayerState.DEAD: 3,
-
-    }
 
     def __init__(
         self,
@@ -251,11 +234,7 @@ class Player:
             self._animation_frame,
             self.STATE_FRAME_COUNTS[self.state] - 1,
         )
-        source_bottom = (
-            self.SPRITE_SHEET_HEIGHT
-            - (frame_row + 1) * self.SPRITE_HEIGHT
-            + self.VERTICAL_OFFSETS[self.state]
-        )
+        source_bottom = self.SPRITE_SHEET_HEIGHT - (frame_row + 1) * self.SPRITE_HEIGHT
         screen_x, screen_y = (
             camera.world_to_screen(self.x, self.y)
             if camera is not None
