@@ -37,7 +37,7 @@ class PlayerDirection(Enum):
 class Player:
     """Player controlled by the arrow keys."""
 
-    SIZE = 24
+    SIZE = 32
     SPRITE_WIDTH = 256
     SPRITE_HEIGHT = 256
     RENDER_SIZE = 48
