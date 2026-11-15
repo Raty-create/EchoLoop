@@ -67,6 +67,61 @@ class Player:
         PlayerState.INTERACT: 3968,
         PlayerState.DEAD: 6032,
     }
+    # Alpha bounds measured from the MOVE rows whose artwork touches a cell
+    # edge. Cropping these bounds prevents adjacent row pixels from being
+    # rendered while preserving the original cell's foot anchor.
+    MOVE_FRAME_BOUNDS = {
+        3: (
+            (78, 0, 226, 256),
+            (75, 0, 236, 256),
+            (62, 0, 223, 256),
+            (62, 0, 210, 256),
+            (62, 0, 209, 256),
+            (56, 0, 212, 256),
+            (48, 0, 203, 256),
+            (46, 0, 196, 256),
+        ),
+        4: (
+            (85, 0, 234, 256),
+            (70, 0, 220, 256),
+            (64, 0, 220, 256),
+            (67, 0, 217, 256),
+            (63, 0, 223, 256),
+            (58, 0, 214, 256),
+            (57, 0, 210, 256),
+            (51, 0, 209, 256),
+        ),
+        5: (
+            (60, 0, 211, 256),
+            (54, 0, 209, 256),
+            (44, 0, 201, 256),
+            (48, 0, 196, 256),
+            (46, 0, 196, 256),
+            (33, 0, 195, 256),
+            (20, 0, 182, 256),
+            (31, 0, 180, 256),
+        ),
+        6: (
+            (84, 0, 215, 256),
+            (75, 0, 208, 256),
+            (79, 0, 212, 256),
+            (71, 0, 207, 256),
+            (68, 0, 205, 256),
+            (66, 0, 200, 256),
+            (56, 0, 198, 256),
+            (52, 0, 194, 256),
+        ),
+        7: (
+            (84, 0, 228, 256),
+            (78, 0, 220, 256),
+            (78, 0, 214, 256),
+            (70, 0, 214, 256),
+            (73, 0, 211, 256),
+            (61, 0, 209, 256),
+            (58, 0, 205, 256),
+            (53, 0, 196, 256),
+        ),
+    }
     STATE_FRAME_COUNTS = {
         PlayerState.IDLE: 1,
         PlayerState.MOVE: 8,
@@ -231,38 +286,67 @@ class Player:
         )
 
     def _sprite_source_rect(self) -> tuple[int, int, int, int]:
-        """Return the exact 256px cell for the current state and direction."""
+        """Return the current frame's source rectangle."""
         _, direction_count = self.STATE_ROW_RANGES[self.state]
         direction_row = min(self.DIRECTION_ROWS[self.direction], direction_count - 1)
         frame_column = min(
             self._animation_frame,
             self.STATE_FRAME_COUNTS[self.state] - 1,
         )
+        frame_bounds = self._sprite_frame_bounds(direction_row, frame_column)
         source_top = (
             self.STATE_TOP_OFFSETS[self.state]
             + direction_row * self.SPRITE_HEIGHT
+            + frame_bounds[1]
         )
-        source_bottom = self.SPRITE_SHEET_HEIGHT - source_top - self.SPRITE_HEIGHT
+        source_bottom = self.SPRITE_SHEET_HEIGHT - source_top - (
+            frame_bounds[3] - frame_bounds[1]
+        )
         return (
-            frame_column * self.SPRITE_WIDTH,
+            frame_column * self.SPRITE_WIDTH + frame_bounds[0],
             source_bottom,
-            self.SPRITE_WIDTH,
-            self.SPRITE_HEIGHT,
+            frame_bounds[2] - frame_bounds[0],
+            frame_bounds[3] - frame_bounds[1],
         )
+
+    def _sprite_frame_bounds(self, direction_row: int, frame_column: int) -> tuple[int, int, int, int]:
+        if self.state is PlayerState.MOVE and direction_row in self.MOVE_FRAME_BOUNDS:
+            return self.MOVE_FRAME_BOUNDS[direction_row][frame_column]
+        return (0, 0, self.SPRITE_WIDTH, self.SPRITE_HEIGHT)
 
     def draw(self, camera: Camera | None = None) -> None:
         """Draw the current state, direction, and animation frame."""
         if self._sprite_sheet is None:
             self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
 
-        source_left, source_bottom, source_width, source_height = (
-            self._sprite_source_rect()
+        source_left, source_bottom, source_width, source_height = self._sprite_source_rect()
+        direction_row = min(
+            self.DIRECTION_ROWS[self.direction],
+            self.STATE_ROW_RANGES[self.state][1] - 1,
         )
+        frame_bounds = self._sprite_frame_bounds(direction_row, self._animation_frame)
         screen_x, screen_y = (
             camera.world_to_screen(self.x, self.y)
             if camera is not None
             else (self.x, self.y)
         )
+        if frame_bounds != (0, 0, self.SPRITE_WIDTH, self.SPRITE_HEIGHT):
+            scale = self.RENDER_SIZE / self.SPRITE_WIDTH
+            frame_center_x = (frame_bounds[0] + frame_bounds[2]) / 2
+            destination_x = screen_x + (frame_center_x - self.SPRITE_WIDTH / 2) * scale
+            destination_bottom = (
+                screen_y
+                - self.RENDER_SIZE / 2
+                + frame_bounds[3] * scale
+            )
+            destination_y = destination_bottom - source_height * scale / 2
+            destination_width = source_width * scale
+            destination_height = source_height * scale
+        else:
+            destination_x = screen_x
+            destination_y = screen_y
+            destination_width = self.RENDER_SIZE
+            destination_height = self.RENDER_SIZE
         self._sprite_sheet.clip_composite_draw(
             source_left,
             source_bottom,
@@ -270,8 +354,8 @@ class Player:
             source_height,
             0,
             "none",
-            screen_x,
-            screen_y,
-            self.RENDER_SIZE,
-            self.RENDER_SIZE,
+            destination_x,
+            destination_y,
+            destination_width,
+            destination_height,
         )
