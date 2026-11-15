@@ -20,6 +20,7 @@ class CollisionTests(unittest.TestCase):
 
     def test_map_has_wall_and_floor_queries(self) -> None:
         self.assertEqual((self.stage.width, self.stage.height), (32, 24))
+        self.assertEqual(self.stage.player_start_position(), (380.0, 480.0))
         self.assertEqual(self.stage.TILESET_PATH.name, "stage1_tileset.png")
         self.assertEqual(self.stage.STAGE2_TILESET_PATH.name, "stage2_tileset.png")
         self.assertEqual(self.stage.OBJECT_TILESET_PATH.name, "object.png")

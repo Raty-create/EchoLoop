@@ -40,6 +40,7 @@ class TileMap:
     EXIT_OFF = 9
     EXIT_ON = 10
     KEY_ANIMATION_INTERVAL = 0.2
+    PLAYER_SPAWN_Y_OFFSET = 0.5
 
     def __init__(
         self,
@@ -111,7 +112,8 @@ class TileMap:
         column, row = self.player_start
         return (
             (column + 0.5) * self.tile_size,
-            (self.height - row - 0.5) * self.tile_size,
+            (self.height - row - 0.5 + self.PLAYER_SPAWN_Y_OFFSET)
+            * self.tile_size,
         )
 
     def is_wall_at(self, column: int, row: int, door_open: bool = False) -> bool:
