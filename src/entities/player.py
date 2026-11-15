@@ -40,7 +40,7 @@ class Player:
     SIZE = 24
     SPRITE_WIDTH = 256
     SPRITE_HEIGHT = 256
-    RENDER_SIZE = 40
+    RENDER_SIZE = 48
     SPEED = 240.0
     ANIMATION_FPS = 8.0
     DIRECTION_ROWS = {
