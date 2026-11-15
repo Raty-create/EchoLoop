@@ -146,6 +146,12 @@ class CollisionTests(unittest.TestCase):
         self.assertEqual(Player.COLLISION_WIDTH, 32)
         self.assertEqual(Player.COLLISION_HEIGHT, 24)
         self.assertLess(Player.COLLISION_WIDTH, Player.RENDER_SIZE)
+        self.assertEqual(Player.COLLISION_VERTICAL_OFFSET, -8)
+
+    def test_collision_bounds_are_aligned_with_character_feet(self) -> None:
+        player = Player(200, 300, 800, 600)
+
+        self.assertEqual(player._collision_bounds(player.x, player.y), (184, 216, 280, 304))
 
     def test_player_can_move_on_floor(self) -> None:
         player = Player(*self.stage.player_start_position(), 800, 600, self.stage.is_solid_at)

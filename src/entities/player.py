@@ -42,6 +42,7 @@ class Player:
     SPRITE_WIDTH = 256
     SPRITE_HEIGHT = 256
     RENDER_SIZE = 48
+    COLLISION_VERTICAL_OFFSET = -8
     SPEED = 240.0
     ANIMATION_FPS = 8.0
     DIRECTION_ROWS = {
@@ -350,7 +351,9 @@ class Player:
             half_width = self.COLLISION_WIDTH / 2
             half_height = self.COLLISION_HEIGHT / 2
             self.x = max(half_width, min(self.x, self._canvas_width - half_width))
-            self.y = max(half_height, min(self.y, self._canvas_height - half_height))
+            minimum_y = half_height - self.COLLISION_VERTICAL_OFFSET
+            maximum_y = self._canvas_height - half_height - self.COLLISION_VERTICAL_OFFSET
+            self.y = max(minimum_y, min(self.y, maximum_y))
 
         self._update_animation_state(is_moving, delta_time)
 
@@ -406,12 +409,25 @@ class Player:
         if self._is_solid_at is None:
             return True
 
-        half_width = self.COLLISION_WIDTH / 2
-        half_height = self.COLLISION_HEIGHT / 2
+        left, right, bottom, top = self._collision_bounds(x, y)
         return not any(
             self._is_solid_at(corner_x, corner_y)
-            for corner_x in (x - half_width, x + half_width)
-            for corner_y in (y - half_height, y + half_height)
+            for corner_x in (left, right)
+            for corner_y in (bottom, top)
+        )
+
+    def _collision_bounds(
+        self, x: float, y: float
+    ) -> tuple[float, float, float, float]:
+        """Return the foot-aligned collision rectangle edges."""
+        half_width = self.COLLISION_WIDTH / 2
+        half_height = self.COLLISION_HEIGHT / 2
+        collision_center_y = y + self.COLLISION_VERTICAL_OFFSET
+        return (
+            x - half_width,
+            x + half_width,
+            collision_center_y - half_height,
+            collision_center_y + half_height,
         )
 
     def _sprite_source_rect(self) -> tuple[int, int, int, int]:
