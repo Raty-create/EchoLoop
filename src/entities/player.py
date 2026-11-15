@@ -67,6 +67,15 @@ class Player:
         PlayerState.INTERACT: 3968,
         PlayerState.DEAD: 6032,
     }
+    IDLE_FRAME_BOUNDS = {
+        0: (107, 13, 228, 254),
+        1: (105, 10, 227, 255),
+        2: (113, 6, 218, 256),
+        3: (101, 11, 235, 254),
+        4: (101, 7, 234, 255),
+        5: (107, 7, 219, 255),
+        6: (110, 4, 221, 254),
+    }
     # Alpha bounds measured from the MOVE rows whose artwork touches a cell
     # edge. Cropping these bounds prevents adjacent row pixels from being
     # rendered while preserving the original cell's foot anchor.
@@ -330,6 +339,8 @@ class Player:
         )
 
     def _sprite_frame_bounds(self, direction_row: int, frame_column: int) -> tuple[int, int, int, int]:
+        if self.state is PlayerState.IDLE:
+            return self.IDLE_FRAME_BOUNDS[direction_row]
         if self.state is PlayerState.MOVE and direction_row in self.MOVE_FRAME_BOUNDS:
             return self.MOVE_FRAME_BOUNDS[direction_row][frame_column]
         return (0, 0, self.SPRITE_WIDTH, self.SPRITE_HEIGHT)

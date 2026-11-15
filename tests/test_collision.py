@@ -260,20 +260,20 @@ class CollisionTests(unittest.TestCase):
         player = Player(*self.stage.player_start_position(), 800, 600)
         player.direction = PlayerDirection.RIGHT
 
-        expected_bottoms = {
-            PlayerState.IDLE: 7404,
-            PlayerState.MOVE: 5580,
-            PlayerState.INTERACT: 3436,
-            PlayerState.DEAD: 1372,
+        expected_rects = {
+            PlayerState.IDLE: (113, 7404, 105, 250),
+            PlayerState.MOVE: (0, 5580, 256, 256),
+            PlayerState.INTERACT: (0, 3436, 256, 256),
+            PlayerState.DEAD: (0, 1372, 256, 256),
         }
-        for state, expected_bottom in expected_bottoms.items():
+        for state, expected_rect in expected_rects.items():
             player.state = state
             source_left, source_bottom, source_width, source_height = (
                 player._sprite_source_rect()
             )
             self.assertEqual(
                 (source_left, source_bottom, source_width, source_height),
-                (0, expected_bottom, 256, 256),
+                expected_rect,
             )
 
     def test_move_target_directions_use_measured_frame_bounds(self) -> None:
