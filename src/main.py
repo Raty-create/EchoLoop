@@ -11,6 +11,7 @@ import pico2d.pico2d as pico2d_backend
 
 from camera import Camera
 from entities.player import Player
+from hud import Hud
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
 from stages.tile_map import TileMap
@@ -46,6 +47,7 @@ camera = Camera(
     stage_map.height * TILE_SIZE,
 )
 camera.follow(player.x, player.y)
+hud = Hud()
 
 
 def load_stage2() -> None:
@@ -143,6 +145,7 @@ def render() -> None:
     pico2d.clear_canvas()
     stage.draw(camera=camera)
     player.draw(camera)
+    hud.draw(stage_number, stage, camera.viewport_width, camera.viewport_height)
     pico2d.update_canvas()
 
 
