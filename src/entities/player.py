@@ -53,6 +53,11 @@ class Player:
         PlayerDirection.LEFT: 6,
         PlayerDirection.UP_LEFT: 7,
     }
+    IDLE_DIRECTION_ROWS = {
+        PlayerDirection.DOWN_LEFT: 5,
+        PlayerDirection.LEFT: 5,
+        PlayerDirection.UP_LEFT: 6,
+    }
     STATE_ROW_RANGES = {
         PlayerState.IDLE: (0, 7),
         PlayerState.MOVE: (7, 8),
@@ -327,7 +332,7 @@ class Player:
     def _sprite_source_rect(self) -> tuple[int, int, int, int]:
         """Return the current frame's source rectangle."""
         _, direction_count = self.STATE_ROW_RANGES[self.state]
-        direction_row = min(self.DIRECTION_ROWS[self.direction], direction_count - 1)
+        direction_row = min(self._direction_row(), direction_count - 1)
         frame_column = min(
             self._animation_frame,
             self.STATE_FRAME_COUNTS[self.state] - 1,
@@ -347,6 +352,14 @@ class Player:
             frame_bounds[2] - frame_bounds[0],
             frame_bounds[3] - frame_bounds[1],
         )
+
+    def _direction_row(self) -> int:
+        if self.state is PlayerState.IDLE:
+            return self.IDLE_DIRECTION_ROWS.get(
+                self.direction,
+                self.DIRECTION_ROWS[self.direction],
+            )
+        return self.DIRECTION_ROWS[self.direction]
 
     def _sprite_frame_bounds(self, direction_row: int, frame_column: int) -> tuple[int, int, int, int]:
         if self.state is PlayerState.IDLE:
@@ -384,10 +397,7 @@ class Player:
             self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
 
         source_left, source_bottom, source_width, source_height = self._sprite_source_rect()
-        direction_row = min(
-            self.DIRECTION_ROWS[self.direction],
-            self.STATE_ROW_RANGES[self.state][1] - 1,
-        )
+        direction_row = min(self._direction_row(), self.STATE_ROW_RANGES[self.state][1] - 1)
         frame_bounds = self._sprite_frame_bounds(direction_row, self._animation_frame)
         screen_x, screen_y = (
             camera.world_to_screen(self.x, self.y)

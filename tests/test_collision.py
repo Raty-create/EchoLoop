@@ -373,6 +373,16 @@ class CollisionTests(unittest.TestCase):
 
         self.assertEqual(heights, [Player.RENDER_SIZE, Player.RENDER_SIZE])
 
+    def test_idle_uses_available_left_direction_rows(self) -> None:
+        player = Player(*self.stage.player_start_position(), 800, 600)
+        player.state = PlayerState.IDLE
+
+        player.direction = PlayerDirection.LEFT
+        self.assertEqual(player._direction_row(), 5)
+
+        player.direction = PlayerDirection.UP_LEFT
+        self.assertEqual(player._direction_row(), 6)
+
 
 if __name__ == "__main__":
     unittest.main()
