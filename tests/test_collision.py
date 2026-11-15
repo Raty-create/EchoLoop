@@ -309,23 +309,34 @@ class CollisionTests(unittest.TestCase):
         player.state = PlayerState.MOVE
         player.direction = PlayerDirection.LEFT
 
-        bottoms = []
+        centers = []
         for frame in (0, 2, 7):
             player._animation_frame = frame
             source_left, source_bottom, source_width, source_height = (
                 player._sprite_source_rect()
             )
             frame_bounds = player._sprite_frame_bounds(6, frame)
-            _, destination_y, _, destination_height = player._sprite_destination_rect(
-                100,
-                200,
-                frame_bounds,
-                source_width,
-                source_height,
+            destination_x, destination_y, destination_width, destination_height = (
+                player._sprite_destination_rect(
+                    100,
+                    200,
+                    frame_bounds,
+                    source_width,
+                    source_height,
+                )
             )
-            bottoms.append(destination_y + destination_height / 2)
+            centers.append(
+                (
+                    destination_x,
+                    destination_y + destination_height / 2,
+                    destination_width,
+                )
+            )
 
-        self.assertEqual(bottoms, [216.0, 216.0, 216.0])
+        self.assertEqual(
+            centers,
+            [(100, 216.0, 16.375), (100, 216.0, 16.625), (100, 216.0, 16.75)],
+        )
 
 
 if __name__ == "__main__":

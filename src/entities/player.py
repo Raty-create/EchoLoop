@@ -338,14 +338,10 @@ class Player:
             return screen_x, screen_y, self.RENDER_SIZE, self.RENDER_SIZE
 
         scale = self.RENDER_SIZE / self.SPRITE_WIDTH
-        frame_center_x = (frame_bounds[0] + frame_bounds[2]) / 2
-        destination_x = screen_x + (
-            frame_center_x - self.SPRITE_WIDTH / 2
-        ) * scale
         destination_bottom = screen_y + self.RENDER_SIZE / 2
         destination_height = source_height * scale
         return (
-            destination_x,
+            screen_x,
             destination_bottom - destination_height / 2,
             source_width * scale,
             destination_height,
