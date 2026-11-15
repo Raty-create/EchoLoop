@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
 import pico2d
 
+from entities.player import Player
 from hud import Hud
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
@@ -31,13 +32,20 @@ class HudTests(unittest.TestCase):
         lines = Hud.status_lines(2, stage)
 
         self.assertIn("기록 라운드 1", lines[0][0])
-        self.assertIn("Enter: 기록 종료", lines[1][0])
-        self.assertEqual(lines[2][0], "분신 0/1")
+        self.assertIn("Space: 스위치 누르기", lines[1][0])
+        self.assertIn("Enter: 기록 종료", lines[2][0])
+        self.assertEqual(lines[3][0], "분신 0/1")
 
     def test_stage2_replay_round_describes_the_cooperation(self) -> None:
         stage = Stage2(self.stage2_map)
+        player = Player(
+            *self.stage2_map.position_for_tile(stage.switch_position),
+            self.stage2_map.width * 40,
+            self.stage2_map.height * 40,
+        )
+        player.is_interacting = True
         stage.record_frame({pico2d.SDLK_RIGHT}, False, moved=True)
-        stage.finish_recording()
+        stage.finish_recording(player)
 
         lines = Hud.status_lines(2, stage)
 

@@ -57,9 +57,17 @@ class Stage2:
         if self.can_add_clone:
             self.recorder.record_frame(pressed_keys, interacting, moved)
 
-    def finish_recording(self) -> bool:
-        """Create an echo from this round and restart the map for replay."""
+    def finish_recording(self, player: Player) -> bool:
+        """Create an echo from this round and restart the map for replay.
+
+        Stage 2 is the cooperation tutorial, so a recording may only be
+        finished while the player is holding the switch. This guarantees the
+        new echo will replay a route that ends on the switch and keeps the
+        stage solvable with its single echo slot.
+        """
         if not self.can_add_clone or self.recorder.frame_count == 0:
+            return False
+        if not self.switch_active_for(player):
             return False
 
         recording = self.recorder.finish()

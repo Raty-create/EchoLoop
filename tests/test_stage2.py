@@ -155,27 +155,42 @@ class Stage2Tests(unittest.TestCase):
 
     def test_empty_recording_does_not_create_a_clone(self) -> None:
         stage = Stage2(self.tile_map)
+        player = self._player(stage)
+        player.move_to(*self.tile_map.position_for_tile(stage.switch_position))
+        player.is_interacting = True
 
-        self.assertFalse(stage.finish_recording())
+        self.assertFalse(stage.finish_recording(player))
         self.assertEqual(stage.clones, [])
         self.assertEqual(stage.phase, Stage2Phase.RECORDING)
+
+    def test_recording_only_finishes_while_holding_the_switch(self) -> None:
+        stage = Stage2(self.tile_map)
+        player = self._player(stage)
+        self._move_to_tile(stage, player, stage.switch_position)
+
+        self.assertFalse(stage.finish_recording(player))
+        self.assertEqual(stage.clones, [])
+        self.assertEqual(stage.phase, Stage2Phase.RECORDING)
+
+        self._tick(stage, player, set(), True, 1)
+        self.assertTrue(stage.finish_recording(player))
+        self.assertEqual(len(stage.clones), 1)
 
     def test_finish_recording_creates_one_clone_and_starts_replay_round(self) -> None:
         stage = Stage2(self.tile_map)
         player = self._player(stage)
+        self._move_to_tile(stage, player, self.tile_map.key_position)
+        self.assertTrue(stage.has_key)
         self._move_to_tile(stage, player, stage.switch_position)
         self._tick(stage, player, set(), True, 10)
-        player.move_to(*self.tile_map.position_for_tile(self.tile_map.key_position))
-        stage.update(player)
-        self.assertTrue(stage.has_key)
 
-        self.assertTrue(stage.finish_recording())
+        self.assertTrue(stage.finish_recording(player))
 
         self.assertEqual(len(stage.clones), 1)
         self.assertEqual(stage.phase, Stage2Phase.REPLAY)
         self.assertEqual(stage.round_number, 2)
         self.assertFalse(stage.has_key)
-        self.assertFalse(stage.finish_recording())
+        self.assertFalse(stage.finish_recording(player))
         self.assertEqual(len(stage.clones), 1)
 
     def test_clone_holds_the_switch_for_the_player(self) -> None:
@@ -183,7 +198,7 @@ class Stage2Tests(unittest.TestCase):
         player = self._player(stage)
         self._move_to_tile(stage, player, stage.switch_position)
         self._tick(stage, player, set(), True, 10)
-        self.assertTrue(stage.finish_recording())
+        self.assertTrue(stage.finish_recording(player))
         player.move_to(*self.tile_map.player_start_position())
 
         self._wait_for_door(stage, player)
@@ -202,7 +217,7 @@ class Stage2Tests(unittest.TestCase):
 
         self._move_to_tile(stage, player, stage.switch_position)
         self._tick(stage, player, set(), True, 600)
-        self.assertTrue(stage.finish_recording())
+        self.assertTrue(stage.finish_recording(player))
         player.move_to(*self.tile_map.player_start_position())
 
         self._wait_for_door(stage, player)
@@ -217,7 +232,8 @@ class Stage2Tests(unittest.TestCase):
         stage = Stage2(self.tile_map)
         player = self._player(stage)
         self._move_to_tile(stage, player, stage.switch_position)
-        self.assertTrue(stage.finish_recording())
+        self._tick(stage, player, set(), True, 1)
+        self.assertTrue(stage.finish_recording(player))
 
         stage.reset()
 
