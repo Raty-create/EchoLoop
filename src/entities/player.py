@@ -43,27 +43,50 @@ class Player:
     RENDER_SIZE = 32
     SPEED = 240.0
     ANIMATION_FPS = 8.0
-    DIRECTION_COLUMNS = {
-        PlayerDirection.DOWN: 0,
-        PlayerDirection.DOWN_LEFT: 1,
-        PlayerDirection.LEFT: 2,
-        PlayerDirection.UP_LEFT: 3,
-        PlayerDirection.UP: 4,
-        PlayerDirection.UP_RIGHT: 5,
-        PlayerDirection.RIGHT: 6,
-        PlayerDirection.DOWN_RIGHT: 7,
+    DIRECTION_ROWS = {
+        PlayerDirection.UP: 0,
+        PlayerDirection.UP_RIGHT: 1,
+        PlayerDirection.RIGHT: 2,
+        PlayerDirection.DOWN_RIGHT: 3,
+        PlayerDirection.DOWN: 4,
+        PlayerDirection.DOWN_LEFT: 5,
+        PlayerDirection.LEFT: 6,
+        PlayerDirection.UP_LEFT: 7,
     }
-    STATE_FRAME_RANGES = {
-        PlayerState.IDLE: (0, 1),
+    STATE_ROW_RANGES = {
+        PlayerState.IDLE: (0, 7),
         PlayerState.MOVE: (7, 8),
         PlayerState.INTERACT: (15, 8),
         PlayerState.DEAD: (23, 8),
+    }
+    STATE_FRAME_COUNTS = {
+        PlayerState.IDLE: 1,
+        PlayerState.MOVE: 8,
+        PlayerState.INTERACT: 8,
+        PlayerState.DEAD: 8,
     }
     SPRITE_SHEET_WIDTH = 2048
     SPRITE_SHEET_HEIGHT = 7820
     SPRITE_SHEET_PATH = (
         Path(__file__).parents[2] / "assets" / "EchoLoop_character_sheet.png"
     )
+
+    # Vertical offset (in source pixels) applied to each animation frame so the
+    # character's visual center stays aligned with the entity center. The sheet
+    # places each frame on its own 252px row, but the first IDLE frame and the
+    # DEAD/INTERACT frames are drawn with the body shifted down inside the cell,
+    # so we lift those frames by this many pixels when clipping.
+    VERTICAL_OFFSETS: dict[int, int] = {
+
+        PlayerState.IDLE: 6,
+
+        PlayerState.MOVE: 0,
+
+        PlayerState.INTERACT: 2,
+
+        PlayerState.DEAD: 3,
+
+    }
 
     def __init__(
         self,
@@ -190,7 +213,7 @@ class Player:
             self.state = PlayerState.IDLE
             animation_state = PlayerState.IDLE
 
-        _, frame_count = self.STATE_FRAME_RANGES[animation_state]
+        frame_count = self.STATE_FRAME_COUNTS[animation_state]
         max_frame = frame_count - 1
         if self._animation_state is not animation_state:
             self._animation_frame = 0
@@ -221,10 +244,18 @@ class Player:
         if self._sprite_sheet is None:
             self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
 
-        state_start, frame_count = self.STATE_FRAME_RANGES[self.state]
-        frame_row = state_start + min(self._animation_frame, frame_count - 1)
-        frame_column = self.DIRECTION_COLUMNS[self.direction]
-        source_bottom = self.SPRITE_SHEET_HEIGHT - (frame_row + 1) * self.SPRITE_HEIGHT
+        state_start, direction_count = self.STATE_ROW_RANGES[self.state]
+        direction_row = min(self.DIRECTION_ROWS[self.direction], direction_count - 1)
+        frame_row = state_start + direction_row
+        frame_column = min(
+            self._animation_frame,
+            self.STATE_FRAME_COUNTS[self.state] - 1,
+        )
+        source_bottom = (
+            self.SPRITE_SHEET_HEIGHT
+            - (frame_row + 1) * self.SPRITE_HEIGHT
+            + self.VERTICAL_OFFSETS[self.state]
+        )
         screen_x, screen_y = (
             camera.world_to_screen(self.x, self.y)
             if camera is not None

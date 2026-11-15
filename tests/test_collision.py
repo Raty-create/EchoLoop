@@ -220,14 +220,17 @@ class CollisionTests(unittest.TestCase):
         self.assertEqual(
             Player.SPRITE_SHEET_PATH.name, "EchoLoop_character_sheet.png"
         )
-        self.assertEqual(len(Player.DIRECTION_COLUMNS), 8)
-        self.assertEqual(Player.DIRECTION_COLUMNS[PlayerDirection.DOWN], 0)
-        self.assertEqual(Player.DIRECTION_COLUMNS[PlayerDirection.UP], 4)
-        self.assertEqual(Player.DIRECTION_COLUMNS[PlayerDirection.RIGHT], 6)
-        self.assertEqual(Player.STATE_FRAME_RANGES[PlayerState.IDLE], (0, 1))
-        self.assertEqual(Player.STATE_FRAME_RANGES[PlayerState.MOVE], (7, 8))
-        self.assertEqual(Player.STATE_FRAME_RANGES[PlayerState.INTERACT], (15, 8))
-        self.assertEqual(Player.STATE_FRAME_RANGES[PlayerState.DEAD], (23, 8))
+        self.assertEqual(len(Player.DIRECTION_ROWS), 8)
+        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.UP], 0)
+        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.RIGHT], 2)
+        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.DOWN], 4)
+        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.LEFT], 6)
+        self.assertEqual(Player.STATE_ROW_RANGES[PlayerState.IDLE], (0, 7))
+        self.assertEqual(Player.STATE_ROW_RANGES[PlayerState.MOVE], (7, 8))
+        self.assertEqual(Player.STATE_ROW_RANGES[PlayerState.INTERACT], (15, 8))
+        self.assertEqual(Player.STATE_ROW_RANGES[PlayerState.DEAD], (23, 8))
+        self.assertEqual(Player.STATE_FRAME_COUNTS[PlayerState.IDLE], 1)
+        self.assertEqual(Player.STATE_FRAME_COUNTS[PlayerState.MOVE], 8)
         self.assertEqual(Player.SPRITE_WIDTH, 256)
         self.assertEqual(Player.SPRITE_HEIGHT, 252)
 
@@ -249,7 +252,7 @@ class CollisionTests(unittest.TestCase):
         self.assertEqual(player.state, PlayerState.DEAD)
         self.assertEqual(
             player._animation_frame,
-            Player.STATE_FRAME_RANGES[PlayerState.DEAD][1] - 1,
+            Player.STATE_FRAME_COUNTS[PlayerState.DEAD] - 1,
         )
 
 
