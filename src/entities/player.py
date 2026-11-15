@@ -92,13 +92,33 @@ class Player:
         elif event_type == pico2d.SDL_KEYUP:
             self._pressed_keys.discard(key)
 
+    @property
+    def pressed_keys(self) -> frozenset[int]:
+        """Return the current movement keys as an immutable snapshot."""
+        return frozenset(self._pressed_keys)
+
+    def move_to(self, x: float, y: float) -> None:
+        """Teleport the player, used when a new stage round starts."""
+        self.x = x
+        self.y = y
+
     def update(self, delta_time: float) -> None:
-        """Move in the pressed directions and stay inside the canvas."""
-        horizontal = int(pico2d.SDLK_RIGHT in self._pressed_keys) - int(
-            pico2d.SDLK_LEFT in self._pressed_keys
+        """Move using the currently pressed keys."""
+        self.apply_input(self._pressed_keys, self.is_interacting, delta_time)
+
+    def apply_input(
+        self,
+        pressed_keys: set[int] | frozenset[int],
+        interacting: bool,
+        delta_time: float,
+    ) -> None:
+        """Apply one frame of input using the shared player movement rules."""
+        self.is_interacting = interacting
+        horizontal = int(pico2d.SDLK_RIGHT in pressed_keys) - int(
+            pico2d.SDLK_LEFT in pressed_keys
         )
-        vertical = int(pico2d.SDLK_UP in self._pressed_keys) - int(
-            pico2d.SDLK_DOWN in self._pressed_keys
+        vertical = int(pico2d.SDLK_UP in pressed_keys) - int(
+            pico2d.SDLK_DOWN in pressed_keys
         )
 
         is_moving = horizontal != 0 or vertical != 0

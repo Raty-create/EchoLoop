@@ -4,6 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
+import pico2d
+
 from entities.player import Player, PlayerDirection, PlayerState
 from stages.tile_map import TileMap
 
@@ -145,6 +147,40 @@ class CollisionTests(unittest.TestCase):
         player.handle_key_event(768, 1073741904)
         player.update(1 / 60)
         self.assertLess(player.x, start_x)
+
+    def test_apply_input_uses_the_same_movement_rules(self) -> None:
+        start_x, start_y = self.stage.player_start_position()
+        player = Player(start_x, start_y, 800, 600, self.stage.is_solid_at)
+        replay = Player(start_x, start_y, 800, 600, self.stage.is_solid_at)
+        player.handle_key_event(pico2d.SDL_KEYDOWN, pico2d.SDLK_UP)
+        player.handle_key_event(pico2d.SDL_KEYDOWN, pico2d.SDLK_RIGHT)
+
+        player.update(1 / 60)
+        replay.apply_input(
+            {pico2d.SDLK_UP, pico2d.SDLK_RIGHT},
+            False,
+            1 / 60,
+        )
+
+        self.assertEqual((player.x, player.y), (replay.x, replay.y))
+        self.assertEqual(player.direction, replay.direction)
+
+    def test_pressed_keys_is_an_immutable_snapshot(self) -> None:
+        player = Player(*self.stage.player_start_position(), 800, 600)
+        player.handle_key_event(pico2d.SDL_KEYDOWN, pico2d.SDLK_LEFT)
+
+        snapshot = player.pressed_keys
+        player.handle_key_event(pico2d.SDL_KEYUP, pico2d.SDLK_LEFT)
+
+        self.assertEqual(snapshot, frozenset({pico2d.SDLK_LEFT}))
+        self.assertEqual(player.pressed_keys, frozenset())
+
+    def test_move_to_restarts_at_the_given_position(self) -> None:
+        player = Player(*self.stage.player_start_position(), 800, 600)
+
+        player.move_to(120, 340)
+
+        self.assertEqual((player.x, player.y), (120, 340))
 
     def test_player_uses_move_state_and_direction(self) -> None:
         player = Player(*self.stage.player_start_position(), 800, 600)
