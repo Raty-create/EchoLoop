@@ -71,6 +71,16 @@ class Player:
     # edge. Cropping these bounds prevents adjacent row pixels from being
     # rendered while preserving the original cell's foot anchor.
     MOVE_FRAME_BOUNDS = {
+        0: (
+            (92, 1, 238, 264),
+            (85, 0, 225, 264),
+            (85, 0, 223, 264),
+            (81, 0, 222, 264),
+            (78, 0, 214, 264),
+            (74, 1, 220, 264),
+            (70, 1, 209, 264),
+            (69, 0, 207, 264),
+        ),
         1: (
             (86, 8, 240, 263),
             (84, 8, 233, 263),
