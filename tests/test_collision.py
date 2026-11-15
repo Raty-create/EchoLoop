@@ -282,7 +282,15 @@ class CollisionTests(unittest.TestCase):
         player.direction = PlayerDirection.DOWN_RIGHT
         player._animation_frame = 0
 
-        self.assertEqual(player._sprite_source_rect(), (78, 5324, 148, 256))
+        self.assertEqual(player._sprite_source_rect(), (78, 5306, 148, 274))
+
+        player.direction = PlayerDirection.UP_RIGHT
+        player._animation_frame = 0
+        self.assertEqual(player._sprite_source_rect(), (86, 5829, 154, 255))
+
+        player.direction = PlayerDirection.DOWN_RIGHT
+        player._animation_frame = 0
+        self.assertEqual(player._sprite_source_rect(), (78, 5306, 148, 274))
 
         player.direction = PlayerDirection.DOWN
         player._animation_frame = 0
@@ -294,7 +302,7 @@ class CollisionTests(unittest.TestCase):
 
         player.direction = PlayerDirection.UP_LEFT
         player._animation_frame = 7
-        self.assertEqual(player._sprite_source_rect(), (53 + 7 * 256, 4300, 143, 256))
+        self.assertEqual(player._sprite_source_rect(), (53 + 7 * 256, 4228, 143, 328))
 
     def test_move_frames_share_a_horizontal_floor_baseline(self) -> None:
         player = Player(*self.stage.player_start_position(), 800, 600)
