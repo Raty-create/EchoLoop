@@ -292,6 +292,29 @@ class CollisionTests(unittest.TestCase):
         player._animation_frame = 7
         self.assertEqual(player._sprite_source_rect(), (53 + 7 * 256, 4300, 143, 256))
 
+    def test_move_frames_share_a_horizontal_floor_baseline(self) -> None:
+        player = Player(*self.stage.player_start_position(), 800, 600)
+        player.state = PlayerState.MOVE
+        player.direction = PlayerDirection.LEFT
+
+        bottoms = []
+        for frame in (0, 2, 7):
+            player._animation_frame = frame
+            source_left, source_bottom, source_width, source_height = (
+                player._sprite_source_rect()
+            )
+            frame_bounds = player._sprite_frame_bounds(6, frame)
+            _, destination_y, _, destination_height = player._sprite_destination_rect(
+                100,
+                200,
+                frame_bounds,
+                source_width,
+                source_height,
+            )
+            bottoms.append(destination_y + destination_height / 2)
+
+        self.assertEqual(bottoms, [216.0, 216.0, 216.0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -314,6 +314,33 @@ class Player:
             return self.MOVE_FRAME_BOUNDS[direction_row][frame_column]
         return (0, 0, self.SPRITE_WIDTH, self.SPRITE_HEIGHT)
 
+    def _sprite_destination_rect(
+        self,
+        screen_x: float,
+        screen_y: float,
+        frame_bounds: tuple[int, int, int, int],
+        source_width: int,
+        source_height: int,
+    ) -> tuple[float, float, float, float]:
+        """Return a frame destination with a shared floor baseline."""
+        full_bounds = (0, 0, self.SPRITE_WIDTH, self.SPRITE_HEIGHT)
+        if frame_bounds == full_bounds:
+            return screen_x, screen_y, self.RENDER_SIZE, self.RENDER_SIZE
+
+        scale = self.RENDER_SIZE / self.SPRITE_WIDTH
+        frame_center_x = (frame_bounds[0] + frame_bounds[2]) / 2
+        destination_x = screen_x + (
+            frame_center_x - self.SPRITE_WIDTH / 2
+        ) * scale
+        destination_bottom = screen_y + self.RENDER_SIZE / 2
+        destination_height = source_height * scale
+        return (
+            destination_x,
+            destination_bottom - destination_height / 2,
+            source_width * scale,
+            destination_height,
+        )
+
     def draw(self, camera: Camera | None = None) -> None:
         """Draw the current state, direction, and animation frame."""
         if self._sprite_sheet is None:
@@ -330,23 +357,18 @@ class Player:
             if camera is not None
             else (self.x, self.y)
         )
-        if frame_bounds != (0, 0, self.SPRITE_WIDTH, self.SPRITE_HEIGHT):
-            scale = self.RENDER_SIZE / self.SPRITE_WIDTH
-            frame_center_x = (frame_bounds[0] + frame_bounds[2]) / 2
-            destination_x = screen_x + (frame_center_x - self.SPRITE_WIDTH / 2) * scale
-            destination_bottom = (
-                screen_y
-                - self.RENDER_SIZE / 2
-                + frame_bounds[3] * scale
-            )
-            destination_y = destination_bottom - source_height * scale / 2
-            destination_width = source_width * scale
-            destination_height = source_height * scale
-        else:
-            destination_x = screen_x
-            destination_y = screen_y
-            destination_width = self.RENDER_SIZE
-            destination_height = self.RENDER_SIZE
+        (
+            destination_x,
+            destination_y,
+            destination_width,
+            destination_height,
+        ) = self._sprite_destination_rect(
+            screen_x,
+            screen_y,
+            frame_bounds,
+            source_width,
+            source_height,
+        )
         self._sprite_sheet.clip_composite_draw(
             source_left,
             source_bottom,
