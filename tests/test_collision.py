@@ -143,8 +143,9 @@ class CollisionTests(unittest.TestCase):
         self.assertEqual(player.x, 220)
 
     def test_collision_size_matches_rendered_character_size(self) -> None:
-        self.assertEqual(Player.SIZE, 32)
-        self.assertLess(Player.SIZE, Player.RENDER_SIZE)
+        self.assertEqual(Player.COLLISION_WIDTH, 32)
+        self.assertEqual(Player.COLLISION_HEIGHT, 24)
+        self.assertLess(Player.COLLISION_WIDTH, Player.RENDER_SIZE)
 
     def test_player_can_move_on_floor(self) -> None:
         player = Player(*self.stage.player_start_position(), 800, 600, self.stage.is_solid_at)

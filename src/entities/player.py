@@ -37,7 +37,8 @@ class PlayerDirection(Enum):
 class Player:
     """Player controlled by the arrow keys."""
 
-    SIZE = 32
+    COLLISION_WIDTH = 32
+    COLLISION_HEIGHT = 24
     SPRITE_WIDTH = 256
     SPRITE_HEIGHT = 256
     RENDER_SIZE = 48
@@ -346,9 +347,10 @@ class Player:
             if self._can_move_to(self.x, self.y + movement_y):
                 self.y += movement_y
 
-            half_size = self.SIZE / 2
-            self.x = max(half_size, min(self.x, self._canvas_width - half_size))
-            self.y = max(half_size, min(self.y, self._canvas_height - half_size))
+            half_width = self.COLLISION_WIDTH / 2
+            half_height = self.COLLISION_HEIGHT / 2
+            self.x = max(half_width, min(self.x, self._canvas_width - half_width))
+            self.y = max(half_height, min(self.y, self._canvas_height - half_height))
 
         self._update_animation_state(is_moving, delta_time)
 
@@ -404,11 +406,12 @@ class Player:
         if self._is_solid_at is None:
             return True
 
-        half_size = self.SIZE / 2
+        half_width = self.COLLISION_WIDTH / 2
+        half_height = self.COLLISION_HEIGHT / 2
         return not any(
             self._is_solid_at(corner_x, corner_y)
-            for corner_x in (x - half_size, x + half_size)
-            for corner_y in (y - half_size, y + half_size)
+            for corner_x in (x - half_width, x + half_width)
+            for corner_y in (y - half_height, y + half_height)
         )
 
     def _sprite_source_rect(self) -> tuple[int, int, int, int]:
