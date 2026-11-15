@@ -87,6 +87,31 @@ class Stage2Tests(unittest.TestCase):
         self.assertEqual(len(self.tile_map._find_tiles(self.tile_map.SWITCH)), 1)
         self.assertEqual(len(self.tile_map._find_tiles(self.tile_map.DOOR)), 1)
 
+    def test_vertical_door_uses_the_vertical_frames(self) -> None:
+        column, row = self.tile_map._find_tiles(self.tile_map.DOOR)[0]
+
+        closed = self.tile_map._tile_index(
+            column, row, self.tile_map.DOOR, False, False, False, False
+        )
+        opened = self.tile_map._tile_index(
+            column, row, self.tile_map.DOOR, False, False, True, False
+        )
+
+        self.assertEqual(closed, self.tile_map.DOOR_CLOSED_VERTICAL)
+        self.assertEqual(opened, self.tile_map.DOOR_OPEN_VERTICAL)
+
+    def test_walls_next_to_the_door_keep_their_images_when_it_opens(self) -> None:
+        column, row = self.tile_map._find_tiles(self.tile_map.DOOR)[0]
+
+        for neighbor_row in (row - 1, row + 1):
+            closed_wall = self.tile_map._tile_index(
+                column, neighbor_row, self.tile_map.WALL, False, False, False, False
+            )
+            opened_wall = self.tile_map._tile_index(
+                column, neighbor_row, self.tile_map.WALL, False, False, True, False
+            )
+            self.assertEqual(closed_wall, opened_wall)
+
     def test_door_separates_the_exit_from_the_start_area(self) -> None:
         start = self.tile_map.position_for_tile(self.tile_map.player_start)
         door = self.tile_map.position_for_tile(

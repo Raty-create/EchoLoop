@@ -30,10 +30,10 @@ class TileMap:
     FLOOR_SHADOW = 3
     WALL_SIDE = 4
     WALL_TOP_BOTTOM = 5
-    DOOR_CLOSED_SIDE = 0
-    DOOR_CLOSED_TOP_BOTTOM = 1
-    DOOR_OPEN_SIDE = 2
-    DOOR_OPEN_TOP_BOTTOM = 3
+    DOOR_CLOSED_HORIZONTAL = 0
+    DOOR_OPEN_HORIZONTAL = 1
+    DOOR_CLOSED_VERTICAL = 2
+    DOOR_OPEN_VERTICAL = 3
     KEY_FRAMES = (4, 5, 6)
     SWITCH_OFF = 7
     SWITCH_ON = 8
@@ -225,23 +225,23 @@ class TileMap:
     ) -> int:
         """Select a tileset cell from tile type, state, and neighbors."""
         if tile == self.FLOOR:
-            if self._is_wall_tile(column, row - 1, door_open):
+            if self._is_wall_tile(column, row - 1):
                 return self.FLOOR_SHADOW
             return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
         if tile == self.WALL:
-            return self._wall_tile_index(column, row, door_open)
+            return self._wall_tile_index(column, row)
         if tile == self.DOOR:
-            wall_direction = self._wall_tile_index(column, row, door_open)
-            if door_open:
+            wall_direction = self._wall_tile_index(column, row)
+            if wall_direction == self.WALL_TOP_BOTTOM:
                 return (
-                    self.DOOR_OPEN_TOP_BOTTOM
-                    if wall_direction == self.WALL_TOP_BOTTOM
-                    else self.DOOR_OPEN_SIDE
+                    self.DOOR_OPEN_HORIZONTAL
+                    if door_open
+                    else self.DOOR_CLOSED_HORIZONTAL
                 )
             return (
-                self.DOOR_CLOSED_TOP_BOTTOM
-                if wall_direction == self.WALL_TOP_BOTTOM
-                else self.DOOR_CLOSED_SIDE
+                self.DOOR_OPEN_VERTICAL
+                if door_open
+                else self.DOOR_CLOSED_VERTICAL
             )
         if tile == self.KEY:
             return (
@@ -255,38 +255,39 @@ class TileMap:
             return self.EXIT_ON if exit_unlocked else self.EXIT_OFF
         return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
 
-    def _is_wall_tile(self, column: int, row: int, door_open: bool) -> bool:
+    def _is_wall_tile(self, column: int, row: int) -> bool:
+        """Return whether a tile is wall-like for stable neighbor rendering.
+
+        Doors count as walls here even while open so adjacent wall and floor
+        shadow tiles keep the same image instead of changing with door state.
+        """
         if not 0 <= column < self.width or not 0 <= row < self.height:
             return True
         tile = self.rows[row][column]
-        return tile == self.WALL or (tile == self.DOOR and not door_open)
+        return tile == self.WALL or tile == self.DOOR
 
-    def _wall_tile_index(self, column: int, row: int, door_open: bool) -> int:
+    def _wall_tile_index(self, column: int, row: int) -> int:
         """Select a top/bottom surface or side face for a wall."""
-        if self._is_internal_top_corner(column, row, door_open):
+        if self._is_internal_top_corner(column, row):
             return self.WALL_SIDE
-        if self._has_floor_above_or_below(column, row, door_open):
+        if self._has_floor_above_or_below(column, row):
             return self.WALL_TOP_BOTTOM
         if row == self.height - 1 and column in (0, self.width - 1):
             return self.WALL_TOP_BOTTOM
         return self.WALL_SIDE
 
-    def _is_internal_top_corner(
-        self, column: int, row: int, door_open: bool
-    ) -> bool:
+    def _is_internal_top_corner(self, column: int, row: int) -> bool:
         """Return whether a wall is an inner horizontal wall's upper endpoint."""
-        if row == 0 or self._is_wall_tile(column, row - 1, door_open):
+        if row == 0 or self._is_wall_tile(column, row - 1):
             return False
-        left_wall = self._is_wall_tile(column - 1, row, door_open)
-        right_wall = self._is_wall_tile(column + 1, row, door_open)
+        left_wall = self._is_wall_tile(column - 1, row)
+        right_wall = self._is_wall_tile(column + 1, row)
         return left_wall != right_wall
 
-    def _has_floor_above_or_below(
-        self, column: int, row: int, door_open: bool
-    ) -> bool:
+    def _has_floor_above_or_below(self, column: int, row: int) -> bool:
         """Return whether a wall borders walkable space above or below."""
         return any(
-            not self._is_wall_tile(neighbor_column, neighbor_row, door_open)
+            not self._is_wall_tile(neighbor_column, neighbor_row)
             for neighbor_column, neighbor_row in (
                 (column, row - 1),
                 (column, row + 1),

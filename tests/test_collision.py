@@ -28,10 +28,10 @@ class CollisionTests(unittest.TestCase):
         self.assertEqual(self.stage.KEY_FRAMES, (4, 5, 6))
         self.assertEqual(self.stage.SWITCH_OFF, 7)
         self.assertEqual(self.stage.SWITCH_ON, 8)
-        self.assertEqual(self.stage.DOOR_CLOSED_SIDE, 0)
-        self.assertEqual(self.stage.DOOR_CLOSED_TOP_BOTTOM, 1)
-        self.assertEqual(self.stage.DOOR_OPEN_SIDE, 2)
-        self.assertEqual(self.stage.DOOR_OPEN_TOP_BOTTOM, 3)
+        self.assertEqual(self.stage.DOOR_CLOSED_HORIZONTAL, 0)
+        self.assertEqual(self.stage.DOOR_OPEN_HORIZONTAL, 1)
+        self.assertEqual(self.stage.DOOR_CLOSED_VERTICAL, 2)
+        self.assertEqual(self.stage.DOOR_OPEN_VERTICAL, 3)
         self.assertEqual(self.stage.EXIT_OFF, 9)
         self.assertEqual(self.stage.EXIT_ON, 10)
         self.assertEqual(self.stage.WALL_SIDE, 4)
@@ -97,11 +97,11 @@ class CollisionTests(unittest.TestCase):
         )
         self.assertEqual(
             self.stage._tile_index(14, 12, self.stage.DOOR, False, False, False, False),
-            self.stage.DOOR_CLOSED_TOP_BOTTOM,
+            self.stage.DOOR_CLOSED_HORIZONTAL,
         )
         self.assertEqual(
             self.stage._tile_index(14, 12, self.stage.DOOR, False, False, True, False),
-            self.stage.DOOR_OPEN_TOP_BOTTOM,
+            self.stage.DOOR_OPEN_HORIZONTAL,
         )
 
     def test_key_animation_cycles_through_three_object_frames(self) -> None:
