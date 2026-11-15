@@ -25,28 +25,45 @@ class PlayerDirection(Enum):
     """Directions represented by the player sprite sheet."""
 
     DOWN = 0
-    LEFT = 1
-    RIGHT = 2
-    UP = 3
+    DOWN_LEFT = 1
+    LEFT = 2
+    UP_LEFT = 3
+    UP = 4
+    UP_RIGHT = 5
+    RIGHT = 6
+    DOWN_RIGHT = 7
 
 
 class Player:
     """Player controlled by the arrow keys."""
 
     SIZE = 24
-    SPRITE_SIZE = 32
+    SPRITE_WIDTH = 256
+    SPRITE_HEIGHT = 252
+    RENDER_SIZE = 32
     SPEED = 240.0
     ANIMATION_FPS = 8.0
-    SPRITE_COLUMNS = 6
-    DIRECTION_ROWS = {
+    DIRECTION_COLUMNS = {
         PlayerDirection.DOWN: 0,
-        PlayerDirection.LEFT: 1,
-        PlayerDirection.RIGHT: 1,
-        PlayerDirection.UP: 2,
+        PlayerDirection.DOWN_LEFT: 1,
+        PlayerDirection.LEFT: 2,
+        PlayerDirection.UP_LEFT: 3,
+        PlayerDirection.UP: 4,
+        PlayerDirection.UP_RIGHT: 5,
+        PlayerDirection.RIGHT: 6,
+        PlayerDirection.DOWN_RIGHT: 7,
     }
-    DEAD_ROW = 3
-    DEAD_FRAME_COUNT = 3
-    SPRITE_SHEET_PATH = Path(__file__).parents[2] / "assets" / "player_sheet.png"
+    STATE_FRAME_RANGES = {
+        PlayerState.IDLE: (0, 1),
+        PlayerState.MOVE: (7, 8),
+        PlayerState.INTERACT: (15, 8),
+        PlayerState.DEAD: (23, 8),
+    }
+    SPRITE_SHEET_WIDTH = 2048
+    SPRITE_SHEET_HEIGHT = 7820
+    SPRITE_SHEET_PATH = (
+        Path(__file__).parents[2] / "assets" / "EchoLoop_character_sheet.png"
+    )
 
     def __init__(
         self,
@@ -148,14 +165,17 @@ class Player:
         self._animation_state = PlayerState.DEAD
 
     def _update_direction(self, horizontal: int, vertical: int) -> None:
-        if horizontal < 0:
-            self.direction = PlayerDirection.LEFT
-        elif horizontal > 0:
-            self.direction = PlayerDirection.RIGHT
-        elif vertical < 0:
-            self.direction = PlayerDirection.DOWN
-        else:
-            self.direction = PlayerDirection.UP
+        directions = {
+            (-1, -1): PlayerDirection.DOWN_LEFT,
+            (0, -1): PlayerDirection.DOWN,
+            (1, -1): PlayerDirection.DOWN_RIGHT,
+            (-1, 0): PlayerDirection.LEFT,
+            (1, 0): PlayerDirection.RIGHT,
+            (-1, 1): PlayerDirection.UP_LEFT,
+            (0, 1): PlayerDirection.UP,
+            (1, 1): PlayerDirection.UP_RIGHT,
+        }
+        self.direction = directions[(horizontal, vertical)]
 
     def _update_animation_state(self, is_moving: bool, delta_time: float) -> None:
         if self.state is PlayerState.DEAD:
@@ -170,12 +190,8 @@ class Player:
             self.state = PlayerState.IDLE
             animation_state = PlayerState.IDLE
 
-        if animation_state is PlayerState.DEAD:
-            max_frame = self.DEAD_FRAME_COUNT - 1
-        elif animation_state is PlayerState.MOVE:
-            max_frame = self.SPRITE_COLUMNS - 1
-        else:
-            max_frame = 0
+        _, frame_count = self.STATE_FRAME_RANGES[animation_state]
+        max_frame = frame_count - 1
         if self._animation_state is not animation_state:
             self._animation_frame = 0
             self._animation_time = 0.0
@@ -205,29 +221,24 @@ class Player:
         if self._sprite_sheet is None:
             self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
 
-        if self.state is PlayerState.DEAD:
-            frame_column = min(self._animation_frame, self.DEAD_FRAME_COUNT - 1)
-            state_row = self.DEAD_ROW
-        else:
-            frame_column = 0 if self.state in (PlayerState.IDLE, PlayerState.INTERACT) else self._animation_frame
-            state_row = self.DIRECTION_ROWS[self.direction]
-
-        source_bottom = (3 - state_row) * self.SPRITE_SIZE
-        flip = "h" if self.direction is PlayerDirection.LEFT else "none"
+        state_start, frame_count = self.STATE_FRAME_RANGES[self.state]
+        frame_row = state_start + min(self._animation_frame, frame_count - 1)
+        frame_column = self.DIRECTION_COLUMNS[self.direction]
+        source_bottom = self.SPRITE_SHEET_HEIGHT - (frame_row + 1) * self.SPRITE_HEIGHT
         screen_x, screen_y = (
             camera.world_to_screen(self.x, self.y)
             if camera is not None
             else (self.x, self.y)
         )
         self._sprite_sheet.clip_composite_draw(
-            frame_column * self.SPRITE_SIZE,
+            frame_column * self.SPRITE_WIDTH,
             source_bottom,
-            self.SPRITE_SIZE,
-            self.SPRITE_SIZE,
+            self.SPRITE_WIDTH,
+            self.SPRITE_HEIGHT,
             0,
-            flip,
+            "none",
             screen_x,
             screen_y,
-            self.SPRITE_SIZE,
-            self.SPRITE_SIZE,
+            self.RENDER_SIZE,
+            self.RENDER_SIZE,
         )

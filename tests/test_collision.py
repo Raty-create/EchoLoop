@@ -216,13 +216,29 @@ class CollisionTests(unittest.TestCase):
         self.assertEqual(player.state, PlayerState.MOVE)
         self.assertEqual(player._animation_frame, 1)
 
-    def test_player_sheet_uses_three_state_rows(self) -> None:
-        self.assertEqual(Player.SPRITE_SHEET_PATH.name, "player_sheet.png")
-        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.DOWN], 0)
-        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.LEFT], 1)
-        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.UP], 2)
-        self.assertEqual(Player.DEAD_ROW, 3)
-        self.assertEqual(Player.SPRITE_COLUMNS, 6)
+    def test_player_sheet_uses_eight_directions_and_four_states(self) -> None:
+        self.assertEqual(
+            Player.SPRITE_SHEET_PATH.name, "EchoLoop_character_sheet.png"
+        )
+        self.assertEqual(len(Player.DIRECTION_COLUMNS), 8)
+        self.assertEqual(Player.DIRECTION_COLUMNS[PlayerDirection.DOWN], 0)
+        self.assertEqual(Player.DIRECTION_COLUMNS[PlayerDirection.UP], 4)
+        self.assertEqual(Player.DIRECTION_COLUMNS[PlayerDirection.RIGHT], 6)
+        self.assertEqual(Player.STATE_FRAME_RANGES[PlayerState.IDLE], (0, 1))
+        self.assertEqual(Player.STATE_FRAME_RANGES[PlayerState.MOVE], (7, 8))
+        self.assertEqual(Player.STATE_FRAME_RANGES[PlayerState.INTERACT], (15, 8))
+        self.assertEqual(Player.STATE_FRAME_RANGES[PlayerState.DEAD], (23, 8))
+        self.assertEqual(Player.SPRITE_WIDTH, 256)
+        self.assertEqual(Player.SPRITE_HEIGHT, 252)
+
+    def test_diagonal_input_selects_diagonal_direction(self) -> None:
+        player = Player(*self.stage.player_start_position(), 800, 600)
+        player.handle_key_event(768, 1073741906)
+        player.handle_key_event(768, 1073741903)
+
+        player.update(1 / 60)
+
+        self.assertEqual(player.direction, PlayerDirection.UP_RIGHT)
 
     def test_dead_animation_stays_on_last_frame(self) -> None:
         player = Player(*self.stage.player_start_position(), 800, 600)
@@ -231,7 +247,10 @@ class CollisionTests(unittest.TestCase):
         player.update(2.0)
 
         self.assertEqual(player.state, PlayerState.DEAD)
-        self.assertEqual(player._animation_frame, Player.DEAD_FRAME_COUNT - 1)
+        self.assertEqual(
+            player._animation_frame,
+            Player.STATE_FRAME_RANGES[PlayerState.DEAD][1] - 1,
+        )
 
 
 if __name__ == "__main__":
