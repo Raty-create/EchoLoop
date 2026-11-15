@@ -70,6 +70,11 @@ class Stage2:
         if not self.switch_active_for(player):
             return False
 
+        # Space may have been pressed after the last recorded update. Add a
+        # final hold frame so the echo always ends playback on the switch.
+        if not self.recorder.frames[-1].interacting:
+            self.recorder.record_frame(frozenset(), True, moved=False)
+
         recording = self.recorder.finish()
         self.clones.append(
             Clone(

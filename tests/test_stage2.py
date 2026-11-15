@@ -153,6 +153,27 @@ class Stage2Tests(unittest.TestCase):
         self.assertFalse(stage.is_complete)
         self.assertLess(player.x, door_x)
 
+    def test_player_cannot_hold_the_switch_and_walk_through_the_door(self) -> None:
+        stage = Stage2(self.tile_map)
+        player = self._player(stage)
+        self._move_to_tile(stage, player, stage.switch_position)
+        door_column, door_row = stage.door_position
+
+        self._move_to_tile(
+            stage,
+            player,
+            (door_column - 1, door_row),
+            interacting=True,
+        )
+        self.assertFalse(stage.switch_active_for(player))
+        for _ in range(120):
+            self._tick(stage, player, {pico2d.SDLK_RIGHT}, True)
+
+        door_x, _ = self.tile_map.position_for_tile(stage.door_position)
+        self.assertFalse(stage.door_open)
+        self.assertFalse(stage.is_complete)
+        self.assertLess(player.x, door_x)
+
     def test_empty_recording_does_not_create_a_clone(self) -> None:
         stage = Stage2(self.tile_map)
         player = self._player(stage)
@@ -175,6 +196,23 @@ class Stage2Tests(unittest.TestCase):
         self._tick(stage, player, set(), True, 1)
         self.assertTrue(stage.finish_recording(player))
         self.assertEqual(len(stage.clones), 1)
+
+    def test_late_switch_press_still_holds_the_switch_during_replay(self) -> None:
+        stage = Stage2(self.tile_map)
+        player = self._player(stage)
+        self._move_to_tile(stage, player, stage.switch_position)
+        self.assertFalse(stage.recorder.frames[-1].interacting)
+
+        # Simulate Space being pressed in the same event batch as Enter.
+        player.is_interacting = True
+        self.assertTrue(stage.finish_recording(player))
+        self.assertTrue(stage.clones[0].recording.frames[-1].interacting)
+
+        player.move_to(*self.tile_map.player_start_position())
+        self._wait_for_door(stage, player)
+
+        self.assertTrue(stage.door_open)
+        self.assertTrue(stage.switch_active_for(stage.clones[0]))
 
     def test_finish_recording_creates_one_clone_and_starts_replay_round(self) -> None:
         stage = Stage2(self.tile_map)
