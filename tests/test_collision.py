@@ -262,7 +262,7 @@ class CollisionTests(unittest.TestCase):
 
         expected_rects = {
             PlayerState.IDLE: (113, 7404, 105, 250),
-            PlayerState.MOVE: (0, 5580, 256, 256),
+            PlayerState.MOVE: (96, 5580, 125, 256),
             PlayerState.INTERACT: (0, 3436, 256, 256),
             PlayerState.DEAD: (0, 1372, 256, 256),
         }
@@ -291,6 +291,10 @@ class CollisionTests(unittest.TestCase):
         player.direction = PlayerDirection.UP_RIGHT
         player._animation_frame = 0
         self.assertEqual(player._sprite_source_rect(), (86, 5829, 154, 255))
+
+        player.direction = PlayerDirection.RIGHT
+        player._animation_frame = 0
+        self.assertEqual(player._sprite_source_rect(), (96, 5580, 125, 256))
 
         player.direction = PlayerDirection.DOWN_RIGHT
         player._animation_frame = 0
