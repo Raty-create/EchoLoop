@@ -90,11 +90,20 @@ def handle_events() -> bool:
 def update(delta_time: float) -> None:
     """Advance game logic by one fixed timestep."""
     if not stage.is_complete:
-        player.update(delta_time)
         if isinstance(stage, Stage1):
+            player.update(delta_time)
             stage.update(player, delta_time)
         else:
-            stage.update(player, stage.switch_active_for(player), delta_time)
+            pressed_keys = player.pressed_keys
+            interacting = player.is_interacting
+            previous_x, previous_y = player.x, player.y
+            player.update(delta_time)
+            stage.record_frame(
+                pressed_keys,
+                interacting,
+                moved=(player.x, player.y) != (previous_x, previous_y),
+            )
+            stage.update(player, delta_time)
         camera.follow(player.x, player.y)
     elif isinstance(stage, Stage1):
         load_stage2()

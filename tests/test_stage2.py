@@ -4,8 +4,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
+import pico2d
+
 from entities.player import Player
-from stages.stage2 import Stage2
+from stages.stage2 import Stage2, Stage2Phase
 from stages.tile_map import TileMap
 
 
@@ -18,52 +20,148 @@ class Stage2Tests(unittest.TestCase):
             TileMap.STAGE2_TILESET_PATH,
         )
 
+    def _player(self, stage: Stage2) -> Player:
+        return Player(
+            *self.tile_map.player_start_position(),
+            self.tile_map.width * 40,
+            self.tile_map.height * 40,
+            stage._is_solid_at,
+        )
+
+    def _tick(
+        self,
+        stage: Stage2,
+        player: Player,
+        pressed_keys: set[int],
+        interacting: bool,
+        frames: int = 1,
+    ) -> None:
+        """Advance one player input state for a number of fixed frames."""
+        for _ in range(frames):
+            previous_position = (player.x, player.y)
+            player.apply_input(pressed_keys, interacting, 1 / 60)
+            stage.record_frame(
+                pressed_keys,
+                interacting,
+                moved=(player.x, player.y) != previous_position,
+            )
+            stage.update(player, 1 / 60)
+
     def test_stage2_uses_stage2_tileset_and_interaction_tiles(self) -> None:
         self.assertEqual(self.tile_map.stage_tileset_path.name, "stage2_tileset.png")
         self.assertEqual(len(self.tile_map._find_tiles(self.tile_map.SWITCH)), 1)
         self.assertEqual(len(self.tile_map._find_tiles(self.tile_map.DOOR)), 1)
 
-    def test_switch_state_controls_door(self) -> None:
+    def test_player_interaction_controls_the_door(self) -> None:
         stage = Stage2(self.tile_map)
-        player = Player(
-            *self.tile_map.player_start_position(),
-            self.tile_map.width * 40,
-            self.tile_map.height * 40,
-        )
+        player = self._player(stage)
+        player.move_to(*self.tile_map.position_for_tile(stage.switch_position))
 
         stage.update(player)
         self.assertFalse(stage.door_open)
-        stage.update(player, switch_active=True)
+
+        player.is_interacting = True
+        stage.update(player)
         self.assertTrue(stage.door_open)
-        self.assertFalse(self.tile_map.is_solid_at(580, 260, stage.door_open))
+        self.assertFalse(self.tile_map.is_solid_at(580, 460, stage.door_open))
+
+        player.move_to(*self.tile_map.player_start_position())
+        stage.update(player)
+        self.assertFalse(stage.door_open)
 
     def test_stage2_key_and_exit_flow(self) -> None:
         stage = Stage2(self.tile_map)
-        player = Player(
-            *self.tile_map.position_for_tile(self.tile_map.key_position),
-            800,
-            600,
-        )
+        player = self._player(stage)
+        player.move_to(*self.tile_map.position_for_tile(self.tile_map.key_position))
 
         stage.update(player)
         self.assertTrue(stage.has_key)
-        player.x, player.y = self.tile_map.position_for_tile(self.tile_map.exit_position)
+        player.move_to(*self.tile_map.position_for_tile(self.tile_map.exit_position))
         stage.update(player)
 
         self.assertTrue(stage.is_complete)
 
     def test_switch_active_requires_interaction_near_switch(self) -> None:
         stage = Stage2(self.tile_map)
-        player = Player(
-            *self.tile_map.position_for_tile(stage.switch_position),
-            800,
-            600,
-        )
+        player = self._player(stage)
+        player.move_to(*self.tile_map.position_for_tile(stage.switch_position))
 
         self.assertFalse(stage.switch_active_for(player))
         player.is_interacting = True
 
         self.assertTrue(stage.switch_active_for(player))
+
+    def test_empty_recording_does_not_create_a_clone(self) -> None:
+        stage = Stage2(self.tile_map)
+
+        self.assertFalse(stage.finish_recording())
+        self.assertEqual(stage.clones, [])
+        self.assertEqual(stage.phase, Stage2Phase.RECORDING)
+
+    def test_finish_recording_creates_one_clone_and_starts_replay_round(self) -> None:
+        stage = Stage2(self.tile_map)
+        player = self._player(stage)
+        self._tick(stage, player, {pico2d.SDLK_RIGHT}, False, 20)
+        self._tick(stage, player, set(), True, 10)
+        player.move_to(*self.tile_map.position_for_tile(self.tile_map.key_position))
+
+        self.assertTrue(stage.finish_recording())
+
+        self.assertEqual(len(stage.clones), 1)
+        self.assertEqual(stage.phase, Stage2Phase.REPLAY)
+        self.assertEqual(stage.round_number, 2)
+        self.assertFalse(stage.has_key)
+        self.assertFalse(stage.finish_recording())
+        self.assertEqual(len(stage.clones), 1)
+
+    def test_clone_holds_the_switch_for_the_player(self) -> None:
+        stage = Stage2(self.tile_map)
+        player = self._player(stage)
+        self._tick(stage, player, {pico2d.SDLK_RIGHT}, False, 20)
+        self._tick(stage, player, set(), True, 10)
+        self.assertTrue(stage.finish_recording())
+        player.move_to(*self.tile_map.player_start_position())
+
+        for _ in range(30):
+            stage.update(player, 1 / 60)
+
+        clone = stage.clones[0]
+        self.assertTrue(clone.replay_finished)
+        self.assertTrue(stage.switch_active_for(clone))
+        self.assertFalse(stage.switch_active_for(player))
+        self.assertTrue(stage.door_open)
+
+    def test_recorded_route_clears_stage2(self) -> None:
+        stage = Stage2(self.tile_map)
+        player = self._player(stage)
+
+        self._tick(stage, player, {pico2d.SDLK_RIGHT}, False, 20)
+        self._tick(stage, player, set(), True, 600)
+        self.assertTrue(stage.finish_recording())
+        player.move_to(*self.tile_map.player_start_position())
+
+        self._tick(stage, player, set(), False, 20)
+        self._tick(stage, player, {pico2d.SDLK_LEFT}, False, 50)
+        self.assertTrue(stage.has_key)
+        self._tick(stage, player, {pico2d.SDLK_RIGHT}, False, 210)
+
+        self.assertTrue(stage.is_complete)
+        self.assertTrue(stage.door_open)
+
+    def test_reset_discards_clones_and_restarts_recording(self) -> None:
+        stage = Stage2(self.tile_map)
+        player = self._player(stage)
+        self._tick(stage, player, {pico2d.SDLK_RIGHT}, False, 20)
+        self.assertTrue(stage.finish_recording())
+
+        stage.reset()
+
+        self.assertEqual(stage.clones, [])
+        self.assertEqual(stage.recorder.frame_count, 0)
+        self.assertEqual(stage.phase, Stage2Phase.RECORDING)
+        self.assertEqual(stage.round_number, 1)
+        self.assertFalse(stage.has_key)
+        self.assertFalse(stage.is_complete)
 
 
 if __name__ == "__main__":
