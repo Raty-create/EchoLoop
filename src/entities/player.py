@@ -66,7 +66,7 @@ class Player:
         PlayerState.DEAD: 8,
     }
     SPRITE_SHEET_WIDTH = 2048
-    SPRITE_SHEET_HEIGHT = 7820
+    SPRITE_SHEET_HEIGHT = 8172
     SPRITE_SHEET_PATH = (
         Path(__file__).parents[2] / "assets" / "EchoLoop_character_sheet.png"
     )
