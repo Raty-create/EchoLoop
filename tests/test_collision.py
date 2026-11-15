@@ -256,6 +256,26 @@ class CollisionTests(unittest.TestCase):
             Player.STATE_FRAME_COUNTS[PlayerState.DEAD] - 1,
         )
 
+    def test_sprite_cells_use_state_separators(self) -> None:
+        player = Player(*self.stage.player_start_position(), 800, 600)
+        player.direction = PlayerDirection.DOWN
+
+        expected_bottoms = {
+            PlayerState.IDLE: 6892,
+            PlayerState.MOVE: 5068,
+            PlayerState.INTERACT: 2924,
+            PlayerState.DEAD: 860,
+        }
+        for state, expected_bottom in expected_bottoms.items():
+            player.state = state
+            source_left, source_bottom, source_width, source_height = (
+                player._sprite_source_rect()
+            )
+            self.assertEqual(
+                (source_left, source_bottom, source_width, source_height),
+                (0, expected_bottom, 256, 256),
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

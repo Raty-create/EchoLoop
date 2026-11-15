@@ -59,6 +59,14 @@ class Player:
         PlayerState.INTERACT: (15, 8),
         PlayerState.DEAD: (23, 8),
     }
+    # The sheet has transparent separators between state groups, so logical
+    # row numbers cannot be converted to pixel positions by simple addition.
+    STATE_TOP_OFFSETS = {
+        PlayerState.IDLE: 0,
+        PlayerState.MOVE: 1824,
+        PlayerState.INTERACT: 3968,
+        PlayerState.DEAD: 6032,
+    }
     STATE_FRAME_COUNTS = {
         PlayerState.IDLE: 1,
         PlayerState.MOVE: 8,
@@ -222,29 +230,44 @@ class Player:
             for corner_y in (y - half_size, y + half_size)
         )
 
+    def _sprite_source_rect(self) -> tuple[int, int, int, int]:
+        """Return the exact 256px cell for the current state and direction."""
+        _, direction_count = self.STATE_ROW_RANGES[self.state]
+        direction_row = min(self.DIRECTION_ROWS[self.direction], direction_count - 1)
+        frame_column = min(
+            self._animation_frame,
+            self.STATE_FRAME_COUNTS[self.state] - 1,
+        )
+        source_top = (
+            self.STATE_TOP_OFFSETS[self.state]
+            + direction_row * self.SPRITE_HEIGHT
+        )
+        source_bottom = self.SPRITE_SHEET_HEIGHT - source_top - self.SPRITE_HEIGHT
+        return (
+            frame_column * self.SPRITE_WIDTH,
+            source_bottom,
+            self.SPRITE_WIDTH,
+            self.SPRITE_HEIGHT,
+        )
+
     def draw(self, camera: Camera | None = None) -> None:
         """Draw the current state, direction, and animation frame."""
         if self._sprite_sheet is None:
             self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
 
-        state_start, direction_count = self.STATE_ROW_RANGES[self.state]
-        direction_row = min(self.DIRECTION_ROWS[self.direction], direction_count - 1)
-        frame_row = state_start + direction_row
-        frame_column = min(
-            self._animation_frame,
-            self.STATE_FRAME_COUNTS[self.state] - 1,
+        source_left, source_bottom, source_width, source_height = (
+            self._sprite_source_rect()
         )
-        source_bottom = self.SPRITE_SHEET_HEIGHT - (frame_row + 1) * self.SPRITE_HEIGHT
         screen_x, screen_y = (
             camera.world_to_screen(self.x, self.y)
             if camera is not None
             else (self.x, self.y)
         )
         self._sprite_sheet.clip_composite_draw(
-            frame_column * self.SPRITE_WIDTH,
+            source_left,
             source_bottom,
-            self.SPRITE_WIDTH,
-            self.SPRITE_HEIGHT,
+            source_width,
+            source_height,
             0,
             "none",
             screen_x,
