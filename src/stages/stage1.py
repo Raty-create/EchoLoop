@@ -25,8 +25,12 @@ class Stage1:
         if not self.has_key and self._near_tile(player, self.tile_map.key_position):
             self.has_key = True
 
-        if self.has_key and self._near_tile(player, self.tile_map.exit_position):
+        if self.exit_unlocked and self._near_tile(player, self.tile_map.exit_position):
             self.is_complete = True
+
+    @property
+    def exit_unlocked(self) -> bool:
+        return self.has_key
 
     def _near_tile(self, player: Player, tile: tuple[int, int]) -> bool:
         target_x, target_y = self.tile_map.position_for_tile(tile)
@@ -36,6 +40,6 @@ class Stage1:
         """Draw stage 1 with its current objective state."""
         self.tile_map.draw(
             key_collected=self.has_key,
-            exit_unlocked=self.has_key,
+            exit_unlocked=self.exit_unlocked,
             camera=camera,
         )

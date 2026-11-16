@@ -12,7 +12,7 @@ from systems.input_recorder import InputRecorder, LOGIC_FPS
 
 
 class Stage3(Stage1):
-    """Remove an awakened echo to open the gate to the key and exit."""
+    """Use an echo to open the door, then lure it into spikes to unlock the exit."""
 
     TILESET_PATH = TileMap.STAGE_TILESET_PATH.with_name("stage3_tileset.png")
     FAILURE_DISPLAY_FRAMES = int(LOGIC_FPS)
@@ -20,10 +20,14 @@ class Stage3(Stage1):
     def __init__(self, tile_map: TileMap) -> None:
         super().__init__(tile_map)
         traps = tile_map._find_tiles(Trap.TILE)
-        if len(traps) != 1 or len(tile_map._find_tiles(tile_map.DOOR)) != 1:
-            raise ValueError("Stage 3 must contain exactly one trap and gate.")
+        switches = tile_map._find_tiles(tile_map.SWITCH)
+        if len(traps) != 1 or len(switches) != 1 or len(tile_map._find_tiles(tile_map.DOOR)) != 1:
+            raise ValueError("Stage 3 must contain exactly one trap, switch, and door.")
         self.trap = Trap(*tile_map.position_for_tile(traps[0]), tile_map.tile_size)
+        self.switch_position = switches[0]
+        self.switch_active = False
         self.door_open = False
+        self.echo_disarmed = False
         self.recorder = InputRecorder()
         self.clone: Clone | None = None
         self.failure_reason: str | None = None
@@ -35,7 +39,11 @@ class Stage3(Stage1):
 
     @property
     def can_record(self) -> bool:
-        return self.clone is None and not self.door_open and self.failure_reason is None
+        return self.clone is None and not self.echo_disarmed and self.failure_reason is None
+
+    @property
+    def exit_unlocked(self) -> bool:
+        return self.has_key and self.echo_disarmed
 
     def record_frame(
         self,
@@ -46,9 +54,13 @@ class Stage3(Stage1):
         if self.can_record:
             self.recorder.record_frame(pressed_keys, interacting, moved)
 
-    def finish_recording(self) -> bool:
+    def finish_recording(self, player: Player) -> bool:
         if not self.can_record or self.recorder.frame_count == 0:
             return False
+        if not self._holds_switch(player):
+            return False
+        if not self.recorder.frames[-1].interacting:
+            self.recorder.record_frame(frozenset(), True)
         self.clone = Clone(
             self.recorder.finish(),
             *self.tile_map.player_start_position(),
@@ -56,6 +68,9 @@ class Stage3(Stage1):
             self.tile_map.height * self.tile_map.tile_size,
             self._is_solid_at,
         )
+        self.switch_active = False
+        self.door_open = False
+        self.has_key = False
         return True
 
     def update(self, player: Player, delta_time: float = 1.0 / LOGIC_FPS) -> None:
@@ -72,10 +87,11 @@ class Stage3(Stage1):
         if clone is not None:
             clone.update(delta_time, player)
             if self.trap.touches(clone):
-                self.door_open = clone.clone_state is CloneState.CHASE
+                self.echo_disarmed = clone.clone_state is CloneState.CHASE
                 clone.remove()
                 self.clone = None
-                if not self.door_open:
+                if not self.echo_disarmed:
+                    self.has_key = False
                     player.move_to(*self.tile_map.player_start_position())
             elif clone.clone_state is CloneState.CHASE and player.overlaps(
                 clone.collision_bounds
@@ -83,7 +99,14 @@ class Stage3(Stage1):
                 self._fail("각성한 분신에게 붙잡혔습니다")
                 return
 
+        self.switch_active = self._holds_switch(player) or (
+            self.clone is not None and self._holds_switch(self.clone)
+        )
         super().update(player, delta_time)
+        self.door_open = self.switch_active or self.has_key
+
+    def _holds_switch(self, actor: Player) -> bool:
+        return actor.is_interacting and self._near_tile(actor, self.switch_position)
 
     def _fail(self, reason: str) -> None:
         self.failure_reason = reason
@@ -95,8 +118,9 @@ class Stage3(Stage1):
     def draw(self, camera: Camera | None = None) -> None:
         self.tile_map.draw(
             key_collected=self.has_key,
-            exit_unlocked=self.has_key,
+            exit_unlocked=self.exit_unlocked,
             door_open=self.door_open,
+            switch_active=self.switch_active,
             camera=camera,
         )
         self.trap.draw(camera)

@@ -86,15 +86,9 @@ def restart_stage() -> None:
 
 def finish_recording() -> bool:
     """Create an echo from the current recording and restart the round."""
-    if stage.is_complete:
+    if stage.is_complete or not isinstance(stage, (Stage2, Stage3)):
         return False
-    if isinstance(stage, Stage3):
-        finished = stage.finish_recording()
-    elif isinstance(stage, Stage2):
-        finished = stage.finish_recording(player)
-    else:
-        return False
-    if not finished:
+    if not stage.finish_recording(player):
         return False
     player.move_to(*stage_map.player_start_position())
     camera.follow(player.x, player.y)

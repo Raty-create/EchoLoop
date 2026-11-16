@@ -53,13 +53,13 @@ class Hud:
                 seconds = stage.recorder.awakening_seconds
                 return [
                     ("STAGE 3 · 기록 라운드", cls.TITLE_COLOR),
-                    ("짧게 움직여 기록하세요   Enter: 분신 생성   R: 재시작", cls.TEXT_COLOR),
+                    ("스위치까지 짧게 이동한 뒤 Space를 누른 채 Enter", cls.TEXT_COLOR),
                     (f"예상 각성 {seconds:.1f}초", cls._awakening_color(seconds)),
                 ]
-            if stage.door_open:
+            if stage.echo_disarmed:
                 return [
-                    ("STAGE 3 · 격리문 개방", cls.TITLE_COLOR),
-                    ("열쇠를 얻고 출구로 이동하세요   R: 재시작", cls.TEXT_COLOR),
+                    ("STAGE 3 · 분신 소멸", cls.TITLE_COLOR),
+                    ("출구로 이동하세요   R: 재시작", cls.TEXT_COLOR),
                 ]
             clone = stage.clone
             if clone.clone_state is CloneState.CHASE:
@@ -68,9 +68,14 @@ class Hud:
                 state_line = ("각성 임박", cls.WARNING_COLOR)
             else:
                 state_line = (f"각성까지 {clone.remaining_awakening_seconds:.1f}초", cls.REPLAY_COLOR)
+            objective = (
+                "가시를 돌아 반대편에서 분신을 기다리세요"
+                if stage.has_key
+                else "분신이 스위치를 누르는 동안 문을 지나 열쇠를 얻으세요"
+            )
             return [
                 ("STAGE 3 · 재생 라운드", cls.TITLE_COLOR),
-                ("가시를 돌아 반대편에서 분신을 유인하세요   R: 재시작", cls.TEXT_COLOR),
+                (objective, cls.TEXT_COLOR),
                 state_line,
             ]
 
