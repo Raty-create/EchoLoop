@@ -25,7 +25,7 @@ class Stage2Tests(unittest.TestCase):
             *self.tile_map.player_start_position(),
             self.tile_map.width * 40,
             self.tile_map.height * 40,
-            stage._is_solid_at,
+            stage._intersects_solid,
         )
 
     def _tick(

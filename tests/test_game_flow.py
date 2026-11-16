@@ -134,7 +134,7 @@ class GameFlowTests(unittest.TestCase):
                     switch_x, switch_y - offset,
                     tile_map.width * tile_map.tile_size,
                     tile_map.height * tile_map.tile_size,
-                    main.is_solid_at,
+                    main.intersects_solid,
                 )
                 if number == 2:
                     main.stage.clones.append(clone)

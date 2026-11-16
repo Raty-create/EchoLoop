@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import pico2d
@@ -132,6 +133,19 @@ class TileMap:
         column = int(x // self.tile_size)
         row = int(y // self.tile_size)
         return self.is_wall_at(column, row, door_open)
+
+    def intersects_solid(self, bounds: AABB, door_open: bool = False) -> bool:
+        """Check each tile the box enters, allowing contact along a tile edge."""
+        left, right, bottom, top = bounds
+        if left >= right or bottom >= top:
+            return False
+        size = self.tile_size
+        columns = range(math.floor(left / size), math.ceil(right / size))
+        rows = range(math.floor(bottom / size), math.ceil(top / size))
+        return any(
+            self.is_wall_at(column, row, door_open)
+            for row in rows for column in columns
+        )
 
     def position_for_tile(self, tile: tuple[int, int]) -> tuple[float, float]:
         """Return the world-space center of a map tile."""

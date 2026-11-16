@@ -8,6 +8,7 @@ from entities.player import Player
 from entities.trap import Trap
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
+from systems.collision import AABB
 from systems.input_recorder import InputRecorder, LOGIC_FPS
 
 
@@ -65,7 +66,7 @@ class Stage3(Stage1):
             *self.tile_map.player_start_position(),
             self.tile_map.width * self.tile_map.tile_size,
             self.tile_map.height * self.tile_map.tile_size,
-            self._is_solid_at,
+            self._intersects_solid,
         )
         self.switch_active = False
         self.door_open = False
@@ -113,8 +114,8 @@ class Stage3(Stage1):
         self.failure_reason = reason
         self._failure_frames_remaining = self.FAILURE_DISPLAY_FRAMES
 
-    def _is_solid_at(self, x: float, y: float) -> bool:
-        return self.tile_map.is_solid_at(x, y, self.door_open)
+    def _intersects_solid(self, bounds: AABB) -> bool:
+        return self.tile_map.intersects_solid(bounds, self.door_open)
 
     def draw(self, camera: Camera | None = None) -> None:
         self.tile_map.draw(

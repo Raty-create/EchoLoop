@@ -29,7 +29,7 @@ class CloneTests(unittest.TestCase):
             *self.tile_map.player_start_position(),
             self.tile_map.width * 40,
             self.tile_map.height * 40,
-            self.tile_map.is_solid_at,
+            self.tile_map.intersects_solid,
         )
 
     def test_clone_uses_blue_sheet(self) -> None:
@@ -47,7 +47,7 @@ class CloneTests(unittest.TestCase):
             *self.tile_map.player_start_position(),
             self.tile_map.width * 40,
             self.tile_map.height * 40,
-            self.tile_map.is_solid_at,
+            self.tile_map.intersects_solid,
         )
 
         for frame in recording.frames:

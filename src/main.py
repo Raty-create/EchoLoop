@@ -18,6 +18,7 @@ from stages.stage1 import Stage1
 from stages.stage2 import Stage2
 from stages.stage3 import Stage3
 from stages.tile_map import TileMap
+from systems.collision import AABB
 from systems.input_recorder import LOGIC_FPS
 from title_screen import TitleScreen
 
@@ -46,9 +47,9 @@ fade_target: int | None = None
 show_hitboxes = True
 
 
-def is_solid_at(x: float, y: float) -> bool:
+def intersects_solid(bounds: AABB) -> bool:
     """Use the active stage's door state for player collision."""
-    return stage_map.is_solid_at(x, y, getattr(stage, "door_open", False))
+    return stage_map.intersects_solid(bounds, getattr(stage, "door_open", False))
 
 
 def spawn_player() -> Player:
@@ -56,7 +57,7 @@ def spawn_player() -> Player:
         *stage_map.player_start_position(),
         stage_map.width * TILE_SIZE,
         stage_map.height * TILE_SIZE,
-        is_solid_at,
+        intersects_solid,
     )
 
 

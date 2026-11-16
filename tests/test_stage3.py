@@ -22,7 +22,7 @@ class Stage3Tests(unittest.TestCase):
             *self.start,
             tile_map.width * tile_map.tile_size,
             tile_map.height * tile_map.tile_size,
-            self.stage._is_solid_at,
+            self.stage._intersects_solid,
         )
 
     def _step(self, frames: int, key: int | None = None) -> None:

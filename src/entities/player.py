@@ -138,13 +138,13 @@ class Player:
         y: float,
         canvas_width: int,
         canvas_height: int,
-        is_solid_at: Callable[[float, float], bool] | None = None,
+        intersects_solid: Callable[[AABB], bool] | None = None,
     ) -> None:
         self.x = x
         self.y = y
         self._canvas_width = canvas_width
         self._canvas_height = canvas_height
-        self._is_solid_at = is_solid_at
+        self._intersects_solid = intersects_solid
         self._pressed_keys: set[int] = set()
         self.is_interacting = False
         self.state = PlayerState.IDLE
@@ -223,9 +223,9 @@ class Player:
 
     def _move(self, movement_x: float, movement_y: float) -> None:
         """Move with wall sliding and keep the collision bounds inside the map."""
-        if self._can_move_to(self.x + movement_x, self.y):
+        if movement_x and self._can_move_to(self.x + movement_x, self.y):
             self.x += movement_x
-        if self._can_move_to(self.x, self.y + movement_y):
+        if movement_y and self._can_move_to(self.x, self.y + movement_y):
             self.y += movement_y
 
         half_width = self.COLLISION_WIDTH / 2
@@ -286,16 +286,9 @@ class Player:
                 self._animation_frame = next_frame % frame_count
 
     def _can_move_to(self, x: float, y: float) -> bool:
-        """Return whether the player's four corners avoid solid tiles."""
-        if self._is_solid_at is None:
-            return True
-
-        left, right, bottom, top = self._collision_bounds(x, y)
-        # A box may touch a tile boundary without entering the neighboring tile.
-        return not any(
-            self._is_solid_at(corner_x, corner_y)
-            for corner_x in (left, math.nextafter(right, left))
-            for corner_y in (bottom, math.nextafter(top, bottom))
+        """Return whether the actor's proposed AABB avoids solid tiles."""
+        return self._intersects_solid is None or not self._intersects_solid(
+            self._collision_bounds(x, y)
         )
 
     def _collision_bounds(

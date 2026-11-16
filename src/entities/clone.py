@@ -11,6 +11,7 @@ import pico2d
 
 from camera import Camera
 from entities.player import Player, PlayerDirection, PlayerState
+from systems.collision import AABB
 from systems.input_recorder import LOGIC_FPS, Recording
 
 
@@ -53,9 +54,9 @@ class Clone(Player):
         y: float,
         canvas_width: int,
         canvas_height: int,
-        is_solid_at: Callable[[float, float], bool] | None = None,
+        intersects_solid: Callable[[AABB], bool] | None = None,
     ) -> None:
-        super().__init__(x, y, canvas_width, canvas_height, is_solid_at)
+        super().__init__(x, y, canvas_width, canvas_height, intersects_solid)
         self.recording = recording
         self.clone_state = CloneState.REPLAY
         self._awakening_frame = round(recording.awakening_seconds * LOGIC_FPS)

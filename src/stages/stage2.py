@@ -8,6 +8,7 @@ from camera import Camera
 from entities.clone import Clone
 from entities.player import Player
 from stages.tile_map import TileMap
+from systems.collision import AABB
 from systems.input_recorder import InputRecorder
 
 
@@ -70,7 +71,7 @@ class Stage2:
                 *self.tile_map.player_start_position(),
                 self.tile_map.width * self.tile_map.tile_size,
                 self.tile_map.height * self.tile_map.tile_size,
-                self._is_solid_at,
+                self._intersects_solid,
             )
         )
         self.phase = Stage2Phase.REPLAY
@@ -113,9 +114,9 @@ class Stage2:
         """Return whether an actor is holding the switch interaction nearby."""
         return actor.is_interacting and actor.overlaps(self.switch_bounds)
 
-    def _is_solid_at(self, x: float, y: float) -> bool:
+    def _intersects_solid(self, bounds: AABB) -> bool:
         """Use the current door state for clone collision."""
-        return self.tile_map.is_solid_at(x, y, self.door_open)
+        return self.tile_map.intersects_solid(bounds, self.door_open)
 
     def draw(self, camera: Camera | None = None) -> None:
         """Draw stage 2, its echoes, and its current objective state."""

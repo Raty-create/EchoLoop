@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
@@ -137,7 +138,7 @@ class CollisionTests(unittest.TestCase):
         )
 
     def test_player_cannot_enter_wall(self) -> None:
-        player = Player(220, 420, 800, 600, self.stage.is_solid_at)
+        player = Player(220, 420, 800, 600, self.stage.intersects_solid)
         player.handle_key_event(768, 1073741904)
         player.update(1.0)
         self.assertEqual(player.x, 220)
@@ -154,16 +155,31 @@ class CollisionTests(unittest.TestCase):
         self.assertEqual(player._screen_ground(None), (200, 276))
 
     def test_player_can_move_on_floor(self) -> None:
-        player = Player(*self.stage.player_start_position(), 800, 600, self.stage.is_solid_at)
-        start_x = player.x
-        player.handle_key_event(768, 1073741904)
-        player.update(1 / 60)
+        with patch.object(self.stage, "intersects_solid", wraps=self.stage.intersects_solid) as check:
+            player = Player(*self.stage.player_start_position(), 800, 600, check)
+            start_x = player.x
+            player.handle_key_event(768, 1073741904)
+            player.update(1 / 60)
+            check.assert_called_once()
         self.assertLess(player.x, start_x)
+
+    def test_tile_collision_does_not_probe_the_same_tile_twice_or_block_edge_contact(self) -> None:
+        tile_map = TileMap(["#####", "#..K#", "#P.E#", "#####"], 40)
+        with patch.object(tile_map, "is_wall_at", wraps=tile_map.is_wall_at) as check:
+            self.assertFalse(tile_map.intersects_solid((132, 160, 50, 66)))
+            check.assert_called_once_with(3, 1, False)
+        self.assertTrue(tile_map.intersects_solid((133, 161, 50, 66)))
+
+    def test_tile_collision_detects_walls_inside_an_aabb(self) -> None:
+        tile_map = TileMap(
+            ["#######", "#.....#", "#P.#KE#", "#.....#", "#######"], 40
+        )
+        self.assertTrue(tile_map.intersects_solid((81, 199, 41, 159)))
 
     def test_apply_input_uses_the_same_movement_rules(self) -> None:
         start_x, start_y = self.stage.player_start_position()
-        player = Player(start_x, start_y, 800, 600, self.stage.is_solid_at)
-        replay = Player(start_x, start_y, 800, 600, self.stage.is_solid_at)
+        player = Player(start_x, start_y, 800, 600, self.stage.intersects_solid)
+        replay = Player(start_x, start_y, 800, 600, self.stage.intersects_solid)
         player.handle_key_event(pico2d.SDL_KEYDOWN, pico2d.SDLK_UP)
         player.handle_key_event(pico2d.SDL_KEYDOWN, pico2d.SDLK_RIGHT)
 
