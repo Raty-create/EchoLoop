@@ -18,6 +18,7 @@ from stages.stage2 import Stage2
 from stages.stage3 import Stage3
 from stages.tile_map import TileMap
 from systems.input_recorder import LOGIC_FPS
+from title_screen import TitleScreen
 
 
 VIRTUAL_WIDTH = 800
@@ -36,6 +37,7 @@ warning_sound: pico2d.Wav | None = None
 stage_map = TileMap.from_file(STAGES_PATH / "test_map.txt", TILE_SIZE)
 stage: Stage1 | Stage2 = Stage1(stage_map)
 stage_number = 1
+title_screen: TitleScreen | None = None
 
 
 def is_solid_at(x: float, y: float) -> bool:
@@ -65,7 +67,7 @@ hud = Hud()
 
 def load_stage(number: int) -> None:
     """Load a fresh stage and size the camera to its world."""
-    global player, stage, stage_map, stage_number
+    global player, stage, stage_map, stage_number, title_screen
     stage_type, map_name, tileset = STAGES[number]
     stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE, tileset)
     stage = stage_type(stage_map)
@@ -74,6 +76,7 @@ def load_stage(number: int) -> None:
     camera.world_width = stage_map.width * TILE_SIZE
     camera.world_height = stage_map.height * TILE_SIZE
     camera.follow(player.x, player.y)
+    title_screen = None
 
 
 def restart_stage() -> None:
@@ -107,9 +110,16 @@ def handle_events() -> bool:
     for event in pico2d.get_events():
         if event.type == pico2d.SDL_QUIT:
             return False
-        if event.type == pico2d.SDL_KEYDOWN:
-            if event.key == pico2d.SDLK_ESCAPE:
-                return False
+        if event.type not in (pico2d.SDL_KEYDOWN, pico2d.SDL_KEYUP):
+            continue
+        key_down = event.type == pico2d.SDL_KEYDOWN
+        if key_down and event.key == pico2d.SDLK_ESCAPE:
+            return False
+        if title_screen is not None:
+            if key_down and event.key in (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER):
+                load_stage(1)
+            continue
+        if key_down:
             if event.key == pico2d.SDLK_r:
                 restart_stage()
             elif event.key in (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER):
@@ -120,6 +130,9 @@ def handle_events() -> bool:
 
 def update(delta_time: float) -> None:
     """Advance game logic by one fixed timestep."""
+    if title_screen is not None:
+        title_screen.update(delta_time)
+        return
     if stage.is_complete:
         if stage_number + 1 in STAGES:
             load_stage(stage_number + 1)
@@ -164,9 +177,12 @@ def play_awakening_warning() -> None:
 def render() -> None:
     """Draw the current game state."""
     pico2d.clear_canvas()
-    stage.draw(camera=camera)
-    player.draw(camera)
-    hud.draw(stage_number, stage, camera.viewport_width, camera.viewport_height)
+    if title_screen is not None:
+        title_screen.draw(camera.viewport_width, camera.viewport_height)
+    else:
+        stage.draw(camera=camera)
+        player.draw(camera)
+        hud.draw(stage_number, stage, camera.viewport_width, camera.viewport_height)
     pico2d.update_canvas()
 
 
@@ -202,6 +218,7 @@ def open_fullscreen_canvas() -> tuple[int, int]:
 
 def run() -> None:
     """Run the fixed-step game loop until the window is closed."""
+    global title_screen
     logic_step = 1.0 / LOGIC_FPS
     render_step = 1.0 / RENDER_FPS_LIMIT
     accumulated_time = 0.0
@@ -211,6 +228,7 @@ def run() -> None:
     viewport_width, viewport_height = open_fullscreen_canvas()
     camera.set_viewport(viewport_width, viewport_height)
     camera.follow(player.x, player.y)
+    title_screen = TitleScreen()
     try:
         while running:
             current_time = time.perf_counter()
@@ -229,6 +247,7 @@ def run() -> None:
             if frame_time < render_step:
                 pico2d.delay(render_step - frame_time)
     finally:
+        title_screen = None
         pico2d.close_canvas()
 
 

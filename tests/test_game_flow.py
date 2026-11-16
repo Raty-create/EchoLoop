@@ -11,11 +11,37 @@ import pico2d
 import main
 from entities.player import PlayerState
 from hud import Hud
+from title_screen import TitleScreen
 
 
 class GameFlowTests(unittest.TestCase):
     def setUp(self) -> None:
         main.load_stage(1)
+
+    def test_title_animates_until_enter_starts_a_fresh_stage(self) -> None:
+        self.addCleanup(main.load_stage, 1)
+        main.load_stage(2)
+        main.title_screen = TitleScreen()
+        title = main.title_screen
+        original_player = main.player
+
+        self._step(15, pico2d.SDLK_RIGHT)
+        self.assertAlmostEqual(title.elapsed, 0.25)
+        self.assertIs(main.player, original_player)
+        self.assertFalse(main.player.pressed_keys)
+
+        events = [
+            SimpleNamespace(type=pico2d.SDL_KEYDOWN, key=pico2d.SDLK_RETURN),
+            SimpleNamespace(type=pico2d.SDL_MOUSEMOTION),
+        ]
+        with patch.object(pico2d, "get_events", return_value=events):
+            self.assertTrue(main.handle_events())
+        self.assertIsNone(main.title_screen)
+        self.assertEqual(main.stage_number, 1)
+        start_x = main.player.x
+        self._step(2, pico2d.SDLK_RIGHT)
+        self.assertGreater(main.player.x, start_x)
+        self.assertAlmostEqual(title.elapsed, 0.25)
 
     def _key(self, key: int, event_type: int = pico2d.SDL_KEYDOWN) -> None:
         event = SimpleNamespace(type=event_type, key=key)
