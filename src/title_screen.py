@@ -14,6 +14,24 @@ class TitleScreen:
     ART_PATH = Path(__file__).parents[1] / "assets" / "echoloop_title.png"
     TRAIL_PERIOD = 6.0
     PROMPT_PERIOD = 2.4
+    EXIT_LIGHT_PERIOD = 5.2
+    # Pixel coordinates in the title art, measured from the top left.
+    # Each patch fades from its weighted center to a transparent outline.
+    EXIT_LIGHT_PATCHES = (
+        (
+            (1506, 275), 1.0,
+            ((1469, 195), (1546, 224), (1546, 391), (1469, 349)),
+        ),
+        (
+            (1466, 403), 0.75,
+            ((1454, 330), (1546, 377), (1548, 462), (1492, 552),
+             (1360, 566), (1244, 506), (1304, 403)),
+        ),
+        (
+            (1494, 148), 0.82,
+            ((1462, 128), (1528, 151), (1528, 171), (1462, 150)),
+        ),
+    )
 
     def __init__(self) -> None:
         self.elapsed = 0.0
@@ -37,11 +55,42 @@ class TitleScreen:
 
         sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, sdl.SDL_BLENDMODE_BLEND)
         try:
+            self._draw_exit_light(left, bottom, scale)
             self._draw_trails(left, bottom, art_width, art_height)
             if self._prompt is not None:
                 self._draw_prompt(width / 2, bottom + art_height * 0.15)
         finally:
             sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, sdl.SDL_BLENDMODE_NONE)
+
+    def _draw_exit_light(self, left: float, top: float, scale: float) -> None:
+        elapsed = self.elapsed % self.EXIT_LIGHT_PERIOD
+        dimness = 0.0
+        for center, half_duration, depth in ((1.35, 0.16, 1), (1.72, 0.13, 0.72), (3.9, 0.22, 0.81)):
+            distance = abs(elapsed - center) / half_duration
+            if distance < 1:
+                dimness = max(dimness, depth * (1 + math.cos(math.pi * distance)) / 2)
+        if dimness == 0:
+            return
+
+        vertices = []
+        for (x, y), strength, outline in self.EXIT_LIGHT_PATCHES:
+            center_vertex = sdl.SDL_Vertex(
+                sdl.SDL_FPoint(left + x * scale, top + y * scale),
+                sdl.SDL_Color(24, 20, 34, round(160 * dimness * strength)),
+                sdl.SDL_FPoint(),
+            )
+            edge_vertices = [
+                sdl.SDL_Vertex(
+                    sdl.SDL_FPoint(left + x * scale, top + y * scale),
+                    sdl.SDL_Color(24, 20, 34, 0),
+                    sdl.SDL_FPoint(),
+                )
+                for x, y in outline
+            ]
+            for first, second in zip(edge_vertices, edge_vertices[1:] + edge_vertices[:1]):
+                vertices.extend((center_vertex, first, second))
+        triangles = (sdl.SDL_Vertex * len(vertices))(*vertices)
+        sdl.SDL_RenderGeometry(sdl.renderer, None, triangles, len(triangles), None, 0)
 
     def _draw_trails(self, left: float, bottom: float, width: float, height: float) -> None:
         phase = self.elapsed / self.TRAIL_PERIOD * math.tau
