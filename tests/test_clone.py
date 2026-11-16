@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
@@ -91,6 +92,50 @@ class CloneTests(unittest.TestCase):
 
         self.assertEqual(clone.clone_state, CloneState.REMOVED)
         self.assertEqual(clone.x, start_x)
+
+    def test_awakened_clone_stops_replay_and_chases_at_seventy_percent_speed(self) -> None:
+        idle = InputFrame(frozenset(), True, False)
+        moving = InputFrame(frozenset({pico2d.SDLK_RIGHT}), False, True)
+        clone = self._clone(Recording((idle,) * 900 + (moving,) * 60))
+        target = Player(clone.x + 100, clone.y, 1280, 960)
+        step = 1 / 60
+
+        for _ in range(779):
+            clone.update(step, target)
+        self.assertEqual(clone.clone_state, CloneState.REPLAY)
+        clone.update(step, target)
+        self.assertEqual(clone.clone_state, CloneState.WARNING)
+        self.assertTrue(clone.is_interacting)
+        self.assertEqual(clone.remaining_awakening_seconds, 1.0)
+
+        for _ in range(60):
+            clone.update(step, target)
+        self.assertEqual(clone.clone_state, CloneState.CHASE)
+        self.assertFalse(clone.is_interacting)
+        x = clone.x
+        clone.update(step, target)
+        self.assertAlmostEqual(clone.x - x, Player.SPEED * 0.7 * step)
+        self.assertEqual(clone.replay_frame, 840)
+
+    def test_cooperation_echo_stays_blue_after_its_awakening_delay(self) -> None:
+        clone = self._clone(Recording((InputFrame(frozenset(), True),)))
+        for _ in range(1000):
+            clone.update(1 / 60)
+
+        self.assertEqual(clone.clone_state, CloneState.REPLAY)
+        self.assertTrue(clone.is_interacting)
+
+    @patch("entities.clone.pico2d.load_image")
+    def test_draw_uses_compact_blue_and_red_sprite_sheets(self, load_image) -> None:
+        clone = self._clone(Recording(()))
+        clone.draw()
+        load_image.assert_called_once_with(str(Clone.SPRITE_SHEET_PATH))
+        draw = load_image.return_value.clip_composite_draw
+        self.assertEqual(draw.call_args.args[:4], (0, 96, 32, 32))
+
+        clone.clone_state = CloneState.CHASE
+        clone.draw()
+        load_image.assert_called_with(str(Clone.CHASE_SHEET_PATH))
 
 
 if __name__ == "__main__":

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from enum import Enum, auto
 from pathlib import Path
 
+import pico2d
+
 from camera import Camera
-from entities.player import Player
-from systems.input_recorder import Recording
+from entities.player import Player, PlayerDirection, PlayerState
+from systems.input_recorder import LOGIC_FPS, Recording
 
 
 class CloneState(Enum):
@@ -24,6 +27,20 @@ class Clone(Player):
     """A player copy driven by a fixed-frame recording."""
 
     SPRITE_SHEET_PATH = Path(__file__).parents[2] / "assets" / "clone_blue_sheet.png"
+    CHASE_SHEET_PATH = SPRITE_SHEET_PATH.with_name("clone_red_sheet.png")
+    CHASE_SPEED_RATIO = 0.7
+    WARNING_FRAMES = int(LOGIC_FPS)
+    SPRITE_TILE_SIZE = 32
+    SPRITE_DIRECTIONS = {
+        PlayerDirection.DOWN: (0, "none"),
+        PlayerDirection.DOWN_LEFT: (0, "none"),
+        PlayerDirection.DOWN_RIGHT: (0, "h"),
+        PlayerDirection.LEFT: (1, "none"),
+        PlayerDirection.RIGHT: (1, "h"),
+        PlayerDirection.UP: (2, "none"),
+        PlayerDirection.UP_LEFT: (2, "none"),
+        PlayerDirection.UP_RIGHT: (2, "h"),
+    }
 
     def __init__(
         self,
@@ -37,7 +54,10 @@ class Clone(Player):
         super().__init__(x, y, canvas_width, canvas_height, is_solid_at)
         self.recording = recording
         self.clone_state = CloneState.REPLAY
+        self._awakening_frame = round(recording.awakening_seconds * LOGIC_FPS)
+        self._elapsed_frames = 0
         self._replay_frame = 0
+        self._chase_sheet: pico2d.Image | None = None
         self._final_interaction = bool(
             recording.frames and recording.frames[-1].interacting
         )
@@ -51,11 +71,33 @@ class Clone(Player):
     def replay_finished(self) -> bool:
         return self._replay_frame >= len(self.recording.frames)
 
-    def update(self, delta_time: float) -> None:
-        """Replay the next recorded input frame, then stand still."""
+    @property
+    def remaining_awakening_seconds(self) -> float:
+        return (self._awakening_frame - self._elapsed_frames) / LOGIC_FPS
+
+    def update(self, delta_time: float, target: Player | None = None) -> None:
+        """Advance one replay frame, with awakening enabled when a target is given."""
         if self.clone_state is CloneState.REMOVED:
             return
 
+        if self.clone_state is CloneState.CHASE:
+            if target is not None:
+                self._chase(target, delta_time)
+            return
+
+        self._replay(delta_time)
+        if target is None:
+            return
+
+        self._elapsed_frames += 1
+        if self._elapsed_frames == self._awakening_frame:
+            self.clone_state = CloneState.CHASE
+            self.is_interacting = False
+            self._update_animation_state(False, 0.0)
+        elif self._elapsed_frames == self._awakening_frame - self.WARNING_FRAMES:
+            self.clone_state = CloneState.WARNING
+
+    def _replay(self, delta_time: float) -> None:
         if not self.replay_finished:
             frame = self.recording.frames[self._replay_frame]
             self._replay_frame += 1
@@ -67,12 +109,48 @@ class Clone(Player):
         # keep a switch pressed while the player passes through the door.
         self.apply_input(frozenset(), self._final_interaction, delta_time)
 
+    def _chase(self, target: Player, delta_time: float) -> None:
+        offset_x = target.x - self.x
+        offset_y = target.y - self.y
+        distance = math.hypot(offset_x, offset_y)
+        if distance == 0:
+            self._update_animation_state(False, delta_time)
+            return
+
+        facing = round(math.atan2(offset_y, offset_x) / (math.pi / 4)) * math.pi / 4
+        self._update_direction(round(math.cos(facing)), round(math.sin(facing)))
+        step = min(distance, self.SPEED * self.CHASE_SPEED_RATIO * delta_time)
+        previous_position = self.x, self.y
+        self._move(offset_x / distance * step, offset_y / distance * step)
+        self._update_animation_state((self.x, self.y) != previous_position, delta_time)
+
     def remove(self) -> None:
         """Remove the echo from play, returning its slot to the stage."""
         self.clone_state = CloneState.REMOVED
 
     def draw(self, camera: Camera | None = None) -> None:
-        """Draw the replay sprite unless the echo has been removed."""
+        """Draw the compact blue or red echo sprite, flashing during the warning."""
         if self.clone_state is CloneState.REMOVED:
             return
-        super().draw(camera)
+
+        flashing_red = (
+            self.clone_state is CloneState.WARNING
+            and (self._awakening_frame - self._elapsed_frames) // 6 % 2 == 1
+        )
+        if self.clone_state is CloneState.CHASE or flashing_red:
+            if self._chase_sheet is None:
+                self._chase_sheet = pico2d.load_image(str(self.CHASE_SHEET_PATH))
+            sheet = self._chase_sheet
+        else:
+            if self._sprite_sheet is None:
+                self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
+            sheet = self._sprite_sheet
+
+        row, flip = self.SPRITE_DIRECTIONS[self.direction]
+        frame = self._animation_frame % 6 if self.state is PlayerState.MOVE else 0
+        x, y = camera.world_to_screen(self.x, self.y) if camera else (self.x, self.y)
+        size = self.SPRITE_TILE_SIZE
+        sheet.clip_composite_draw(
+            frame * size, (3 - row) * size, size, size, 0, flip,
+            x, y, self.RENDER_SIZE, self.RENDER_SIZE,
+        )

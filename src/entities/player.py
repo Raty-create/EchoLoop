@@ -343,19 +343,23 @@ class Player:
             movement_x = horizontal / direction_length * self.SPEED * delta_time
             movement_y = vertical / direction_length * self.SPEED * delta_time
 
-            if self._can_move_to(self.x + movement_x, self.y):
-                self.x += movement_x
-            if self._can_move_to(self.x, self.y + movement_y):
-                self.y += movement_y
-
-            half_width = self.COLLISION_WIDTH / 2
-            half_height = self.COLLISION_HEIGHT / 2
-            self.x = max(half_width, min(self.x, self._canvas_width - half_width))
-            minimum_y = half_height - self.COLLISION_VERTICAL_OFFSET
-            maximum_y = self._canvas_height - half_height - self.COLLISION_VERTICAL_OFFSET
-            self.y = max(minimum_y, min(self.y, maximum_y))
+            self._move(movement_x, movement_y)
 
         self._update_animation_state(is_moving, delta_time)
+
+    def _move(self, movement_x: float, movement_y: float) -> None:
+        """Move with wall sliding and keep the collision bounds inside the map."""
+        if self._can_move_to(self.x + movement_x, self.y):
+            self.x += movement_x
+        if self._can_move_to(self.x, self.y + movement_y):
+            self.y += movement_y
+
+        half_width = self.COLLISION_WIDTH / 2
+        half_height = self.COLLISION_HEIGHT / 2
+        self.x = max(half_width, min(self.x, self._canvas_width - half_width))
+        minimum_y = half_height - self.COLLISION_VERTICAL_OFFSET
+        maximum_y = self._canvas_height - half_height - self.COLLISION_VERTICAL_OFFSET
+        self.y = max(minimum_y, min(self.y, maximum_y))
 
     def set_dead(self) -> None:
         """Switch to the non-looping death animation."""
