@@ -17,10 +17,24 @@ class TitleScreen:
     TRAIL_PERIOD = 6.0
     PROMPT_PERIOD = 2.4
     EXIT_LIGHT_PERIOD = 8.6
-    # Bounds and edge fades for the lamp and the doorway with its floor spill.
+    # Each row gives y and the outer/inner fade edges from left to right.
+    # The spill widens below the player's feet and tapers into the ambient floor.
     EXIT_LIGHT_REGIONS = (
-        (1449, 116, 1544, 177, (9, 8, 9, 9)),
-        (1298, 186, 1576, 560, (44, 20, 27, 55)),
+        (8, 9, (
+            (116, 1449, 1458, 1535, 1544),
+            (177, 1449, 1458, 1535, 1544),
+        )),
+        (30, 118, (
+            (184, 1370, 1420, 1542, 1584),
+            (316, 1345, 1400, 1542, 1590),
+            (380, 1298, 1352, 1542, 1600),
+            (392, 1276, 1320, 1542, 1598),
+            (415, 1258, 1302, 1540, 1595),
+            (466, 1258, 1300, 1520, 1582),
+            (494, 1158, 1218, 1502, 1574),
+            (550, 1136, 1220, 1488, 1556),
+            (630, 1136, 1220, 1476, 1545),
+        )),
     )
 
     def __init__(self) -> None:
@@ -87,19 +101,31 @@ class TitleScreen:
             if sdl.SDL_LockSurface(rgba) != 0:
                 return None
             try:
-                for left, top, right, bottom, fades in cls.EXIT_LIGHT_REGIONS:
-                    fade_left, fade_top, fade_right, fade_bottom = fades
-                    row_size = (right - left) * 4
-                    for y in range(top, bottom):
-                        dest = y * pitch + left * 4
-                        overlay[dest:dest + row_size] = ctypes.string_at(
-                            surface.pixels + y * surface.pitch + left * 4,
-                            row_size,
-                        )
-                        vertical_fade = min(1.0, (y - top) / fade_top, (bottom - 1 - y) / fade_bottom)
-                        for x in range(right - left):
-                            fade = min(vertical_fade, x / fade_left, (right - left - 1 - x) / fade_right)
-                            overlay[dest + x * 4 + 3] = round(255 * fade * fade * (3 - 2 * fade))
+                for fade_top, fade_bottom, rows in cls.EXIT_LIGHT_REGIONS:
+                    top, bottom = rows[0][0], rows[-1][0]
+                    for (start, *start_edges), (end, *end_edges) in zip(rows, rows[1:]):
+                        for y in range(start, end):
+                            progress = (y - start) / (end - start)
+                            left, inner_left, inner_right, right = (
+                                round(a + (b - a) * progress)
+                                for a, b in zip(start_edges, end_edges)
+                            )
+                            dest = y * pitch + left * 4
+                            row_size = (right - left) * 4
+                            overlay[dest:dest + row_size] = ctypes.string_at(
+                                surface.pixels + y * surface.pitch + left * 4,
+                                row_size,
+                            )
+                            vertical = min(
+                                1.0, (y - top) / fade_top, (bottom - 1 - y) / fade_bottom
+                            )
+                            for x in range(left, right):
+                                horizontal = min(
+                                    1.0, (x - left) / (inner_left - left),
+                                    (right - 1 - x) / (right - inner_right),
+                                )
+                                opacity = cls._smoothstep(vertical) * cls._smoothstep(horizontal)
+                                overlay[y * pitch + x * 4 + 3] = round(255 * opacity)
             finally:
                 sdl.SDL_UnlockSurface(rgba)
         finally:
@@ -119,6 +145,10 @@ class TitleScreen:
             sdl.SDL_DestroyTexture(texture)
             return None
         return pico2d.Image(texture)
+
+    @staticmethod
+    def _smoothstep(value: float) -> float:
+        return value * value * (3 - 2 * value)
 
     def _draw_trails(self, left: float, bottom: float, width: float, height: float) -> None:
         phase = self.elapsed / self.TRAIL_PERIOD * math.tau
