@@ -1,11 +1,13 @@
-"""On-screen stage instructions and round status."""
+"""Stage status and context-sensitive guidance in a dedicated top bar."""
 
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 import pico2d
+import pico2d.pico2d as sdl
 
 from entities.clone import CloneState
 from stages.stage1 import Stage1
@@ -16,176 +18,207 @@ from systems.input_recorder import BASE_AWAKENING_SECONDS, MIN_AWAKENING_SECONDS
 Color = tuple[int, int, int]
 
 
-class Hud:
-    """Draw a compact instruction panel in the top-left corner."""
+@dataclass(frozen=True)
+class HudStatus:
+    title: str
+    hint: str
+    color: Color
+    timer: tuple[str, float] | None = None
 
+
+class Hud:
+    """Keep objectives and controls within two lines above the playfield."""
+
+    HEIGHT = 62
     FONT_SIZE = 17
-    LINE_HEIGHT = 22
-    PADDING = 14
+    PADDING = 16
+    TIMER_WIDTH = 128
     TITLE_COLOR: Color = (235, 242, 255)
-    TEXT_COLOR: Color = (190, 205, 225)
-    CLEAR_COLOR: Color = (120, 235, 160)
-    WARNING_COLOR: Color = (255, 112, 108)
-    REPLAY_COLOR: Color = (84, 173, 255)
+    TEXT_COLOR: Color = (201, 213, 229)
+    MUTED_COLOR: Color = (159, 178, 202)
+    CLEAR_COLOR: Color = (125, 234, 169)
+    WARNING_COLOR: Color = (255, 131, 126)
+    REPLAY_COLOR: Color = (108, 190, 255)
+    KEY_COLOR: Color = (250, 220, 139)
 
     def __init__(self) -> None:
         self._font: pico2d.Font | None = None
         self._font_loaded = False
+        self._labels: dict[str, tuple[tuple[str, Color], pico2d.Image]] = {}
 
     @classmethod
-    def status_lines(
-        cls, stage_number: int, stage: Stage1 | Stage2
-    ) -> list[tuple[str, Color]]:
-        """Return the current instruction lines without touching graphics."""
-        if isinstance(stage, Stage3):
-            if stage.is_complete:
-                return [
-                    ("STAGE 3 CLEAR", cls.CLEAR_COLOR),
-                    ("R: 스테이지 재시작", cls.TEXT_COLOR),
-                ]
-            if stage.failure_reason is not None:
-                return [
-                    ("STAGE 3 · 실패", cls.WARNING_COLOR),
-                    (stage.failure_reason, cls.TEXT_COLOR),
-                    ("잠시 후 처음 라운드부터 재시작합니다", cls.TEXT_COLOR),
-                ]
-            if stage.can_record:
-                seconds = stage.recorder.awakening_seconds
-                return [
-                    ("STAGE 3 · 기록 라운드", cls.TITLE_COLOR),
-                    ("벽을 돌아 스위치까지 이동하세요", cls.TEXT_COLOR),
-                    ("Space를 누른 채 Enter: 기록 종료   R: 재시작", cls.TEXT_COLOR),
-                    (f"예상 각성 {seconds:.1f}초", cls._awakening_color(seconds)),
-                ]
-            if stage.echo_disarmed:
-                return [
-                    ("STAGE 3 · 분신 소멸", cls.TITLE_COLOR),
-                    ("오른쪽 벽 아래를 돌아 출구로 이동하세요   R: 재시작", cls.TEXT_COLOR),
-                ]
-            clone = stage.clone
-            if clone.clone_state is CloneState.CHASE:
-                state_line = ("각성 · 분신이 추격 중입니다", cls.WARNING_COLOR)
-            elif clone.clone_state is CloneState.WARNING:
-                state_line = ("각성 임박", cls.WARNING_COLOR)
-            else:
-                state_line = (f"각성까지 {clone.remaining_awakening_seconds:.1f}초", cls.REPLAY_COLOR)
-            objective = (
-                "가시를 돌아 반대편의 같은 줄에서 분신을 기다리세요"
-                if stage.has_key
-                else "분신이 스위치를 누르는 동안 문을 지나 열쇠를 얻으세요"
-            )
-            return [
-                ("STAGE 3 · 재생 라운드", cls.TITLE_COLOR),
-                (objective, cls.TEXT_COLOR),
-                state_line,
-                ("R: 재시작", cls.TEXT_COLOR),
-            ]
-
-        if isinstance(stage, Stage2):
-            clones = f"분신 {len(stage.clones)}/{stage.MAX_CLONES}"
-            if stage.is_complete:
-                return [
-                    ("STAGE 2 CLEAR", cls.CLEAR_COLOR),
-                    ("스테이지 3으로 이동합니다", cls.TEXT_COLOR),
-                ]
-            if stage.phase is Stage2Phase.RECORDING:
-                return [
-                    (f"STAGE 2 · 기록 라운드 {stage.round_number}", cls.TITLE_COLOR),
-                    ("방향키: 이동   Space: 스위치 누르기", cls.TEXT_COLOR),
-                    ("스위치를 누른 채 Enter: 기록 종료", cls.TEXT_COLOR),
-                    (f"{clones}   R: 재시작", cls.TEXT_COLOR),
-                ]
-            return [
-                (f"STAGE 2 · 재생 라운드 {stage.round_number}", cls.TITLE_COLOR),
-                ("분신이 스위치를 누르는 동안 문을 통과하세요", cls.TEXT_COLOR),
-                (f"{clones}   R: 재시작", cls.TEXT_COLOR),
-            ]
-
+    def status(cls, stage_number: int, stage: Stage1 | Stage2) -> HudStatus:
+        title = f"STAGE {stage_number}"
         if stage.is_complete:
-            return [
-                ("STAGE 1 CLEAR", cls.CLEAR_COLOR),
-                ("스테이지 2로 이동합니다", cls.TEXT_COLOR),
-            ]
-        return [
-            (f"STAGE {stage_number}", cls.TITLE_COLOR),
-            ("방향키: 이동   열쇠를 얻고 출구로 이동", cls.TEXT_COLOR),
-            ("R: 스테이지 재시작", cls.TEXT_COLOR),
-        ]
+            hint = "Esc 키로 게임을 종료할 수 있습니다" if stage_number == 3 else (
+                f"스테이지 {stage_number + 1}로 이동합니다"
+            )
+            return HudStatus(f"{title} CLEAR", hint, cls.CLEAR_COLOR)
+        if isinstance(stage, Stage3):
+            return cls._stage3_status(title, stage)
+        if isinstance(stage, Stage2):
+            if stage.phase is Stage2Phase.RECORDING:
+                return HudStatus(
+                    f"{title}  ·  기록 라운드 {stage.round_number}",
+                    "스위치에서 Space를 누른 채 Enter",
+                    cls.REPLAY_COLOR,
+                )
+            if not stage.door_open:
+                hint = "분신이 스위치에 도착하면 문이 열립니다"
+            else:
+                hint = "열린 문을 지나 출구로 이동하세요" if stage.has_key else "열쇠를 먼저 얻으세요"
+            return HudStatus(f"{title}  ·  재생 라운드 {stage.round_number}", hint, cls.REPLAY_COLOR)
+
+        hint = "열린 출구로 이동하세요" if stage.has_key else "방향키로 이동해 열쇠를 찾으세요"
+        return HudStatus(title, hint, cls.TITLE_COLOR)
+
+    @classmethod
+    def _stage3_status(cls, title: str, stage: Stage3) -> HudStatus:
+        if stage.failure_reason is not None:
+            return HudStatus(f"{title}  ·  실패", stage.failure_reason, cls.WARNING_COLOR)
+        if stage.can_record:
+            return HudStatus(
+                f"{title}  ·  기록",
+                "벽을 돌아 스위치에서 Space를 누른 채 Enter",
+                cls.REPLAY_COLOR,
+                ("예상 각성", stage.recorder.awakening_seconds),
+            )
+        if stage.echo_disarmed:
+            return HudStatus(
+                f"{title}  ·  분신 소멸",
+                "오른쪽 벽 아래를 돌아 출구로 이동하세요",
+                cls.CLEAR_COLOR,
+            )
+
+        clone = stage.clone
+        assert clone is not None
+        hint = (
+            "가시를 돌아 반대편의 같은 줄에서 분신을 기다리세요"
+            if stage.has_key
+            else "분신이 문을 열면 안쪽의 열쇠를 얻으세요"
+        )
+        if clone.clone_state is CloneState.CHASE:
+            return HudStatus(f"{title}  ·  추격 중", hint, cls.WARNING_COLOR)
+        warning = clone.clone_state is CloneState.WARNING
+        phase = "각성 임박" if warning else "재생"
+        color = cls.WARNING_COLOR if warning else cls.REPLAY_COLOR
+        return HudStatus(
+            f"{title}  ·  {phase}", hint, color,
+            ("각성까지", clone.remaining_awakening_seconds),
+        )
 
     @classmethod
     def _awakening_color(cls, seconds: float) -> Color:
-        ratio = (
-            (seconds - MIN_AWAKENING_SECONDS)
-            / (BASE_AWAKENING_SECONDS - MIN_AWAKENING_SECONDS)
-        )
+        ratio = max(0.0, (seconds - MIN_AWAKENING_SECONDS) / (
+            BASE_AWAKENING_SECONDS - MIN_AWAKENING_SECONDS
+        ))
         red, green, blue = (
             round(urgent + (safe - urgent) * ratio)
             for urgent, safe in zip(cls.WARNING_COLOR, cls.REPLAY_COLOR)
         )
         return red, green, blue
 
-    def draw(
-        self,
-        stage_number: int,
-        stage: Stage1 | Stage2,
-        viewport_width: int,
-        viewport_height: int,
-    ) -> None:
-        """Draw the instruction panel for the active stage."""
-        font = self._get_font()
-        if font is None:
+    def draw(self, stage_number: int, stage: Stage1 | Stage2, width: int, height: int) -> None:
+        """Draw the HUD inside the top inset."""
+        base = height - self.HEIGHT
+        pico2d.draw_rectangle(0, base, width, height, 13, 18, 29, filled=True)
+        pico2d.draw_rectangle(0, base, width, base, 63, 80, 108, filled=True)
+
+        if self._get_font() is None:
             return
+        status = self.status(stage_number, stage)
+        right = width - self.PADDING
+        top_line, bottom_line = base + 43, base + 17
 
-        lines = self.status_lines(stage_number, stage)
-        show_gauge = isinstance(stage, Stage3) and stage.can_record
-        panel_width = min(660, viewport_width - 24)
-        panel_height = (
-            self.PADDING * 2 + self.LINE_HEIGHT * (len(lines) - 1) + (16 if show_gauge else 0)
+        key_text = "열쇠 획득" if stage.has_key else "열쇠 필요"
+        key_color = self.KEY_COLOR if stage.has_key else self.MUTED_COLOR
+        key = self._label("key", key_text, key_color)
+        key_left = right - self._width(key)
+        self._draw_label(key, key_left, top_line)
+
+        title_right = key_left - self.PADDING
+        if status.timer is not None:
+            label, seconds = status.timer
+            color = self._awakening_color(seconds)
+            timer = self._label("timer", f"{label} {seconds:.1f}초", color)
+            timer_left = title_right - self.TIMER_WIDTH
+            self._draw_label(timer, timer_left, top_line, self.TIMER_WIDTH)
+            self._draw_gauge(timer_left, base + 28, self.TIMER_WIDTH, seconds, color)
+            title_right = timer_left - self.PADDING
+
+        title = self._label("title", status.title, status.color)
+        self._draw_label(title, self.PADDING, top_line, title_right - self.PADDING)
+
+        restart_text = (
+            "자동 재시작"
+            if isinstance(stage, Stage3) and stage.failure_reason is not None
+            else "R  재시작"
         )
-        left = 12
-        right = left + panel_width
-        top = viewport_height - 12
-        bottom = top - panel_height
+        restart = self._label("restart", restart_text, self.MUTED_COLOR)
+        restart_left = right - self._width(restart)
+        self._draw_label(restart, restart_left, bottom_line)
+        hint = self._label("hint", status.hint, self.TEXT_COLOR)
+        self._draw_label(hint, self.PADDING, bottom_line, restart_left - 2 * self.PADDING)
 
-        pico2d.draw_rectangle(
-            left, bottom, right, top, 8, 12, 20, 255, filled=True
+    @staticmethod
+    def _width(label: pico2d.Image | None) -> int:
+        return label.w if label is not None else 0
+
+    @staticmethod
+    def _draw_label(
+        label: pico2d.Image | None, left: int, y: int, available: int | None = None,
+    ) -> None:
+        if label is None:
+            return
+        width = label.w if available is None else min(label.w, available)
+        if width > 0:
+            label.draw(left + width / 2, y, width, label.h * width / label.w)
+
+    @staticmethod
+    def _draw_gauge(x: int, y: int, width: int, seconds: float, color: Color) -> None:
+        pico2d.draw_rectangle(x, y, x + width, y + 2, 46, 61, 86, filled=True)
+        fill = round(width * seconds / BASE_AWAKENING_SECONDS)
+        if fill > 0:
+            pico2d.draw_rectangle(x, y, x + fill, y + 2, *color, filled=True)
+
+    def _label(self, slot: str, text: str, color: Color) -> pico2d.Image | None:
+        """Rebuild a label texture only when its displayed content changes."""
+        key = (text, color)
+        cached = self._labels.get(slot)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        surface = sdl.TTF_RenderUTF8_Blended(
+            self._font.font, text.encode("utf-8"), sdl.SDL_Color(*color, 255)
         )
-        pico2d.draw_rectangle(
-            left, bottom, right, top, 70, 100, 140, 255, filled=False
-        )
-
-        text_y = top - self.PADDING
-        for text, color in lines:
-            font.draw(left + self.PADDING, int(text_y), text, color)
-            text_y -= self.LINE_HEIGHT
-
-        if show_gauge:
-            self._draw_awakening_gauge(stage.recorder.awakening_seconds, left, bottom)
-
-    def _draw_awakening_gauge(self, seconds: float, left: int, bottom: int) -> None:
-        x = left + self.PADDING
-        y = bottom + 5
-        width = 180
-        pico2d.draw_rectangle(x, y, x + width, y + 7, 38, 53, 74, 255, filled=True)
-        filled_width = round(width * seconds / BASE_AWAKENING_SECONDS)
-        color = self._awakening_color(seconds)
-        pico2d.draw_rectangle(x, y, x + filled_width, y + 7, *color, 255, filled=True)
+        if not surface:
+            return None
+        try:
+            texture = sdl.SDL_CreateTextureFromSurface(sdl.renderer, surface)
+        finally:
+            sdl.SDL_FreeSurface(surface)
+        if not texture:
+            return None
+        image = pico2d.Image(texture)
+        self._labels[slot] = key, image
+        return image
 
     def _get_font(self) -> pico2d.Font | None:
         if self._font_loaded:
             return self._font
         self._font_loaded = True
-
-        windows_font = (
-            Path(os.environ.get("WINDIR", "C:/Windows"))
-            / "Fonts"
-            / "malgun.ttf"
-        )
-        candidates = (str(windows_font), "malgun.ttf", "arial.ttf")
-        for candidate in candidates:
+        windows_font = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "malgun.ttf"
+        for candidate in (str(windows_font), "malgun.ttf", "arial.ttf"):
             try:
                 self._font = pico2d.load_font(candidate, self.FONT_SIZE)
                 break
-            except (IOError, OSError):
+            except OSError:
                 continue
         return self._font
+
+    def close(self) -> None:
+        """Release HUD textures and the font while SDL is still active."""
+        self._labels.clear()
+        if self._font is not None:
+            sdl.TTF_CloseFont(self._font.font)
+            self._font = None
+        self._font_loaded = False

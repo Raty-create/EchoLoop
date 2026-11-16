@@ -25,6 +25,15 @@ class CameraTests(unittest.TestCase):
         self.camera.follow(1200, 900)
         self.assertEqual((self.camera.x, self.camera.y), (480, 360))
 
+    def test_camera_tracks_within_the_playfield_below_the_hud(self) -> None:
+        camera = Camera(800, 600, 1280, 960, top_inset=62)
+        camera.follow(640, 480)
+        self.assertEqual(camera.playfield_height, 538)
+        self.assertEqual(camera.world_to_screen(640, 480), (400, 269))
+
+        camera.follow(640, 960)
+        self.assertEqual(camera.world_to_screen(640, 960)[1], camera.playfield_height)
+
     def test_logical_viewport_matches_display_aspect_ratio(self) -> None:
         self.assertEqual(logical_viewport_for_display(1920, 1080), (1067, 600))
         self.assertEqual(logical_viewport_for_display(2560, 1440), (1067, 600))

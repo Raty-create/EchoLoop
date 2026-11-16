@@ -63,6 +63,7 @@ camera = Camera(
     VIRTUAL_HEIGHT,
     stage_map.width * TILE_SIZE,
     stage_map.height * TILE_SIZE,
+    top_inset=Hud.HEIGHT,
 )
 camera.follow(player.x, player.y)
 hud = Hud()
@@ -199,8 +200,19 @@ def render() -> None:
     if title_screen is not None:
         title_screen.draw(camera.viewport_width, camera.viewport_height)
     else:
-        stage.draw(camera=camera)
-        player.draw(camera)
+        playfield = pico2d.SDL_Rect(
+            0, camera.top_inset, camera.viewport_width, camera.playfield_height
+        )
+        pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, playfield)
+        try:
+            pico2d.draw_rectangle(
+                0, 0, camera.viewport_width, camera.playfield_height,
+                14, 17, 25, filled=True,
+            )
+            stage.draw(camera=camera)
+            player.draw(camera)
+        finally:
+            pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, None)
         hud.draw(stage_number, stage, camera.viewport_width, camera.viewport_height)
     if start_fade_remaining is not None:
         draw_start_fade(start_fade_remaining)
@@ -291,6 +303,7 @@ def run() -> None:
     finally:
         title_screen = None
         start_fade_remaining = None
+        hud.close()
         pico2d.close_canvas()
 
 

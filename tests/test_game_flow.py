@@ -95,7 +95,9 @@ class GameFlowTests(unittest.TestCase):
         self._step(27, pico2d.SDLK_UP)
         self._step(50, pico2d.SDLK_RIGHT)
         self._step(30, pico2d.SDLK_DOWN)
-        self.assertIn("13.2초", Hud.status_lines(3, main.stage)[-1][0])
+        timer = Hud.status(3, main.stage).timer
+        self.assertEqual(timer[0], "예상 각성")
+        self.assertAlmostEqual(timer[1], 13.2, places=1)
         self._key(pico2d.SDLK_SPACE)
         self._key(pico2d.SDLK_RETURN)
         self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
@@ -107,22 +109,28 @@ class GameFlowTests(unittest.TestCase):
         self._step(30, pico2d.SDLK_UP)
         self._step(90, pico2d.SDLK_RIGHT)
         self._step(30, pico2d.SDLK_DOWN)
-        self._step(750)
+        seconds_to_warning = main.stage.clone.remaining_awakening_seconds - 1
+        self._step(round(seconds_to_warning * 60))
         play_warning.assert_called_once()
+        self.assertIn("각성 임박", Hud.status(3, main.stage).title)
+        self.assertEqual(Hud.status(3, main.stage).timer, ("각성까지", 1.0))
+        self._step(60)
+        self.assertIn("추격 중", Hud.status(3, main.stage).title)
+        self._step(320)
         self.assertTrue(main.stage.exit_unlocked)
         self._step(30, pico2d.SDLK_DOWN)
         self._step(40, pico2d.SDLK_RIGHT)
         self._step(80, pico2d.SDLK_UP)
         self.assertTrue(main.stage.is_complete)
         main.update(1 / 60)
-        self.assertEqual(Hud.status_lines(3, main.stage)[0][0], "STAGE 3 CLEAR")
+        self.assertEqual(Hud.status(3, main.stage).title, "STAGE 3 CLEAR")
 
     def test_stage3_failure_automatically_restarts_the_recording_round(self) -> None:
         main.load_stage(3)
         main.player.move_to(main.stage.trap.x - 40, main.stage.trap.y + 8)
         self._step(8, pico2d.SDLK_RIGHT)
         failed_stage = main.stage
-        self.assertIn("실패", Hud.status_lines(3, failed_stage)[0][0])
+        self.assertIn("실패", Hud.status(3, failed_stage).title)
         self.assertEqual(main.player.state, PlayerState.DEAD)
         death_position = main.player.x, main.player.y
         self._step(8, pico2d.SDLK_RIGHT)
