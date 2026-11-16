@@ -108,6 +108,18 @@ class GameFlowTests(unittest.TestCase):
                 self.assertFalse(main.stage.door_open)
                 self.assertIn("R로 다시 기록", Hud.status(number, main.stage).hint)
 
+    def test_f3_toggles_hitboxes_without_restarting_the_stage(self) -> None:
+        current_stage = main.stage
+        original = main.show_hitboxes
+        with patch.object(main, "show_hitboxes", original):
+            self._key(pico2d.SDLK_F3)
+            self.assertEqual(main.show_hitboxes, not original)
+            self._key(pico2d.SDLK_F3, pico2d.SDL_KEYUP)
+            self.assertEqual(main.show_hitboxes, not original)
+            self._key(pico2d.SDLK_F3)
+            self.assertEqual(main.show_hitboxes, original)
+            self.assertIs(main.stage, current_stage)
+
     @patch.object(main, "play_awakening_warning")
     def test_continuous_play_from_stage1_to_stage3_clear(self, play_warning) -> None:
         self._step(5, pico2d.SDLK_DOWN)

@@ -12,6 +12,7 @@ import pico2d.pico2d as pico2d_backend
 from camera import Camera
 from entities.clone import CloneState
 from entities.player import Player
+from hitbox_overlay import draw_hitboxes
 from hud import Hud
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
@@ -42,6 +43,7 @@ stage_number = 1
 title_screen: TitleScreen | None = None
 fade_remaining: float | None = None
 fade_target: int | None = None
+show_hitboxes = True
 
 
 def is_solid_at(x: float, y: float) -> bool:
@@ -121,6 +123,7 @@ def begin_stage_fade(number: int) -> None:
 
 def handle_events() -> bool:
     """Return whether the application should continue running."""
+    global show_hitboxes
     for event in pico2d.get_events():
         if event.type == pico2d.SDL_QUIT:
             return False
@@ -136,7 +139,9 @@ def handle_events() -> bool:
                 begin_stage_fade(1)
             continue
         if key_down:
-            if event.key == pico2d.SDLK_r:
+            if event.key == pico2d.SDLK_F3:
+                show_hitboxes = not show_hitboxes
+            elif event.key == pico2d.SDLK_r:
                 restart_stage()
             elif event.key in (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER):
                 finish_recording()
@@ -219,6 +224,8 @@ def render() -> None:
             )
             stage.draw(camera=camera)
             player.draw(camera)
+            if show_hitboxes:
+                draw_hitboxes(stage, player, camera)
         finally:
             pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, None)
         hud.draw(stage_number, stage, camera.viewport_width, camera.viewport_height)
