@@ -11,6 +11,7 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from camera import Camera
+from systems.collision import AABB, centered_bounds
 
 
 class PlayerState(Enum):
@@ -299,24 +300,19 @@ class Player:
 
     def _collision_bounds(
         self, x: float, y: float
-    ) -> tuple[float, float, float, float]:
+    ) -> AABB:
         """Return the foot-aligned collision rectangle edges."""
-        half_width = self.COLLISION_WIDTH / 2
-        half_height = self.COLLISION_HEIGHT / 2
-        ground_y = y + self.SPRITE_FOOT_OFFSET
-        return (
-            x - half_width,
-            x + half_width,
-            ground_y - half_height,
-            ground_y + half_height,
+        return centered_bounds(
+            x, y + self.SPRITE_FOOT_OFFSET,
+            self.COLLISION_WIDTH / 2, self.COLLISION_HEIGHT / 2,
         )
 
     @property
-    def collision_bounds(self) -> tuple[float, float, float, float]:
+    def collision_bounds(self) -> AABB:
         """Return the current collision bounds as left, right, bottom, top."""
         return self._collision_bounds(self.x, self.y)
 
-    def overlaps(self, bounds: tuple[float, float, float, float]) -> bool:
+    def overlaps(self, bounds: AABB) -> bool:
         """Return whether the actor touches another collision rectangle."""
         left, right, bottom, top = self.collision_bounds
         other_left, other_right, other_bottom, other_top = bounds
@@ -324,13 +320,6 @@ class Player:
             left <= other_right and right >= other_left
             and bottom <= other_top and top >= other_bottom
         )
-
-    def touches_circle(self, x: float, y: float, radius: float) -> bool:
-        """Test contact between the actor's footprint and a circular trigger."""
-        left, right, bottom, top = self.collision_bounds
-        nearest_x = max(left, min(x, right))
-        nearest_y = max(bottom, min(y, top))
-        return math.hypot(nearest_x - x, nearest_y - y) <= radius
 
     def _sprite_source_rect(self) -> tuple[int, int, int, int]:
         """Return the current frame in pico2d's bottom-left texture coordinates."""

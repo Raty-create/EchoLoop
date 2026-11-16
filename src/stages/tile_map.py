@@ -7,6 +7,7 @@ from pathlib import Path
 import pico2d
 
 from camera import Camera
+from systems.collision import AABB, centered_bounds
 
 
 class TileMap:
@@ -41,6 +42,7 @@ class TileMap:
     EXIT_ON = 10
     KEY_ANIMATION_INTERVAL = 0.2
     PLAYER_SPAWN_Y_OFFSET = 0.5
+    INTERACTION_HALF_SIZE = 18.0
 
     def __init__(
         self,
@@ -73,6 +75,8 @@ class TileMap:
 
         self.key_position = keys[0]
         self.exit_position = exits[0]
+        self.key_bounds = self.interaction_bounds(self.key_position)
+        self.exit_bounds = self.interaction_bounds(self.exit_position)
         self.stage_tileset_path = stage_tileset_path or self.STAGE_TILESET_PATH
         self._stage_tileset: pico2d.Image | None = None
         self._object_tileset: pico2d.Image | None = None
@@ -137,11 +141,16 @@ class TileMap:
             (self.height - row - 0.5) * self.tile_size,
         )
 
-    def bounds_for_tile(self, tile: tuple[int, int]) -> tuple[float, float, float, float]:
+    def bounds_for_tile(self, tile: tuple[int, int]) -> AABB:
         """Return the tile's world-space left, right, bottom, and top edges."""
         x, y = self.position_for_tile(tile)
         half_size = self.tile_size / 2
-        return x - half_size, x + half_size, y - half_size, y + half_size
+        return centered_bounds(x, y, half_size, half_size)
+
+    def interaction_bounds(self, tile: tuple[int, int]) -> AABB:
+        """Return the AABB used to activate an objective or switch."""
+        x, y = self.position_for_tile(tile)
+        return centered_bounds(x, y, self.INTERACTION_HALF_SIZE, self.INTERACTION_HALF_SIZE)
 
     def draw(
         self,

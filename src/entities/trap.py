@@ -7,6 +7,7 @@ import pico2d
 from camera import Camera
 from entities.player import Player
 from stages.tile_map import TileMap
+from systems.collision import centered_bounds
 
 
 class Trap:
@@ -21,7 +22,7 @@ class Trap:
         self.y = y
         self.tile_size = tile_size
         half_size = tile_size * self.HITBOX_SCALE / 2
-        self.bounds = x - half_size, x + half_size, y - half_size, y + half_size
+        self.bounds = centered_bounds(x, y, half_size, half_size)
         self._sprite: pico2d.Image | None = None
 
     def touches(self, actor: Player) -> bool:

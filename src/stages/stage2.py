@@ -21,7 +21,6 @@ class Stage2Phase(Enum):
 class Stage2:
     """Manage the key, switch, door, and echo rounds for stage 2."""
 
-    INTERACTION_RADIUS = 18.0
     MAX_CLONES = 1
 
     def __init__(self, tile_map: TileMap) -> None:
@@ -33,6 +32,7 @@ class Stage2:
         if len(switches) != 1 or len(doors) != 1:
             raise ValueError("Stage 2 must contain exactly one switch and door.")
         self.switch_position = switches[0]
+        self.switch_bounds = tile_map.interaction_bounds(self.switch_position)
         self.door_position = doors[0]
         self._door_bounds = tile_map.bounds_for_tile(self.door_position)
         self.switch_active = False
@@ -103,19 +103,15 @@ class Stage2:
             self.door_open and any(actor.overlaps(self._door_bounds) for actor in actors)
         )
 
-        if not self.has_key and self._near_tile(player, self.tile_map.key_position):
+        if not self.has_key and player.overlaps(self.tile_map.key_bounds):
             self.has_key = True
 
-        if self.has_key and self._near_tile(player, self.tile_map.exit_position):
+        if self.has_key and player.overlaps(self.tile_map.exit_bounds):
             self.is_complete = True
 
     def switch_active_for(self, actor: Player) -> bool:
         """Return whether an actor is holding the switch interaction nearby."""
-        return actor.is_interacting and self._near_tile(actor, self.switch_position)
-
-    def _near_tile(self, actor: Player, tile: tuple[int, int]) -> bool:
-        target_x, target_y = self.tile_map.position_for_tile(tile)
-        return actor.touches_circle(target_x, target_y, self.INTERACTION_RADIUS)
+        return actor.is_interacting and actor.overlaps(self.switch_bounds)
 
     def _is_solid_at(self, x: float, y: float) -> bool:
         """Use the current door state for clone collision."""

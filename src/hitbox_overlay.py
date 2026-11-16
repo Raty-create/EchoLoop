@@ -14,9 +14,9 @@ from stages.stage1 import Stage1
 from stages.stage2 import Stage2
 from stages.stage3 import Stage3
 from stages.tile_map import TileMap
+from systems.collision import AABB
 
 Color = tuple[int, int, int, int]
-Bounds = tuple[float, float, float, float]
 
 STRUCTURE_COLOR = (255, 190, 105, 152)
 INTERACTION_COLOR = (148, 240, 146, 235)
@@ -62,20 +62,16 @@ def _draw_solids(tile_map: TileMap, door_open: bool, camera: Camera) -> None:
 
 
 def _draw_interactions(stage: Stage1 | Stage2, camera: Camera) -> None:
-    tiles = []
     if not stage.has_key:
-        tiles.append(stage.tile_map.key_position)
+        _draw_box(stage.tile_map.key_bounds, camera, INTERACTION_COLOR)
     exit_unlocked = stage.has_key if isinstance(stage, Stage2) else stage.exit_unlocked
     if exit_unlocked:
-        tiles.append(stage.tile_map.exit_position)
+        _draw_box(stage.tile_map.exit_bounds, camera, INTERACTION_COLOR)
     if isinstance(stage, (Stage2, Stage3)):
-        tiles.append(stage.switch_position)
-    for tile in tiles:
-        x, y = camera.world_to_screen(*stage.tile_map.position_for_tile(tile))
-        pico2d.draw_circle(x, y, round(stage.INTERACTION_RADIUS), *INTERACTION_COLOR)
+        _draw_box(stage.switch_bounds, camera, INTERACTION_COLOR)
 
 
-def _draw_box(bounds: Bounds, camera: Camera, color: Color) -> None:
+def _draw_box(bounds: AABB, camera: Camera, color: Color) -> None:
     left, right, bottom, top = bounds
     x1, y1 = camera.world_to_screen(left, bottom)
     x2, y2 = camera.world_to_screen(right, top)

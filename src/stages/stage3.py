@@ -26,6 +26,7 @@ class Stage3(Stage1):
             raise ValueError("Stage 3 must contain exactly one trap, switch, and door.")
         self.trap = Trap(*tile_map.position_for_tile(traps[0]), tile_map.tile_size)
         self.switch_position = switches[0]
+        self.switch_bounds = tile_map.interaction_bounds(self.switch_position)
         self._door_bounds = tile_map.bounds_for_tile(doors[0])
         self.switch_active = False
         self.door_open = False
@@ -105,7 +106,7 @@ class Stage3(Stage1):
         )
 
     def _holds_switch(self, actor: Player) -> bool:
-        return actor.is_interacting and self._near_tile(actor, self.switch_position)
+        return actor.is_interacting and actor.overlaps(self.switch_bounds)
 
     def _fail(self, player: Player, reason: str) -> None:
         player.set_dead()
