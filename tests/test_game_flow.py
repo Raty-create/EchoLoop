@@ -44,13 +44,13 @@ class GameFlowTests(unittest.TestCase):
         self._step(1)
         self.assertIsNone(main.title_screen)
         self.assertEqual(main.stage_number, 1)
-        self.assertEqual(main.start_fade_remaining, main.STAGE_FADE_IN_SECONDS)
+        self.assertEqual(main.fade_remaining, main.STAGE_FADE_IN_SECONDS)
         start_x = main.player.x
         self._step(23, pico2d.SDLK_RIGHT)
         self.assertEqual(main.player.x, start_x)
-        self.assertIsNotNone(main.start_fade_remaining)
+        self.assertIsNotNone(main.fade_remaining)
         self._step(1)
-        self.assertIsNone(main.start_fade_remaining)
+        self.assertIsNone(main.fade_remaining)
         self._step(2, pico2d.SDLK_RIGHT)
         self.assertGreater(main.player.x, start_x)
         self.assertAlmostEqual(title.elapsed, 0.60)
@@ -70,14 +70,32 @@ class GameFlowTests(unittest.TestCase):
         if key is not None:
             self._key(key, pico2d.SDL_KEYUP)
 
+    def _verify_stage_transition(self, next_stage: int) -> None:
+        cleared_stage = main.stage
+        self.assertTrue(cleared_stage.is_complete)
+        self.assertEqual(main.fade_target, next_stage)
+
+        self._key(pico2d.SDLK_r)
+        for _ in range(20):
+            main.update(1 / 60)
+        self.assertIs(main.stage, cleared_stage)
+
+        main.update(1 / 60)
+        self.assertEqual(main.stage_number, next_stage)
+        self.assertEqual(main.fade_remaining, main.STAGE_FADE_IN_SECONDS)
+        starting_x = main.player.x
+        self._step(23, pico2d.SDLK_RIGHT)
+        self.assertEqual(main.player.x, starting_x)
+        self.assertIsNotNone(main.fade_remaining)
+        main.update(1 / 60)
+        self.assertIsNone(main.fade_remaining)
+
     @patch.object(main, "play_awakening_warning")
     def test_continuous_play_from_stage1_to_stage3_clear(self, play_warning) -> None:
         self._step(5, pico2d.SDLK_DOWN)
         self._step(50, pico2d.SDLK_LEFT)
         self._step(210, pico2d.SDLK_RIGHT)
-        self.assertTrue(main.stage.is_complete)
-        main.update(1 / 60)
-        self.assertEqual(main.stage_number, 2)
+        self._verify_stage_transition(2)
 
         self._step(30, pico2d.SDLK_RIGHT)
         self._step(65, pico2d.SDLK_DOWN)
@@ -87,9 +105,7 @@ class GameFlowTests(unittest.TestCase):
         self._step(5, pico2d.SDLK_DOWN)
         self._step(50, pico2d.SDLK_LEFT)
         self._step(210, pico2d.SDLK_RIGHT)
-        self.assertTrue(main.stage.is_complete)
-        main.update(1 / 60)
-        self.assertEqual(main.stage_number, 3)
+        self._verify_stage_transition(3)
         self.assertEqual((main.camera.world_width, main.camera.world_height), (1440, 880))
 
         self._step(27, pico2d.SDLK_UP)
@@ -124,6 +140,7 @@ class GameFlowTests(unittest.TestCase):
         self.assertTrue(main.stage.is_complete)
         main.update(1 / 60)
         self.assertEqual(Hud.status(3, main.stage).title, "STAGE 3 CLEAR")
+        self.assertIsNone(main.fade_remaining)
 
     def test_stage3_failure_automatically_restarts_the_recording_round(self) -> None:
         main.load_stage(3)

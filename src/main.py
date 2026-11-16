@@ -25,7 +25,7 @@ VIRTUAL_WIDTH = 800
 VIRTUAL_HEIGHT = 600
 RENDER_FPS_LIMIT = 144
 TILE_SIZE = 40
-TITLE_FADE_OUT_SECONDS = 0.35
+SCENE_FADE_OUT_SECONDS = 0.35
 STAGE_FADE_IN_SECONDS = 0.40
 
 STAGES_PATH = Path(__file__).parent / "stages"
@@ -40,7 +40,8 @@ stage_map = TileMap.from_file(STAGES_PATH / "test_map.txt", TILE_SIZE)
 stage: Stage1 | Stage2 = Stage1(stage_map)
 stage_number = 1
 title_screen: TitleScreen | None = None
-start_fade_remaining: float | None = None
+fade_remaining: float | None = None
+fade_target: int | None = None
 
 
 def is_solid_at(x: float, y: float) -> bool:
@@ -71,7 +72,7 @@ hud = Hud()
 
 def load_stage(number: int) -> None:
     """Load a fresh stage and size the camera to its world."""
-    global player, stage, stage_map, stage_number, title_screen, start_fade_remaining
+    global player, stage, stage_map, stage_number, title_screen, fade_remaining, fade_target
     stage_type, map_name, tileset = STAGES[number]
     stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE, tileset)
     stage = stage_type(stage_map)
@@ -81,7 +82,8 @@ def load_stage(number: int) -> None:
     camera.world_height = stage_map.height * TILE_SIZE
     camera.follow(player.x, player.y)
     title_screen = None
-    start_fade_remaining = None
+    fade_remaining = None
+    fade_target = None
 
 
 def restart_stage() -> None:
@@ -110,9 +112,15 @@ def logical_viewport_for_display(display_width: int, display_height: int) -> tup
     return round(VIRTUAL_HEIGHT * display_width / display_height), VIRTUAL_HEIGHT
 
 
+def begin_stage_fade(number: int) -> None:
+    """Fade out the current scene before loading the requested stage."""
+    global fade_remaining, fade_target
+    fade_remaining = SCENE_FADE_OUT_SECONDS
+    fade_target = number
+
+
 def handle_events() -> bool:
     """Return whether the application should continue running."""
-    global start_fade_remaining
     for event in pico2d.get_events():
         if event.type == pico2d.SDL_QUIT:
             return False
@@ -121,11 +129,11 @@ def handle_events() -> bool:
         key_down = event.type == pico2d.SDL_KEYDOWN
         if key_down and event.key == pico2d.SDLK_ESCAPE:
             return False
-        if start_fade_remaining is not None:
+        if fade_remaining is not None:
             continue
         if title_screen is not None:
             if key_down and event.key in (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER):
-                start_fade_remaining = TITLE_FADE_OUT_SECONDS
+                begin_stage_fade(1)
             continue
         if key_down:
             if event.key == pico2d.SDLK_r:
@@ -138,24 +146,22 @@ def handle_events() -> bool:
 
 def update(delta_time: float) -> None:
     """Advance game logic by one fixed timestep."""
-    global start_fade_remaining
+    global fade_remaining
     if title_screen is not None:
         title_screen.update(delta_time)
 
-    if start_fade_remaining is not None:
-        start_fade_remaining -= delta_time
-        if start_fade_remaining <= 1e-9:
-            if title_screen is not None:
-                load_stage(1)
-                start_fade_remaining = STAGE_FADE_IN_SECONDS
+    if fade_remaining is not None:
+        fade_remaining -= delta_time
+        if fade_remaining <= 1e-9:
+            if fade_target is not None:
+                load_stage(fade_target)
+                fade_remaining = STAGE_FADE_IN_SECONDS
             else:
-                start_fade_remaining = None
+                fade_remaining = None
         return
     if title_screen is not None:
         return
     if stage.is_complete:
-        if stage_number + 1 in STAGES:
-            load_stage(stage_number + 1)
         return
     if isinstance(stage, Stage3) and stage.failure_reason is not None:
         player.update(delta_time)
@@ -182,6 +188,8 @@ def update(delta_time: float) -> None:
     ):
         play_awakening_warning()
     camera.follow(player.x, player.y)
+    if stage.is_complete and stage_number + 1 in STAGES:
+        begin_stage_fade(stage_number + 1)
 
 
 def play_awakening_warning() -> None:
@@ -214,15 +222,15 @@ def render() -> None:
         finally:
             pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, None)
         hud.draw(stage_number, stage, camera.viewport_width, camera.viewport_height)
-    if start_fade_remaining is not None:
-        draw_start_fade(start_fade_remaining)
+    if fade_remaining is not None:
+        draw_scene_fade(fade_remaining)
     pico2d.update_canvas()
 
 
-def draw_start_fade(remaining: float) -> None:
-    """Composite black over the title on exit and over the stage on entry."""
-    if title_screen is not None:
-        opacity = 1 - remaining / TITLE_FADE_OUT_SECONDS
+def draw_scene_fade(remaining: float) -> None:
+    """Composite black over an outgoing or incoming scene."""
+    if fade_target is not None:
+        opacity = 1 - remaining / SCENE_FADE_OUT_SECONDS
     else:
         opacity = remaining / STAGE_FADE_IN_SECONDS
     alpha = round(255 * opacity * opacity * (3 - 2 * opacity))
@@ -271,7 +279,7 @@ def open_fullscreen_canvas() -> tuple[int, int]:
 
 def run() -> None:
     """Run the fixed-step game loop until the window is closed."""
-    global title_screen, start_fade_remaining
+    global title_screen, fade_remaining, fade_target
     logic_step = 1.0 / LOGIC_FPS
     render_step = 1.0 / RENDER_FPS_LIMIT
     accumulated_time = 0.0
@@ -282,7 +290,8 @@ def run() -> None:
     camera.set_viewport(viewport_width, viewport_height)
     camera.follow(player.x, player.y)
     title_screen = TitleScreen()
-    start_fade_remaining = None
+    fade_remaining = None
+    fade_target = None
     try:
         while running:
             current_time = time.perf_counter()
@@ -302,7 +311,8 @@ def run() -> None:
                 pico2d.delay(render_step - frame_time)
     finally:
         title_screen = None
-        start_fade_remaining = None
+        fade_remaining = None
+        fade_target = None
         hud.close()
         pico2d.close_canvas()
 
