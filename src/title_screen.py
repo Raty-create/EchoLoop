@@ -13,7 +13,6 @@ import pico2d.pico2d as sdl
 class TitleScreen:
     ART_PATH = Path(__file__).parents[1] / "assets" / "echoloop_title.png"
     TRAIL_PERIOD = 6.0
-    CAMERA_PERIOD = 10.0
     PROMPT_PERIOD = 2.4
 
     def __init__(self) -> None:
@@ -29,10 +28,7 @@ class TitleScreen:
             self._art = pico2d.load_image(str(self.ART_PATH))
             self._prompt = self._load_prompt()
 
-        # Frame the art before applying a slight push in and out.
-        camera_phase = self.elapsed / self.CAMERA_PERIOD * math.tau
-        zoom = 1.0 + 0.012 * (1.0 - math.cos(camera_phase))
-        scale = min(width / self._art.w, height / self._art.h) * zoom
+        scale = min(width / self._art.w, height / self._art.h)
         art_width, art_height = self._art.w * scale, self._art.h * scale
         left, bottom = (width - art_width) / 2, (height - art_height) / 2
 
