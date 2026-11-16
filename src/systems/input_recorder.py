@@ -11,6 +11,10 @@ BASE_AWAKENING_SECONDS = 15.0
 MIN_AWAKENING_SECONDS = 4.0
 
 
+def _awakening_seconds(movement_frames: int) -> float:
+    return max(MIN_AWAKENING_SECONDS, BASE_AWAKENING_SECONDS - movement_frames / LOGIC_FPS)
+
+
 @dataclass(frozen=True)
 class InputFrame:
     """Input state captured during one fixed game frame."""
@@ -39,10 +43,7 @@ class Recording:
     @property
     def awakening_seconds(self) -> float:
         """Return the echo's awakening delay: 15s minus movement time, min 4s."""
-        return max(
-            MIN_AWAKENING_SECONDS,
-            BASE_AWAKENING_SECONDS - self.movement_seconds,
-        )
+        return _awakening_seconds(self.movement_frame_count)
 
 
 class InputRecorder:
@@ -50,6 +51,7 @@ class InputRecorder:
 
     def __init__(self) -> None:
         self._frames: list[InputFrame] = []
+        self._movement_frame_count = 0
 
     @property
     def frames(self) -> tuple[InputFrame, ...]:
@@ -59,7 +61,12 @@ class InputRecorder:
     @property
     def movement_frame_count(self) -> int:
         """Return the number of frames that moved the actor."""
-        return sum(frame.moved for frame in self._frames)
+        return self._movement_frame_count
+
+    @property
+    def awakening_seconds(self) -> float:
+        """Return the predicted awakening delay for the current recording."""
+        return _awakening_seconds(self.movement_frame_count)
 
     @property
     def frame_count(self) -> int:
@@ -73,6 +80,7 @@ class InputRecorder:
     ) -> None:
         """Append one frame using a defensive copy of the pressed keys."""
         self._frames.append(InputFrame(frozenset(pressed_keys), interacting, moved))
+        self._movement_frame_count += moved
 
     def finish(self) -> Recording:
         """Return an immutable recording and clear the recorder for the next round."""
@@ -83,3 +91,4 @@ class InputRecorder:
     def clear(self) -> None:
         """Discard the current recording."""
         self._frames.clear()
+        self._movement_frame_count = 0

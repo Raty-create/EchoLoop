@@ -1,0 +1,87 @@
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
+
+import pico2d
+
+import main
+from hud import Hud
+
+
+class GameFlowTests(unittest.TestCase):
+    def setUp(self) -> None:
+        main.load_stage(1)
+
+    def _key(self, key: int, event_type: int = pico2d.SDL_KEYDOWN) -> None:
+        event = SimpleNamespace(type=event_type, key=key)
+        with patch.object(pico2d, "get_events", return_value=[event]):
+            self.assertTrue(main.handle_events())
+
+    def _step(self, frames: int, key: int | None = None) -> None:
+        if key is not None:
+            self._key(key)
+        for _ in range(frames):
+            main.update(1 / 60)
+            if main.stage.is_complete:
+                break
+        if key is not None:
+            self._key(key, pico2d.SDL_KEYUP)
+
+    @patch.object(main, "play_awakening_warning")
+    def test_continuous_play_from_stage1_to_stage3_clear(self, play_warning) -> None:
+        self._step(5, pico2d.SDLK_DOWN)
+        self._step(50, pico2d.SDLK_LEFT)
+        self._step(210, pico2d.SDLK_RIGHT)
+        self.assertTrue(main.stage.is_complete)
+        main.update(1 / 60)
+        self.assertEqual(main.stage_number, 2)
+
+        self._step(30, pico2d.SDLK_RIGHT)
+        self._step(65, pico2d.SDLK_DOWN)
+        self._key(pico2d.SDLK_SPACE)
+        self._key(pico2d.SDLK_RETURN)
+        self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
+        self._step(5, pico2d.SDLK_DOWN)
+        self._step(50, pico2d.SDLK_LEFT)
+        self._step(210, pico2d.SDLK_RIGHT)
+        self.assertTrue(main.stage.is_complete)
+        main.update(1 / 60)
+        self.assertEqual(main.stage_number, 3)
+        self.assertEqual(main.camera.world_width, 800)
+
+        self._step(20, pico2d.SDLK_RIGHT)
+        self.assertIn("14.7초", Hud.status_lines(3, main.stage)[2][0])
+        self._key(pico2d.SDLK_RETURN)
+        self._step(10, pico2d.SDLK_UP)
+        self._step(70, pico2d.SDLK_RIGHT)
+        self._step(15, pico2d.SDLK_DOWN)
+        self._step(950)
+        play_warning.assert_called_once()
+        self.assertTrue(main.stage.door_open)
+        self._step(80, pico2d.SDLK_RIGHT)
+        self.assertTrue(main.stage.is_complete)
+        main.update(1 / 60)
+        self.assertEqual(Hud.status_lines(3, main.stage)[0][0], "STAGE 3 CLEAR")
+
+    def test_stage3_failure_automatically_restarts_the_recording_round(self) -> None:
+        main.load_stage(3)
+        self._step(60, pico2d.SDLK_RIGHT)
+        failed_stage = main.stage
+        self.assertIn("실패", Hud.status_lines(3, failed_stage)[0][0])
+
+        for _ in range(failed_stage.FAILURE_DISPLAY_FRAMES):
+            main.update(1 / 60)
+            if main.stage is not failed_stage:
+                break
+
+        self.assertIsNot(main.stage, failed_stage)
+        self.assertEqual(main.stage_number, 3)
+        self.assertEqual(main.stage.recorder.frame_count, 0)
+        self.assertEqual((main.player.x, main.player.y), main.stage_map.player_start_position())
+        self._step(10, pico2d.SDLK_RIGHT)
+        self._key(pico2d.SDLK_r)
+        self.assertEqual(main.stage.recorder.frame_count, 0)

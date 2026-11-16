@@ -10,20 +10,29 @@ import pico2d
 import pico2d.pico2d as pico2d_backend
 
 from camera import Camera
+from entities.clone import CloneState
 from entities.player import Player
 from hud import Hud
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
+from stages.stage3 import Stage3
 from stages.tile_map import TileMap
+from systems.input_recorder import LOGIC_FPS
 
 
 VIRTUAL_WIDTH = 800
 VIRTUAL_HEIGHT = 600
-LOGIC_FPS = 60
 RENDER_FPS_LIMIT = 144
 TILE_SIZE = 40
 
 STAGES_PATH = Path(__file__).parent / "stages"
+STAGES = {
+    1: (Stage1, "test_map.txt", TileMap.STAGE_TILESET_PATH),
+    2: (Stage2, "stage2_map.txt", TileMap.STAGE2_TILESET_PATH),
+    3: (Stage3, "stage3_map.txt", Stage3.TILESET_PATH),
+}
+WARNING_SOUND_PATH = STAGES_PATH.parents[1] / "assets" / "awakening_warning.wav"
+warning_sound: pico2d.Wav | None = None
 stage_map = TileMap.from_file(STAGES_PATH / "test_map.txt", TILE_SIZE)
 stage: Stage1 | Stage2 = Stage1(stage_map)
 stage_number = 1
@@ -34,12 +43,16 @@ def is_solid_at(x: float, y: float) -> bool:
     return stage_map.is_solid_at(x, y, getattr(stage, "door_open", False))
 
 
-player = Player(
-    *stage_map.player_start_position(),
-    stage_map.width * TILE_SIZE,
-    stage_map.height * TILE_SIZE,
-    is_solid_at,
-)
+def spawn_player() -> Player:
+    return Player(
+        *stage_map.player_start_position(),
+        stage_map.width * TILE_SIZE,
+        stage_map.height * TILE_SIZE,
+        is_solid_at,
+    )
+
+
+player = spawn_player()
 camera = Camera(
     VIRTUAL_WIDTH,
     VIRTUAL_HEIGHT,
@@ -50,22 +63,14 @@ camera.follow(player.x, player.y)
 hud = Hud()
 
 
-def load_stage2() -> None:
-    """Replace the completed stage 1 with a fresh stage 2 session."""
-    global camera, player, stage, stage_map, stage_number
-    stage_map = TileMap.from_file(
-        STAGES_PATH / "stage2_map.txt",
-        TILE_SIZE,
-        TileMap.STAGE2_TILESET_PATH,
-    )
-    stage = Stage2(stage_map)
-    stage_number = 2
-    player = Player(
-        *stage_map.player_start_position(),
-        stage_map.width * TILE_SIZE,
-        stage_map.height * TILE_SIZE,
-        is_solid_at,
-    )
+def load_stage(number: int) -> None:
+    """Load a fresh stage and size the camera to its world."""
+    global player, stage, stage_map, stage_number
+    stage_type, map_name, tileset = STAGES[number]
+    stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE, tileset)
+    stage = stage_type(stage_map)
+    stage_number = number
+    player = spawn_player()
     camera.world_width = stage_map.width * TILE_SIZE
     camera.world_height = stage_map.height * TILE_SIZE
     camera.follow(player.x, player.y)
@@ -74,21 +79,22 @@ def load_stage2() -> None:
 def restart_stage() -> None:
     """Restart the active stage from its first round."""
     global player, stage
-    stage = Stage1(stage_map) if stage_number == 1 else Stage2(stage_map)
-    player = Player(
-        *stage_map.player_start_position(),
-        stage_map.width * TILE_SIZE,
-        stage_map.height * TILE_SIZE,
-        is_solid_at,
-    )
+    stage = type(stage)(stage_map)
+    player = spawn_player()
     camera.follow(player.x, player.y)
 
 
-def finish_stage2_recording() -> bool:
+def finish_recording() -> bool:
     """Create an echo from the current recording and restart the round."""
-    if not isinstance(stage, Stage2) or stage.is_complete:
+    if stage.is_complete:
         return False
-    if not stage.finish_recording(player):
+    if isinstance(stage, Stage3):
+        finished = stage.finish_recording()
+    elif isinstance(stage, Stage2):
+        finished = stage.finish_recording(player)
+    else:
+        return False
+    if not finished:
         return False
     player.move_to(*stage_map.player_start_position())
     camera.follow(player.x, player.y)
@@ -113,31 +119,51 @@ def handle_events() -> bool:
             if event.key == pico2d.SDLK_r:
                 restart_stage()
             elif event.key in (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER):
-                finish_stage2_recording()
+                finish_recording()
         player.handle_key_event(event.type, event.key)
     return True
 
 
 def update(delta_time: float) -> None:
     """Advance game logic by one fixed timestep."""
-    if not stage.is_complete:
-        if isinstance(stage, Stage1):
-            player.update(delta_time)
-            stage.update(player, delta_time)
-        else:
-            pressed_keys = player.pressed_keys
-            interacting = player.is_interacting
-            previous_x, previous_y = player.x, player.y
-            player.update(delta_time)
-            stage.record_frame(
-                pressed_keys,
-                interacting,
-                moved=(player.x, player.y) != (previous_x, previous_y),
-            )
-            stage.update(player, delta_time)
-        camera.follow(player.x, player.y)
-    elif isinstance(stage, Stage1):
-        load_stage2()
+    if stage.is_complete:
+        if stage_number + 1 in STAGES:
+            load_stage(stage_number + 1)
+        return
+    if isinstance(stage, Stage3) and stage.failure_reason is not None:
+        stage.update(player, delta_time)
+        if stage.restart_ready:
+            restart_stage()
+        return
+
+    previous_position = player.x, player.y
+    player.update(delta_time)
+    if isinstance(stage, (Stage2, Stage3)):
+        stage.record_frame(
+            player.pressed_keys,
+            player.is_interacting,
+            moved=(player.x, player.y) != previous_position,
+        )
+    stage.update(player, delta_time)
+    if (
+        isinstance(stage, Stage3)
+        and stage.failure_reason is None
+        and stage.clone is not None
+        and stage.clone.clone_state is CloneState.WARNING
+        and stage.clone.remaining_awakening_seconds == 1.0
+    ):
+        play_awakening_warning()
+    camera.follow(player.x, player.y)
+
+
+def play_awakening_warning() -> None:
+    """Play the warning tone once when the echo enters its warning state."""
+    global warning_sound
+    if not pico2d_backend.audio_on:
+        return
+    if warning_sound is None:
+        warning_sound = pico2d.load_wav(str(WARNING_SOUND_PATH))
+    warning_sound.play()
 
 
 def render() -> None:
