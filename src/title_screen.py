@@ -13,15 +13,14 @@ import pico2d.pico2d as sdl
 
 class TitleScreen:
     ART_PATH = Path(__file__).parents[1] / "assets" / "echoloop_title.png"
+    DIM_ART_PATH = ART_PATH.with_name("echoloop_title_dim.png")
     TRAIL_PERIOD = 6.0
     PROMPT_PERIOD = 2.4
     EXIT_LIGHT_PERIOD = 8.6
-    # Source-space bounds and feather distances for the lamp, opening and floor.
-    EXIT_LIGHT_BOUNDS = (1298, 119, 1554, 542)
+    # Bounds and edge fades for the lamp and the doorway with its floor spill.
     EXIT_LIGHT_REGIONS = (
-        (1455, 119, 1536, 179, 7, 0.82),
-        (1428, 188, 1554, 392, 10, 1.0),
-        (1298, 330, 1554, 542, 45, 0.62),
+        (1449, 116, 1544, 177, (9, 8, 9, 9)),
+        (1298, 186, 1576, 560, (44, 20, 27, 55)),
     )
 
     def __init__(self) -> None:
@@ -37,7 +36,7 @@ class TitleScreen:
         if self._art is None:
             self._art = pico2d.load_image(str(self.ART_PATH))
             self._prompt = self._load_prompt()
-            self._exit_light = self._load_exit_light()
+            self._exit_light = self._load_exit_light(self._art.w, self._art.h)
 
         scale = min(width / self._art.w, height / self._art.h)
         art_width, art_height = self._art.w * scale, self._art.h * scale
@@ -46,7 +45,7 @@ class TitleScreen:
         pico2d.draw_rectangle(0, 0, width, height, 12, 11, 25, filled=True)
         self._art.draw(width / 2, height / 2, art_width, art_height)
 
-        self._draw_exit_light(left, bottom, scale)
+        self._draw_exit_light(width / 2, height / 2, art_width, art_height)
 
         sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, sdl.SDL_BLENDMODE_BLEND)
         try:
@@ -56,27 +55,22 @@ class TitleScreen:
         finally:
             sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, sdl.SDL_BLENDMODE_NONE)
 
-    def _draw_exit_light(self, left: float, bottom: float, scale: float) -> None:
+    def _draw_exit_light(self, x: float, y: float, width: float, height: float) -> None:
         if self._exit_light is None:
             return
         elapsed = self.elapsed % self.EXIT_LIGHT_PERIOD
-        for center, half_duration, depth in ((2.1, 0.52, 0.32), (6.3, 0.69, 0.21)):
+        for center, half_duration, depth in ((2.1, 0.52, 0.62), (6.3, 0.69, 0.43)):
             distance = abs(elapsed - center) / half_duration
             if distance < 1:
                 dimness = depth * (1 + math.cos(math.pi * distance)) / 2
-                x0, y0, x1, y1 = self.EXIT_LIGHT_BOUNDS
                 self._exit_light.opacify(dimness)
-                self._exit_light.draw(
-                    left + (x0 + x1) / 2 * scale,
-                    bottom + (self._art.h - (y0 + y1) / 2) * scale,
-                    self._exit_light.w * scale, self._exit_light.h * scale,
-                )
+                self._exit_light.draw(x, y, width, height)
                 return
 
     @classmethod
-    def _load_exit_light(cls) -> pico2d.Image | None:
-        """Build a reusable dimming mask from the painted warm highlights."""
-        source = sdl.IMG_Load(os.fsencode(cls.ART_PATH))
+    def _load_exit_light(cls, width: int, height: int) -> pico2d.Image | None:
+        """Keep only the relit doorway from the alternate animation frame."""
+        source = sdl.IMG_Load(os.fsencode(cls.DIM_ART_PATH))
         if not source:
             return None
         rgba = sdl.SDL_ConvertSurfaceFormat(source, sdl.SDL_PIXELFORMAT_RGBA32, 0)
@@ -84,33 +78,28 @@ class TitleScreen:
         if not rgba:
             return None
 
-        x0, y0, x1, y1 = cls.EXIT_LIGHT_BOUNDS
-        width, height = x1 - x0, y1 - y0
         pitch = width * 4
         overlay = bytearray(pitch * height)
         try:
+            surface = rgba.contents
+            if (surface.w, surface.h) != (width, height):
+                return None
             if sdl.SDL_LockSurface(rgba) != 0:
                 return None
             try:
-                surface = rgba.contents
-                for left, top, right, bottom, feather, strength in cls.EXIT_LIGHT_REGIONS:
+                for left, top, right, bottom, fades in cls.EXIT_LIGHT_REGIONS:
+                    fade_left, fade_top, fade_right, fade_bottom = fades
+                    row_size = (right - left) * 4
                     for y in range(top, bottom):
-                        row = ctypes.string_at(
+                        dest = y * pitch + left * 4
+                        overlay[dest:dest + row_size] = ctypes.string_at(
                             surface.pixels + y * surface.pitch + left * 4,
-                            (right - left) * 4,
+                            row_size,
                         )
-                        for x in range(left, right):
-                            index = (x - left) * 4
-                            red, green, blue = row[index:index + 3]
-                            if green <= 130 or red - blue <= 12:
-                                continue
-                            brightness = min(1.0, (green - 130) / 87)
-                            warmth = min(1.0, (red - blue - 12) / 34)
-                            edge = min(x - left, right - 1 - x, y - top, bottom - 1 - y)
-                            fade = min(1.0, edge / feather)
-                            alpha = round(255 * strength * brightness * warmth * fade)
-                            pixel = (y - y0) * pitch + (x - x0) * 4 + 3
-                            overlay[pixel] = max(overlay[pixel], alpha)
+                        vertical_fade = min(1.0, (y - top) / fade_top, (bottom - 1 - y) / fade_bottom)
+                        for x in range(right - left):
+                            fade = min(vertical_fade, x / fade_left, (right - left - 1 - x) / fade_right)
+                            overlay[dest + x * 4 + 3] = round(255 * fade * fade * (3 - 2 * fade))
             finally:
                 sdl.SDL_UnlockSurface(rgba)
         finally:
