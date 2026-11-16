@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from enum import Enum, auto
 
 from camera import Camera
@@ -110,7 +109,7 @@ class Stage2:
 
     def _near_tile(self, actor: Player, tile: tuple[int, int]) -> bool:
         target_x, target_y = self.tile_map.position_for_tile(tile)
-        return math.hypot(actor.x - target_x, actor.y - target_y) <= self.INTERACTION_RADIUS
+        return actor.touches_circle(target_x, target_y, self.INTERACTION_RADIUS)
 
     def _is_solid_at(self, x: float, y: float) -> bool:
         """Use the current door state for clone collision."""

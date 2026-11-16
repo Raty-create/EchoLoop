@@ -26,6 +26,19 @@ class Stage1Tests(unittest.TestCase):
         self.assertTrue(stage.has_key)
         self.assertFalse(stage.is_complete)
 
+    def test_key_collects_when_the_footprint_touches_its_edge(self) -> None:
+        stage = Stage1(self.tile_map)
+        key_x, key_y = self.tile_map.position_for_tile(self.tile_map.key_position)
+        reach = stage.INTERACTION_RADIUS + Player.COLLISION_WIDTH / 2
+        player_y = key_y - Player.SPRITE_FOOT_OFFSET
+        player = Player(key_x + reach + 1, player_y, 800, 600)
+
+        stage.update(player)
+        self.assertFalse(stage.has_key)
+        player.move_to(key_x + reach, player_y)
+        stage.update(player)
+        self.assertTrue(stage.has_key)
+
     def test_exit_requires_key(self) -> None:
         stage = Stage1(self.tile_map)
         player = Player(*self.tile_map.position_for_tile(self.tile_map.exit_position), 800, 600)

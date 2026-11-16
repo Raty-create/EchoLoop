@@ -38,11 +38,10 @@ class PlayerDirection(Enum):
 class Player:
     """Player controlled by the arrow keys."""
 
-    COLLISION_WIDTH = 32
-    COLLISION_HEIGHT = 24
+    COLLISION_WIDTH = 28
+    COLLISION_HEIGHT = 16
     RENDER_SIZE = 48
     SPRITE_FOOT_OFFSET = -RENDER_SIZE / 2
-    COLLISION_VERTICAL_OFFSET = -8
     SPEED = 240.0
     ANIMATION_FPS = 8.0
     DIRECTION_ROWS = {
@@ -231,8 +230,8 @@ class Player:
         half_width = self.COLLISION_WIDTH / 2
         half_height = self.COLLISION_HEIGHT / 2
         self.x = max(half_width, min(self.x, self._canvas_width - half_width))
-        minimum_y = half_height - self.COLLISION_VERTICAL_OFFSET
-        maximum_y = self._canvas_height - half_height - self.COLLISION_VERTICAL_OFFSET
+        minimum_y = half_height - self.SPRITE_FOOT_OFFSET
+        maximum_y = self._canvas_height - half_height - self.SPRITE_FOOT_OFFSET
         self.y = max(minimum_y, min(self.y, maximum_y))
 
     def set_dead(self) -> None:
@@ -291,10 +290,11 @@ class Player:
             return True
 
         left, right, bottom, top = self._collision_bounds(x, y)
+        # A box may touch a tile boundary without entering the neighboring tile.
         return not any(
             self._is_solid_at(corner_x, corner_y)
-            for corner_x in (left, right)
-            for corner_y in (bottom, top)
+            for corner_x in (left, math.nextafter(right, left))
+            for corner_y in (bottom, math.nextafter(top, bottom))
         )
 
     def _collision_bounds(
@@ -303,12 +303,12 @@ class Player:
         """Return the foot-aligned collision rectangle edges."""
         half_width = self.COLLISION_WIDTH / 2
         half_height = self.COLLISION_HEIGHT / 2
-        collision_center_y = y + self.COLLISION_VERTICAL_OFFSET
+        ground_y = y + self.SPRITE_FOOT_OFFSET
         return (
             x - half_width,
             x + half_width,
-            collision_center_y - half_height,
-            collision_center_y + half_height,
+            ground_y - half_height,
+            ground_y + half_height,
         )
 
     @property
@@ -324,6 +324,13 @@ class Player:
             left <= other_right and right >= other_left
             and bottom <= other_top and top >= other_bottom
         )
+
+    def touches_circle(self, x: float, y: float, radius: float) -> bool:
+        """Test contact between the actor's footprint and a circular trigger."""
+        left, right, bottom, top = self.collision_bounds
+        nearest_x = max(left, min(x, right))
+        nearest_y = max(bottom, min(y, top))
+        return math.hypot(nearest_x - x, nearest_y - y) <= radius
 
     def _sprite_source_rect(self) -> tuple[int, int, int, int]:
         """Return the current frame in pico2d's bottom-left texture coordinates."""

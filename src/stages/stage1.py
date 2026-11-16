@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import math
-
 from camera import Camera
 from entities.player import Player
 from stages.tile_map import TileMap
@@ -34,7 +32,7 @@ class Stage1:
 
     def _near_tile(self, player: Player, tile: tuple[int, int]) -> bool:
         target_x, target_y = self.tile_map.position_for_tile(tile)
-        return math.hypot(player.x - target_x, player.y - target_y) <= self.INTERACTION_RADIUS
+        return player.touches_circle(target_x, target_y, self.INTERACTION_RADIUS)
 
     def draw(self, camera: Camera | None = None) -> None:
         """Draw stage 1 with its current objective state."""

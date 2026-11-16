@@ -13,7 +13,7 @@ from stages.tile_map import TileMap
 class TrapTests(unittest.TestCase):
     def test_uses_foot_contact_and_leaves_room_to_go_around(self) -> None:
         trap = Trap(100, 100, 40)
-        player = Player(100, 140, 200, 200)
+        player = Player(100, 148, 200, 200)
 
         self.assertFalse(trap.touches(player))
         player.move_to(100, 134)

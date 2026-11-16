@@ -128,26 +128,26 @@ class GameFlowTests(unittest.TestCase):
         self._verify_stage_transition(2)
 
         self._step(30, pico2d.SDLK_RIGHT)
-        self._step(65, pico2d.SDLK_DOWN)
+        self._step(59, pico2d.SDLK_DOWN)
         self._key(pico2d.SDLK_SPACE)
         self._key(pico2d.SDLK_RETURN)
         self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
-        self._step(5, pico2d.SDLK_DOWN)
+        self._step(1, pico2d.SDLK_UP)
         self._step(50, pico2d.SDLK_LEFT)
         self._step(210, pico2d.SDLK_RIGHT)
         self._verify_stage_transition(3)
         self.assertEqual((main.camera.world_width, main.camera.world_height), (1440, 880))
 
-        self._step(27, pico2d.SDLK_UP)
+        self._step(31, pico2d.SDLK_UP)
         self._step(50, pico2d.SDLK_RIGHT)
         self._step(30, pico2d.SDLK_DOWN)
         timer = Hud.status(3, main.stage).timer
         self.assertEqual(timer[0], "예상 각성")
-        self.assertAlmostEqual(timer[1], 13.2, places=1)
+        self.assertAlmostEqual(timer[1], 15 - 111 / 60)
         self._key(pico2d.SDLK_SPACE)
         self._key(pico2d.SDLK_RETURN)
         self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
-        self._step(27, pico2d.SDLK_UP)
+        self._step(31, pico2d.SDLK_UP)
         self._step(50, pico2d.SDLK_RIGHT)
         self._step(30, pico2d.SDLK_DOWN)
         self._step(100, pico2d.SDLK_RIGHT)
@@ -174,7 +174,9 @@ class GameFlowTests(unittest.TestCase):
 
     def test_stage3_failure_automatically_restarts_the_recording_round(self) -> None:
         main.load_stage(3)
-        main.player.move_to(main.stage.trap.x - 40, main.stage.trap.y + 8)
+        main.player.move_to(
+            main.stage.trap.x - 40, main.stage.trap.y - main.player.SPRITE_FOOT_OFFSET
+        )
         self._step(8, pico2d.SDLK_RIGHT)
         failed_stage = main.stage
         self.assertIn("실패", Hud.status(3, failed_stage).title)

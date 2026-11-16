@@ -55,8 +55,9 @@ class Stage2Tests(unittest.TestCase):
         interacting: bool = False,
         max_steps: int = 500,
     ) -> None:
-        """Walk horizontally then vertically to a tile center."""
+        """Walk horizontally then vertically to put the feet on a tile center."""
         target_x, target_y = self.tile_map.position_for_tile(tile)
+        target_y -= player.SPRITE_FOOT_OFFSET
         steps = 0
         while player.x != target_x:
             pressed = {
@@ -128,7 +129,8 @@ class Stage2Tests(unittest.TestCase):
     def test_player_interaction_controls_the_door(self) -> None:
         stage = Stage2(self.tile_map)
         player = self._player(stage)
-        player.move_to(*self.tile_map.position_for_tile(stage.switch_position))
+        switch_x, switch_y = self.tile_map.position_for_tile(stage.switch_position)
+        player.move_to(switch_x, switch_y - player.SPRITE_FOOT_OFFSET)
 
         stage.update(player)
         self.assertFalse(stage.door_open)

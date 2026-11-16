@@ -36,18 +36,18 @@ class Stage3Tests(unittest.TestCase):
             self.stage.update(self.player)
 
     def test_short_recording_lures_the_awakened_echo_and_clears_the_level(self) -> None:
-        self._step(33, pico2d.SDLK_DOWN)
+        self._step(29, pico2d.SDLK_DOWN)
         self._step(50, pico2d.SDLK_RIGHT)
         self._step(30, pico2d.SDLK_UP)
         self.player.is_interacting = True
         self.assertTrue(self.stage.finish_recording(self.player))
         clone = self.stage.clone
-        self.assertAlmostEqual(clone.recording.awakening_seconds, 15 - 113 / 60)
+        self.assertAlmostEqual(clone.recording.awakening_seconds, 15 - 109 / 60)
         self.assertFalse(self.stage.finish_recording(self.player))
         self.assertFalse(self.stage.door_open)
         self.player.move_to(*self.start)
 
-        self._step(33, pico2d.SDLK_DOWN)
+        self._step(29, pico2d.SDLK_DOWN)
         self._step(50, pico2d.SDLK_RIGHT)
         self._step(30, pico2d.SDLK_UP)
         self._step(100, pico2d.SDLK_RIGHT)
@@ -77,7 +77,7 @@ class Stage3Tests(unittest.TestCase):
         self.stage.update(self.player)
         self.assertFalse(self.stage.door_open)
 
-        self._step(27, pico2d.SDLK_UP)
+        self._step(31, pico2d.SDLK_UP)
         self._step(50, pico2d.SDLK_RIGHT)
         self._step(30, pico2d.SDLK_DOWN)
         self.player.is_interacting = True
@@ -91,7 +91,7 @@ class Stage3Tests(unittest.TestCase):
         self.assertFalse(self.stage.has_key)
 
     def test_hitting_the_trap_fails_and_queues_a_restart(self) -> None:
-        self.player.move_to(self.stage.trap.x, self.stage.trap.y)
+        self.player.move_to(self.stage.trap.x, self.stage.trap.y - Player.SPRITE_FOOT_OFFSET)
         self._step(1)
         self.assertIn("가시 함정", self.stage.failure_reason)
         self._step(self.stage.FAILURE_DISPLAY_FRAMES)
@@ -99,12 +99,12 @@ class Stage3Tests(unittest.TestCase):
         self.assertFalse(self.stage.finish_recording(self.player))
 
     def test_overlap_is_safe_during_replay_but_not_after_awakening(self) -> None:
-        self._step(27, pico2d.SDLK_UP)
+        self._step(31, pico2d.SDLK_UP)
         self._step(50, pico2d.SDLK_RIGHT)
         self._step(30, pico2d.SDLK_DOWN)
         self.player.is_interacting = True
         self.assertTrue(self.stage.finish_recording(self.player))
-        self._step(792)
+        self._step(788)
         self.assertIsNone(self.stage.failure_reason)
         self._step(1)
         self.assertIn("각성한 분신", self.stage.failure_reason)
