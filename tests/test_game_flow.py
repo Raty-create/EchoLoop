@@ -18,7 +18,7 @@ class GameFlowTests(unittest.TestCase):
     def setUp(self) -> None:
         main.load_stage(1)
 
-    def test_title_animates_until_enter_starts_a_fresh_stage(self) -> None:
+    def test_enter_fades_from_the_title_into_a_fresh_stage(self) -> None:
         self.addCleanup(main.load_stage, 1)
         main.load_stage(2)
         main.title_screen = TitleScreen()
@@ -36,12 +36,24 @@ class GameFlowTests(unittest.TestCase):
         ]
         with patch.object(pico2d, "get_events", return_value=events):
             self.assertTrue(main.handle_events())
+        self.assertIs(main.title_screen, title)
+        self.assertEqual(main.stage_number, 2)
+        self._step(20)
+        self.assertIs(main.title_screen, title)
+        self.assertIs(main.player, original_player)
+        self._step(1)
         self.assertIsNone(main.title_screen)
         self.assertEqual(main.stage_number, 1)
+        self.assertEqual(main.start_fade_remaining, main.STAGE_FADE_IN_SECONDS)
         start_x = main.player.x
+        self._step(23, pico2d.SDLK_RIGHT)
+        self.assertEqual(main.player.x, start_x)
+        self.assertIsNotNone(main.start_fade_remaining)
+        self._step(1)
+        self.assertIsNone(main.start_fade_remaining)
         self._step(2, pico2d.SDLK_RIGHT)
         self.assertGreater(main.player.x, start_x)
-        self.assertAlmostEqual(title.elapsed, 0.25)
+        self.assertAlmostEqual(title.elapsed, 0.60)
 
     def _key(self, key: int, event_type: int = pico2d.SDL_KEYDOWN) -> None:
         event = SimpleNamespace(type=event_type, key=key)
