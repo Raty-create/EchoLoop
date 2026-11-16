@@ -434,6 +434,20 @@ class Player:
             collision_center_y + half_height,
         )
 
+    @property
+    def collision_bounds(self) -> tuple[float, float, float, float]:
+        """Return the current collision bounds as left, right, bottom, top."""
+        return self._collision_bounds(self.x, self.y)
+
+    def overlaps(self, bounds: tuple[float, float, float, float]) -> bool:
+        """Return whether the actor touches another collision rectangle."""
+        left, right, bottom, top = self.collision_bounds
+        other_left, other_right, other_bottom, other_top = bounds
+        return (
+            left <= other_right and right >= other_left
+            and bottom <= other_top and top >= other_bottom
+        )
+
     def _sprite_source_rect(self) -> tuple[int, int, int, int]:
         """Return the current frame's source rectangle."""
         _, direction_count = self.STATE_ROW_RANGES[self.state]
