@@ -1,0 +1,104 @@
+"""Stage 3 introduces awakening and luring an echo into a trap."""
+
+from __future__ import annotations
+
+from camera import Camera
+from entities.clone import Clone, CloneState
+from entities.player import Player
+from entities.trap import Trap
+from stages.stage1 import Stage1
+from stages.tile_map import TileMap
+from systems.input_recorder import InputRecorder, LOGIC_FPS
+
+
+class Stage3(Stage1):
+    """Remove an awakened echo to open the gate to the key and exit."""
+
+    TILESET_PATH = TileMap.STAGE_TILESET_PATH.with_name("stage3_tileset.png")
+    FAILURE_DISPLAY_FRAMES = int(LOGIC_FPS)
+
+    def __init__(self, tile_map: TileMap) -> None:
+        super().__init__(tile_map)
+        traps = tile_map._find_tiles(Trap.TILE)
+        if len(traps) != 1 or len(tile_map._find_tiles(tile_map.DOOR)) != 1:
+            raise ValueError("Stage 3 must contain exactly one trap and gate.")
+        self.trap = Trap(*tile_map.position_for_tile(traps[0]), tile_map.tile_size)
+        self.door_open = False
+        self.recorder = InputRecorder()
+        self.clone: Clone | None = None
+        self.failure_reason: str | None = None
+        self._failure_frames_remaining = 0
+
+    @property
+    def restart_ready(self) -> bool:
+        return self.failure_reason is not None and self._failure_frames_remaining == 0
+
+    @property
+    def can_record(self) -> bool:
+        return self.clone is None and not self.door_open and self.failure_reason is None
+
+    def record_frame(
+        self,
+        pressed_keys: set[int] | frozenset[int],
+        interacting: bool,
+        moved: bool,
+    ) -> None:
+        if self.can_record:
+            self.recorder.record_frame(pressed_keys, interacting, moved)
+
+    def finish_recording(self) -> bool:
+        if not self.can_record or self.recorder.frame_count == 0:
+            return False
+        self.clone = Clone(
+            self.recorder.finish(),
+            *self.tile_map.player_start_position(),
+            self.tile_map.width * self.tile_map.tile_size,
+            self.tile_map.height * self.tile_map.tile_size,
+            self._is_solid_at,
+        )
+        return True
+
+    def update(self, player: Player, delta_time: float = 1.0 / LOGIC_FPS) -> None:
+        if self.failure_reason is not None:
+            self._failure_frames_remaining = max(0, self._failure_frames_remaining - 1)
+            return
+        if self.is_complete:
+            return
+        if self.trap.touches(player):
+            self._fail("플레이어가 가시 함정에 닿았습니다")
+            return
+
+        clone = self.clone
+        if clone is not None:
+            clone.update(delta_time, player)
+            if self.trap.touches(clone):
+                self.door_open = clone.clone_state is CloneState.CHASE
+                clone.remove()
+                self.clone = None
+                if not self.door_open:
+                    player.move_to(*self.tile_map.player_start_position())
+            elif clone.clone_state is CloneState.CHASE and player.overlaps(
+                clone.collision_bounds
+            ):
+                self._fail("각성한 분신에게 붙잡혔습니다")
+                return
+
+        super().update(player, delta_time)
+
+    def _fail(self, reason: str) -> None:
+        self.failure_reason = reason
+        self._failure_frames_remaining = self.FAILURE_DISPLAY_FRAMES
+
+    def _is_solid_at(self, x: float, y: float) -> bool:
+        return self.tile_map.is_solid_at(x, y, self.door_open)
+
+    def draw(self, camera: Camera | None = None) -> None:
+        self.tile_map.draw(
+            key_collected=self.has_key,
+            exit_unlocked=self.has_key,
+            door_open=self.door_open,
+            camera=camera,
+        )
+        self.trap.draw(camera)
+        if self.clone is not None:
+            self.clone.draw(camera)
