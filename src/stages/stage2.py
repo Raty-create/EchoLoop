@@ -34,6 +34,8 @@ class Stage2:
             raise ValueError("Stage 2 must contain exactly one switch and door.")
         self.switch_position = switches[0]
         self.door_position = doors[0]
+        self._door_bounds = tile_map.bounds_for_tile(self.door_position)
+        self.switch_active = False
         self.door_open = False
 
         self.phase = Stage2Phase.RECORDING
@@ -74,6 +76,7 @@ class Stage2:
         self.phase = Stage2Phase.REPLAY
         self.round_number += 1
         self.has_key = False
+        self.switch_active = False
         self.door_open = False
         return True
 
@@ -84,6 +87,7 @@ class Stage2:
         self.phase = Stage2Phase.RECORDING
         self.round_number = 1
         self.has_key = False
+        self.switch_active = False
         self.door_open = False
         self.is_complete = False
 
@@ -93,8 +97,10 @@ class Stage2:
         for clone in self.clones:
             clone.update(delta_time)
 
-        self.door_open = self.switch_active_for(player) or any(
-            self.switch_active_for(clone) for clone in self.clones
+        actors = (player, *self.clones)
+        self.switch_active = any(self.switch_active_for(actor) for actor in actors)
+        self.door_open = self.switch_active or (
+            self.door_open and any(actor.overlaps(self._door_bounds) for actor in actors)
         )
 
         if not self.has_key and self._near_tile(player, self.tile_map.key_position):
@@ -121,7 +127,7 @@ class Stage2:
             key_collected=self.has_key,
             exit_unlocked=self.has_key,
             door_open=self.door_open,
-            switch_active=self.door_open,
+            switch_active=self.switch_active,
             camera=camera,
         )
         for clone in self.clones:

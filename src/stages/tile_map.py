@@ -137,6 +137,12 @@ class TileMap:
             (self.height - row - 0.5) * self.tile_size,
         )
 
+    def bounds_for_tile(self, tile: tuple[int, int]) -> tuple[float, float, float, float]:
+        """Return the tile's world-space left, right, bottom, and top edges."""
+        x, y = self.position_for_tile(tile)
+        half_size = self.tile_size / 2
+        return x - half_size, x + half_size, y - half_size, y + half_size
+
     def draw(
         self,
         key_collected: bool = False,

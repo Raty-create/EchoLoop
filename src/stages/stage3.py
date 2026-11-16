@@ -21,10 +21,12 @@ class Stage3(Stage1):
         super().__init__(tile_map)
         traps = tile_map._find_tiles(Trap.TILE)
         switches = tile_map._find_tiles(tile_map.SWITCH)
-        if len(traps) != 1 or len(switches) != 1 or len(tile_map._find_tiles(tile_map.DOOR)) != 1:
+        doors = tile_map._find_tiles(tile_map.DOOR)
+        if len(traps) != 1 or len(switches) != 1 or len(doors) != 1:
             raise ValueError("Stage 3 must contain exactly one trap, switch, and door.")
         self.trap = Trap(*tile_map.position_for_tile(traps[0]), tile_map.tile_size)
         self.switch_position = switches[0]
+        self._door_bounds = tile_map.bounds_for_tile(doors[0])
         self.switch_active = False
         self.door_open = False
         self.echo_disarmed = False
@@ -95,11 +97,12 @@ class Stage3(Stage1):
                 self._fail(player, "각성한 분신에게 붙잡혔습니다")
                 return
 
-        self.switch_active = self._holds_switch(player) or (
-            self.clone is not None and self._holds_switch(self.clone)
-        )
+        actors = (player, self.clone) if self.clone is not None else (player,)
+        self.switch_active = any(self._holds_switch(actor) for actor in actors)
         super().update(player, delta_time)
-        self.door_open = self.switch_active or self.has_key
+        self.door_open = self.switch_active or self.has_key or (
+            self.door_open and any(actor.overlaps(self._door_bounds) for actor in actors)
+        )
 
     def _holds_switch(self, actor: Player) -> bool:
         return actor.is_interacting and self._near_tile(actor, self.switch_position)

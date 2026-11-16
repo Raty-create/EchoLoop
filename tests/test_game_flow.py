@@ -9,8 +9,10 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 import pico2d
 
 import main
+from entities.clone import Clone
 from entities.player import PlayerState
 from hud import Hud
+from systems.input_recorder import InputFrame, Recording
 from title_screen import TitleScreen
 
 
@@ -119,6 +121,40 @@ class GameFlowTests(unittest.TestCase):
             self._key(pico2d.SDLK_F3)
             self.assertEqual(main.show_hitboxes, original)
             self.assertIs(main.stage, current_stage)
+
+    def test_releasing_the_switch_cannot_close_a_door_on_the_player(self) -> None:
+        for number in (2, 3):
+            with self.subTest(stage=number):
+                main.load_stage(number)
+                tile_map = main.stage_map
+                switch_x, switch_y = tile_map.position_for_tile(main.stage.switch_position)
+                offset = main.player.SPRITE_FOOT_OFFSET
+                clone = Clone(
+                    Recording((InputFrame(frozenset(), True),)),
+                    switch_x, switch_y - offset,
+                    tile_map.width * tile_map.tile_size,
+                    tile_map.height * tile_map.tile_size,
+                    main.is_solid_at,
+                )
+                if number == 2:
+                    main.stage.clones.append(clone)
+                else:
+                    main.stage.clone = clone
+                door = tile_map._find_tiles(tile_map.DOOR)[0]
+                door_x, door_y = tile_map.position_for_tile(door)
+                main.player.move_to(door_x - tile_map.tile_size, door_y - offset)
+                self._step(1)
+                self.assertTrue(main.stage.switch_active)
+                self._step(10, pico2d.SDLK_RIGHT)
+                self.assertEqual(main.player.x, door_x)
+
+                clone.move_to(switch_x - 80, switch_y - offset)
+                self._step(1)
+                self.assertFalse(main.stage.switch_active)
+                self.assertTrue(main.stage.door_open)
+                self._step(10, pico2d.SDLK_RIGHT)
+                self.assertFalse(main.player.overlaps(tile_map.bounds_for_tile(door)))
+                self.assertFalse(main.stage.door_open)
 
     @patch.object(main, "play_awakening_warning")
     def test_continuous_play_from_stage1_to_stage3_clear(self, play_warning) -> None:
