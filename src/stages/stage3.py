@@ -57,12 +57,8 @@ class Stage3(Stage1):
     def finish_recording(self, player: Player) -> bool:
         if not self.can_record or self.recorder.frame_count == 0:
             return False
-        if not self._holds_switch(player):
-            return False
-        if not self.recorder.frames[-1].interacting:
-            self.recorder.record_frame(frozenset(), True)
         self.clone = Clone(
-            self.recorder.finish(),
+            self.recorder.finish(end_interacting=player.is_interacting),
             *self.tile_map.player_start_position(),
             self.tile_map.width * self.tile_map.tile_size,
             self.tile_map.height * self.tile_map.tile_size,

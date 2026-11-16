@@ -209,18 +209,18 @@ class Stage2Tests(unittest.TestCase):
         self.assertEqual(stage.clones, [])
         self.assertEqual(stage.phase, Stage2Phase.RECORDING)
 
-    def test_recording_only_finishes_while_holding_the_switch(self) -> None:
+    def test_recording_finishes_away_from_the_switch_without_space(self) -> None:
         stage = Stage2(self.tile_map)
         player = self._player(stage)
-        self._move_to_tile(stage, player, stage.switch_position)
+        self._tick(stage, player, {pico2d.SDLK_RIGHT}, False, 3)
 
-        self.assertFalse(stage.finish_recording(player))
-        self.assertEqual(stage.clones, [])
-        self.assertEqual(stage.phase, Stage2Phase.RECORDING)
-
-        self._tick(stage, player, set(), True, 1)
         self.assertTrue(stage.finish_recording(player))
-        self.assertEqual(len(stage.clones), 1)
+        self.assertEqual(stage.phase, Stage2Phase.REPLAY)
+        clone = stage.clones[0]
+        self.assertEqual(clone.recording.movement_frame_count, 3)
+        self.assertFalse(clone.recording.frames[-1].interacting)
+        self._tick(stage, player, set(), False, 10)
+        self.assertFalse(stage.door_open)
 
     def test_late_switch_press_still_holds_the_switch_during_replay(self) -> None:
         stage = Stage2(self.tile_map)

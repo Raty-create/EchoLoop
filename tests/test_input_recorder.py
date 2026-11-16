@@ -43,6 +43,19 @@ class InputRecorderTests(unittest.TestCase):
         self.assertEqual(len(recording.frames), 1)
         self.assertEqual(recorder.frame_count, 0)
 
+    def test_finish_captures_space_changes_without_adding_movement(self) -> None:
+        for end_interacting in (False, True):
+            with self.subTest(end_interacting=end_interacting):
+                recorder = InputRecorder()
+                recorder.record_frame({pico2d.SDLK_LEFT}, not end_interacting, moved=True)
+
+                recording = recorder.finish(end_interacting=end_interacting)
+
+                self.assertEqual(len(recording.frames), 2)
+                self.assertEqual(recording.frames[-1].interacting, end_interacting)
+                self.assertEqual(recording.frames[-1].pressed_keys, frozenset())
+                self.assertEqual(recording.movement_frame_count, 1)
+
     def test_awakening_time_uses_recorded_movement_time(self) -> None:
         recorder = InputRecorder()
         for _ in range(180):

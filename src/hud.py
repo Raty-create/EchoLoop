@@ -40,6 +40,7 @@ class Hud:
     WARNING_COLOR: Color = (255, 131, 126)
     REPLAY_COLOR: Color = (108, 190, 255)
     KEY_COLOR: Color = (250, 220, 139)
+    RECORDING_HINT = "어디서든 Enter로 기록 종료  ·  Space로 스위치"
 
     def __init__(self) -> None:
         self._font: pico2d.Font | None = None
@@ -60,10 +61,12 @@ class Hud:
             if stage.phase is Stage2Phase.RECORDING:
                 return HudStatus(
                     f"{title}  ·  기록 라운드 {stage.round_number}",
-                    "스위치에서 Space를 누른 채 Enter",
+                    cls.RECORDING_HINT,
                     cls.REPLAY_COLOR,
                 )
-            if not stage.door_open:
+            if not stage.door_open and stage.clones[0].replay_finished:
+                hint = "문이 막히면 R로 다시 기록하세요"
+            elif not stage.door_open:
                 hint = "분신이 스위치에 도착하면 문이 열립니다"
             else:
                 hint = "열린 문을 지나 출구로 이동하세요" if stage.has_key else "열쇠를 먼저 얻으세요"
@@ -79,7 +82,7 @@ class Hud:
         if stage.can_record:
             return HudStatus(
                 f"{title}  ·  기록",
-                "벽을 돌아 스위치에서 Space를 누른 채 Enter",
+                cls.RECORDING_HINT,
                 cls.REPLAY_COLOR,
                 ("예상 각성", stage.recorder.awakening_seconds),
             )
@@ -92,11 +95,12 @@ class Hud:
 
         clone = stage.clone
         assert clone is not None
-        hint = (
-            "가시를 돌아 반대편의 같은 줄에서 분신을 기다리세요"
-            if stage.has_key
-            else "분신이 문을 열면 안쪽의 열쇠를 얻으세요"
-        )
+        if stage.has_key:
+            hint = "가시를 돌아 반대편의 같은 줄에서 분신을 기다리세요"
+        elif not stage.door_open and (clone.replay_finished or clone.clone_state is CloneState.CHASE):
+            hint = "열쇠가 필요합니다. 문이 막히면 R로 다시 기록하세요"
+        else:
+            hint = "분신이 문을 열면 안쪽의 열쇠를 얻으세요"
         if clone.clone_state is CloneState.CHASE:
             return HudStatus(f"{title}  ·  추격 중", hint, cls.WARNING_COLOR)
         warning = clone.clone_state is CloneState.WARNING

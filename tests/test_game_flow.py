@@ -90,6 +90,24 @@ class GameFlowTests(unittest.TestCase):
         main.update(1 / 60)
         self.assertIsNone(main.fade_remaining)
 
+    def test_enter_creates_echo_from_a_route_that_ends_away_from_the_switch(self) -> None:
+        for number in (2, 3):
+            with self.subTest(stage=number):
+                main.load_stage(number)
+                start = main.stage_map.player_start_position()
+                self._step(10, pico2d.SDLK_LEFT)
+                recorded_end = (main.player.x, main.player.y)
+                self.assertNotEqual(recorded_end, start)
+
+                self._key(pico2d.SDLK_RETURN)
+                clone = main.stage.clones[0] if number == 2 else main.stage.clone
+                self.assertIsNotNone(clone)
+                self.assertEqual((main.player.x, main.player.y), start)
+                self._step(20)
+                self.assertEqual((clone.x, clone.y), recorded_end)
+                self.assertFalse(main.stage.door_open)
+                self.assertIn("R로 다시 기록", Hud.status(number, main.stage).hint)
+
     @patch.object(main, "play_awakening_warning")
     def test_continuous_play_from_stage1_to_stage3_clear(self, play_warning) -> None:
         self._step(5, pico2d.SDLK_DOWN)

@@ -39,7 +39,6 @@ class Stage3Tests(unittest.TestCase):
         self._step(33, pico2d.SDLK_DOWN)
         self._step(50, pico2d.SDLK_RIGHT)
         self._step(30, pico2d.SDLK_UP)
-        self.assertFalse(self.stage.finish_recording(self.player))
         self.player.is_interacting = True
         self.assertTrue(self.stage.finish_recording(self.player))
         clone = self.stage.clone
@@ -75,7 +74,7 @@ class Stage3Tests(unittest.TestCase):
     def test_switch_opens_the_door_only_while_held_before_key_collection(self) -> None:
         self._step(1)
         self.player.is_interacting = True
-        self.assertFalse(self.stage.finish_recording(self.player))
+        self.stage.update(self.player)
         self.assertFalse(self.stage.door_open)
 
         self._step(27, pico2d.SDLK_UP)

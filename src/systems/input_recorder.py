@@ -82,8 +82,14 @@ class InputRecorder:
         self._frames.append(InputFrame(frozenset(pressed_keys), interacting, moved))
         self._movement_frame_count += moved
 
-    def finish(self) -> Recording:
-        """Return an immutable recording and clear the recorder for the next round."""
+    def finish(self, *, end_interacting: bool | None = None) -> Recording:
+        """Freeze the recording, including a late change to the interaction key."""
+        if (
+            self._frames
+            and end_interacting is not None
+            and self._frames[-1].interacting != end_interacting
+        ):
+            self.record_frame(frozenset(), end_interacting)
         recording = Recording(tuple(self._frames))
         self.clear()
         return recording
