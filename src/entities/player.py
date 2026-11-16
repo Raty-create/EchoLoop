@@ -60,23 +60,60 @@ class Player:
     SPRITE_RIGHT_COLUMNS = (642, 721, 794, 870, 945, 1019, 1094, 1168, 1248)
     SPRITE_TOP_ROWS = (14, 96, 171, 249, 325, 405, 480, 558, 637)
     SPRITE_BOTTOM_ROWS = (651, 735, 810, 887, 965, 1041, 1116, 1191, 1261)
-    # Layout entries contain column edges, row edges, and one foot line per row.
+    # Each frame stores its center and floor line inside the source cell.
+    # The center follows the head for upright poses and the body for falls.
     SPRITE_LAYOUTS = {
         PlayerState.IDLE: (
             SPRITE_LEFT_COLUMNS, SPRITE_TOP_ROWS,
-            (91, 166, 244, 321, 399, 476, 553, 630),
+            (
+                ((40, 6),),
+                ((39.5, 5),),
+                ((40, 6),),
+                ((38, 5),),
+                ((39.5, 7),),
+                ((38, 5),),
+                ((38, 6),),
+                ((38, 8),),
+            ),
         ),
         PlayerState.MOVE: (
             SPRITE_RIGHT_COLUMNS, SPRITE_TOP_ROWS,
-            (95, 167, 243, 321, 401, 475, 554, 633),
+            (
+                ((42.5, 5), (38, 1), (38.5, 4), (37, 2), (34.5, 2), (33.5, 3), (35, 2), (35, 5)),
+                ((45, 5), (41, 5), (43, 5), (42.5, 5), (39.5, 4), (40, 5), (40.5, 5), (39.5, 5)),
+                ((47, 6), (43.5, 6), (45.5, 6), (43.5, 6), (45, 7), (44.5, 7), (43, 9), (42.5, 6)),
+                ((41, 6), (38.5, 4), (38, 4), (34.5, 3), (34, 4), (34.5, 5), (34, 4), (35, 4)),
+                ((41.5, 6), (37, 5), (38.5, 5), (37, 5), (35, 5), (35.5, 6), (35, 5), (36, 5)),
+                ((41, 6), (33.5, 5), (35.5, 5), (32, 5), (31, 5), (31, 5), (30.5, 6), (30.5, 5)),
+                ((36, 6), (31.5, 6), (31.5, 8), (29, 5), (28.5, 8), (28.5, 8), (28.5, 6), (29, 5)),
+                ((38.5, 5), (34.5, 7), (34.5, 8), (30.5, 7), (27.5, 7), (31.5, 7), (31, 8), (30.5, 7)),
+            ),
         ),
         PlayerState.INTERACT: (
             SPRITE_LEFT_COLUMNS, SPRITE_BOTTOM_ROWS,
-            (732, 805, 881, 961, 1036, 1111, 1184, 1258),
+            (
+                ((37.5, 4), (37.5, 4), (35.5, 4), (35, 4), (32.5, 4), (33.5, 4), (33.5, 4), (32.5, 4)),
+                ((39.5, 5), (40.5, 5), (37, 5), (37, 5), (35, 5), (35, 5), (35.5, 5), (36, 5)),
+                ((40, 7), (41.5, 7), (39.5, 7), (43, 7), (41.5, 7), (38, 7), (38.5, 7), (38.5, 7)),
+                ((39.5, 5), (39.5, 5), (37, 5), (40, 5), (39, 5), (35.5, 5), (35.5, 5), (35.5, 5)),
+                ((38, 5), (37.5, 5), (35, 5), (40, 5), (38.5, 5), (34, 5), (34.5, 5), (35, 5)),
+                ((36.5, 5), (36.5, 5), (34.5, 6), (34, 5), (37.5, 5), (33, 5), (34.5, 5), (36, 6)),
+                ((34, 7), (36.5, 7), (35, 7), (34.5, 7), (32, 7), (33.5, 7), (34, 7), (35, 7)),
+                ((35.5, 4), (37, 6), (35, 6), (35, 6), (34, 7), (34, 7), (34.5, 7), (34.5, 7)),
+            ),
         ),
         PlayerState.DEAD: (
             SPRITE_RIGHT_COLUMNS, SPRITE_BOTTOM_ROWS,
-            (732, 805, 882, 961, 1037, 1112, 1189, 1254),
+            (
+                ((38.5, 4), (36.5, 7), (35.5, 7), (33.5, 6), (32.5, 5), (33.5, 5), (36, 6), (37, 6)),
+                ((39, 6), (36, 6), (37.5, 7), (37, 7), (38.5, 7), (38.5, 7), (38, 6), (38, 7)),
+                ((43, 7), (38, 8), (39.5, 9), (38.5, 9), (38, 8), (38.5, 8), (38, 7), (37, 6)),
+                ((40, 5), (36.5, 6), (37, 7), (37, 8), (37, 7), (36.5, 7), (36.5, 5), (37.5, 5)),
+                ((39, 6), (37, 7), (38, 8), (35, 9), (32, 6), (32, 5), (33.5, 5), (36.5, 5)),
+                ((39.5, 6), (37.5, 6), (43, 7), (41.5, 7), (40.5, 4), (42, 4), (40.5, 5), (39, 5)),
+                ((36.5, 5), (39, 6), (45, 5), (44.5, 5), (43.5, 3), (43, 3), (41, 3), (41, 3)),
+                ((36, 10), (35.5, 9), (38.5, 9), (38.5, 10), (38.5, 10), (39, 9), (38.5, 9), (39, 9)),
+            ),
         ),
     }
     STATE_FRAME_COUNTS = {
@@ -299,34 +336,45 @@ class Player:
 
     def _sprite_destination_rect(
         self,
-        screen_x: float,
-        screen_y: float,
-        source_bottom: int,
+        ground: tuple[int, int],
         source_width: int,
         source_height: int,
     ) -> tuple[float, float, float, float]:
-        """Keep the feet on the same floor line at a fixed scale."""
-        _, _, baselines = self.SPRITE_LAYOUTS[self.state]
-        baseline = baselines[self.DIRECTION_ROWS[self.direction]]
-        baseline_in_crop = self.SPRITE_SHEET_HEIGHT - baseline - source_bottom
+        """Register this frame to the shared shadow anchor."""
+        _, _, anchors = self.SPRITE_LAYOUTS[self.state]
+        anchor = anchors[self.DIRECTION_ROWS[self.direction]][self._animation_frame]
         scale = self.RENDER_SIZE / self.SPRITE_REFERENCE_HEIGHT
-        floor_y = screen_y + self.SPRITE_FOOT_OFFSET
-        return (
-            screen_x,
-            floor_y + (source_height / 2 - baseline_in_crop) * scale,
-            source_width * scale,
-            source_height * scale,
+        return self._anchored_sprite_rect(
+            ground, (source_width, source_height), anchor, scale,
         )
 
-    def _draw_ground_shadow(self, screen_x: float, screen_y: float) -> None:
+    @staticmethod
+    def _anchored_sprite_rect(
+        ground: tuple[int, int],
+        source_size: tuple[int, int],
+        anchor: tuple[float, float],
+        scale: float,
+    ) -> tuple[float, float, int, int]:
+        """Snap the scaled pivot to the ground without independently rounding the draw rectangle."""
+        source_width, source_height = source_size
+        width = round(source_width * scale)
+        height = round(source_height * scale)
+        left = ground[0] - round(anchor[0] * width / source_width)
+        bottom = ground[1] - round(anchor[1] * height / source_height)
+        return left + width / 2, bottom + height / 2, width, height
+
+    def _screen_ground(self, camera: Camera | None) -> tuple[int, int]:
+        x, y = camera.world_to_screen(self.x, self.y) if camera else (self.x, self.y)
+        return round(x), round(y + self.SPRITE_FOOT_OFFSET)
+
+    def _draw_ground_shadow(self, ground: tuple[int, int]) -> None:
         if self._shadow is None:
             self._shadow = pico2d.load_image(str(self.SHADOW_PATH))
             sdl.SDL_SetTextureColorMod(self._shadow.texture, 28, 26, 42)
             self._shadow.opacify(0.56)
         self._shadow.clip_draw(
             *self.SHADOW_CROP,
-            screen_x + 2,
-            screen_y + self.SPRITE_FOOT_OFFSET + 1,
+            *ground,
             *self.SHADOW_SIZE,
         )
 
@@ -336,21 +384,15 @@ class Player:
             self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
 
         source_left, source_bottom, source_width, source_height = self._sprite_source_rect()
-        screen_x, screen_y = (
-            camera.world_to_screen(self.x, self.y)
-            if camera is not None
-            else (self.x, self.y)
-        )
-        self._draw_ground_shadow(screen_x, screen_y)
+        ground = self._screen_ground(camera)
+        self._draw_ground_shadow(ground)
         (
             destination_x,
             destination_y,
             destination_width,
             destination_height,
         ) = self._sprite_destination_rect(
-            screen_x,
-            screen_y,
-            source_bottom,
+            ground,
             source_width,
             source_height,
         )

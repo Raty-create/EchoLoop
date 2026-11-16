@@ -8,7 +8,8 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 import pico2d
 
 from entities.clone import Clone, CloneState
-from entities.player import Player
+from camera import Camera
+from entities.player import Player, PlayerDirection
 from stages.tile_map import TileMap
 from systems.input_recorder import InputFrame, Recording
 
@@ -135,10 +136,8 @@ class CloneTests(unittest.TestCase):
         draw = load_image.return_value.clip_composite_draw
         self.assertEqual(draw.call_args.args[:4], (0, 96, 32, 32))
         shadow_draw = load_image.return_value.clip_draw
-        self.assertEqual(
-            shadow_draw.call_args.args[4:],
-            (clone.x + 2, clone.y + clone.SPRITE_FOOT_OFFSET + 1, 36, 12),
-        )
+        ground = clone._screen_ground(None)
+        self.assertEqual(shadow_draw.call_args.args[4:], (*ground, 36, 12))
 
         clone.clone_state = CloneState.CHASE
         clone.draw()
@@ -148,6 +147,22 @@ class CloneTests(unittest.TestCase):
         clone.remove()
         clone.draw()
         self.assertEqual(shadow_draw.call_count, 2)
+
+    @patch("entities.player.sdl.SDL_SetTextureColorMod")
+    @patch("entities.clone.pico2d.load_image")
+    def test_shadow_stays_centered_when_the_clone_turns(self, load_image, _tint) -> None:
+        clone = self._clone(Recording(()))
+        camera = Camera(440, 320, 1280, 960)
+        camera.follow(clone.x, clone.y)
+        ground = clone._screen_ground(camera)
+        for direction, sprite_offset in ((PlayerDirection.LEFT, 1), (PlayerDirection.RIGHT, -1)):
+            clone.direction = direction
+            clone.draw(camera)
+            image = load_image.return_value
+            self.assertEqual(image.clip_draw.call_args.args[4:], (*ground, 36, 12))
+            self.assertEqual(image.clip_composite_draw.call_args.args[6:], (
+                ground[0] + sprite_offset, ground[1] + 22, 48, 48,
+            ))
 
 
 if __name__ == "__main__":

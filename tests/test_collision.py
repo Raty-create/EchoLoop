@@ -286,28 +286,36 @@ class CollisionTests(unittest.TestCase):
                     bottoms.append(player._sprite_source_rect()[1])
                 self.assertEqual(bottoms, sorted(set(bottoms), reverse=True))
 
-    def test_all_states_use_a_fixed_scale_and_shared_floor(self) -> None:
-        player = Player(*self.stage.player_start_position(), 800, 600)
+    def test_multiple_frames_align_their_anchors_to_one_ground_pixel(self) -> None:
+        player = Player(100.4, 200.4, 800, 600)
         player.direction = PlayerDirection.RIGHT
-        for state, frame, sheet_floor in (
-            (PlayerState.IDLE, 0, 244),
-            (PlayerState.MOVE, 7, 243),
-            (PlayerState.INTERACT, 4, 881),
-            (PlayerState.DEAD, 7, 882),
+        ground = player._screen_ground(None)
+        self.assertEqual(ground, (100, 176))
+
+        for state, frame, anchor_x, anchor_y in (
+            (PlayerState.IDLE, 0, 40, 6),
+            (PlayerState.MOVE, 0, 47, 6),
+            (PlayerState.MOVE, 6, 43, 9),
+            (PlayerState.MOVE, 7, 42.5, 6),
+            (PlayerState.INTERACT, 4, 41.5, 7),
+            (PlayerState.DEAD, 7, 37, 6),
         ):
-            with self.subTest(state=state):
+            with self.subTest(state=state, frame=frame):
                 player.state = state
                 player._animation_frame = frame
-                _, bottom, width, height = player._sprite_source_rect()
+                _, _, width, height = player._sprite_source_rect()
                 x, y, scaled_width, scaled_height = player._sprite_destination_rect(
-                    100, 200, bottom, width, height
+                    ground, width, height,
                 )
                 scale = Player.RENDER_SIZE / 70
-                floor_from_crop_bottom = 1278 - sheet_floor - bottom
-                self.assertEqual(x, 100)
-                self.assertAlmostEqual(scaled_width, width * scale)
-                self.assertAlmostEqual(scaled_height, height * scale)
-                self.assertAlmostEqual(y - scaled_height / 2 + floor_from_crop_bottom * scale, 176)
+                self.assertEqual(scaled_width, round(width * scale))
+                self.assertEqual(scaled_height, round(height * scale))
+                self.assertEqual(
+                    x - scaled_width / 2 + round(anchor_x * scaled_width / width), ground[0]
+                )
+                self.assertEqual(
+                    y - scaled_height / 2 + round(anchor_y * scaled_height / height), ground[1]
+                )
 
 
 if __name__ == "__main__":
