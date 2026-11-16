@@ -39,8 +39,6 @@ class Player:
 
     COLLISION_WIDTH = 32
     COLLISION_HEIGHT = 24
-    SPRITE_WIDTH = 256
-    SPRITE_HEIGHT = 256
     RENDER_SIZE = 48
     COLLISION_VERTICAL_OFFSET = -8
     SPEED = 240.0
@@ -55,199 +53,28 @@ class Player:
         PlayerDirection.LEFT: 6,
         PlayerDirection.UP_LEFT: 7,
     }
-    IDLE_DIRECTION_ROWS = {
-        PlayerDirection.DOWN_LEFT: 5,
-        PlayerDirection.LEFT: 5,
-        PlayerDirection.UP_LEFT: 6,
-    }
-    STATE_ROW_RANGES = {
-        PlayerState.IDLE: (0, 7),
-        PlayerState.MOVE: (7, 8),
-        PlayerState.INTERACT: (15, 8),
-        PlayerState.DEAD: (23, 8),
-    }
-    # The sheet has transparent separators between state groups, so logical
-    # row numbers cannot be converted to pixel positions by simple addition.
-    STATE_TOP_OFFSETS = {
-        PlayerState.IDLE: 0,
-        PlayerState.MOVE: 1824,
-        PlayerState.INTERACT: 3968,
-        PlayerState.DEAD: 6032,
-    }
-    IDLE_FRAME_BOUNDS = {
-        0: (107, 13, 228, 254),
-        1: (105, 10, 227, 255),
-        2: (113, 6, 218, 256),
-        3: (101, 11, 235, 254),
-        4: (101, 7, 234, 255),
-        5: (107, 7, 219, 255),
-        6: (110, 4, 221, 254),
-    }
-    # Alpha bounds measured from the MOVE rows whose artwork touches a cell
-    # edge. Cropping these bounds prevents adjacent row pixels from being
-    # rendered while preserving the original cell's foot anchor.
-    MOVE_FRAME_BOUNDS = {
-        0: (
-            (92, 1, 238, 264),
-            (85, 0, 225, 264),
-            (85, 0, 223, 264),
-            (81, 0, 222, 264),
-            (78, 0, 214, 264),
-            (74, 1, 220, 264),
-            (70, 1, 209, 264),
-            (69, 0, 207, 264),
+    # Pixel boundaries measured between the frames in each sheet quadrant.
+    SPRITE_LEFT_COLUMNS = (19, 94, 170, 244, 320, 394, 468, 542, 617)
+    SPRITE_RIGHT_COLUMNS = (642, 721, 794, 870, 945, 1019, 1094, 1168, 1248)
+    SPRITE_TOP_ROWS = (14, 96, 171, 249, 325, 405, 480, 558, 637)
+    SPRITE_BOTTOM_ROWS = (651, 735, 810, 887, 965, 1041, 1116, 1191, 1261)
+    # Layout entries contain column edges, row edges, and one foot line per row.
+    SPRITE_LAYOUTS = {
+        PlayerState.IDLE: (
+            SPRITE_LEFT_COLUMNS, SPRITE_TOP_ROWS,
+            (91, 166, 244, 321, 399, 476, 553, 630),
         ),
-        1: (
-            (86, 8, 240, 263),
-            (84, 8, 233, 263),
-            (83, 8, 234, 263),
-            (82, 8, 223, 263),
-            (73, 8, 228, 263),
-            (71, 8, 209, 263),
-            (57, 8, 214, 263),
-            (51, 8, 203, 263),
+        PlayerState.MOVE: (
+            SPRITE_RIGHT_COLUMNS, SPRITE_TOP_ROWS,
+            (95, 167, 243, 321, 401, 475, 554, 633),
         ),
-        2: (
-            (96, 0, 221, 256),
-            (94, 0, 220, 256),
-            (93, 0, 220, 256),
-            (91, 0, 215, 256),
-            (87, 0, 214, 256),
-            (83, 0, 209, 256),
-            (80, 0, 205, 256),
-            (73, 0, 197, 256),
+        PlayerState.INTERACT: (
+            SPRITE_LEFT_COLUMNS, SPRITE_BOTTOM_ROWS,
+            (732, 805, 881, 961, 1036, 1111, 1184, 1258),
         ),
-        3: (
-            (78, 14, 226, 274),
-            (81, 14, 236, 275),
-            (68, 14, 223, 276),
-            (62, 14, 210, 273),
-            (62, 18, 209, 276),
-            (56, 14, 212, 276),
-            (48, 14, 203, 275),
-            (46, 13, 196, 267),
-        ),
-        4: (
-            (85, 24, 234, 290),
-            (70, 26, 220, 288),
-            (64, 26, 220, 290),
-            (67, 26, 217, 290),
-            (63, 26, 223, 290),
-            (58, 26, 214, 290),
-            (57, 26, 210, 290),
-            (51, 26, 209, 290),
-        ),
-        5: (
-            (60, 39, 211, 293),
-            (54, 39, 209, 301),
-            (44, 39, 201, 302),
-            (48, 44, 196, 302),
-            (46, 39, 196, 299),
-            (33, 40, 189, 302),
-            (20, 39, 176, 301),
-            (31, 39, 180, 300),
-        ),
-        6: (
-            (84, 60, 215, 330),
-            (75, 60, 208, 330),
-            (79, 60, 212, 328),
-            (71, 60, 207, 330),
-            (69, 60, 205, 330),
-            (66, 60, 200, 328),
-            (65, 60, 198, 330),
-            (60, 60, 194, 330),
-        ),
-        7: (
-            (84, 74, 228, 328),
-            (78, 74, 220, 328),
-            (78, 74, 214, 328),
-            (70, 74, 214, 327),
-            (73, 74, 211, 328),
-            (61, 75, 209, 328),
-            (58, 74, 205, 328),
-            (53, 74, 196, 328),
-        ),
-    }
-    INTERACT_FRAME_BOUNDS = {
-        0: (
-            (86, 8, 206, 249),
-            (62, 8, 212, 249),
-            (61, 8, 212, 249),
-            (62, 8, 215, 249),
-            (60, 8, 208, 249),
-            (54, 8, 196, 249),
-            (51, 8, 178, 249),
-            (51, 8, 174, 249),
-        ),
-        1: (
-            (89, 10, 204, 249),
-            (67, 10, 219, 249),
-            (68, 10, 223, 249),
-            (68, 10, 219, 249),
-            (65, 10, 219, 249),
-            (61, 10, 200, 249),
-            (57, 10, 179, 249),
-            (58, 10, 173, 249),
-        ),
-        2: (
-            (83, 1, 193, 247),
-            (63, 1, 212, 247),
-            (61, 0, 223, 247),
-            (62, 1, 224, 247),
-            (58, 0, 219, 247),
-            (57, 0, 199, 247),
-            (52, 0, 167, 247),
-            (57, 0, 167, 247),
-        ),
-        3: (
-            (78, 4, 207, 244),
-            (58, 5, 217, 256),
-            (59, 5, 209, 256),
-            (60, 5, 210, 244),
-            (55, 5, 217, 244),
-            (58, 5, 208, 256),
-            (52, 4, 182, 256),
-            (51, 4, 181, 256),
-        ),
-        4: (
-            (78, 0, 207, 247),
-            (58, 0, 185, 247),
-            (58, 0, 186, 247),
-            (58, 0, 181, 247),
-            (55, 0, 180, 247),
-            (53, 0, 194, 247),
-            (52, 0, 183, 247),
-            (51, 0, 181, 247),
-        ),
-        5: (
-            (79, 3, 202, 248),
-            (44, 4, 186, 248),
-            (43, 4, 185, 248),
-            (48, 4, 185, 248),
-            (38, 4, 185, 249),
-            (45, 4, 185, 248),
-            (65, 4, 183, 248),
-            (58, 3, 177, 248),
-        ),
-        6: (
-            (79, 3, 202, 248),
-            (44, 4, 186, 248),
-            (43, 4, 185, 248),
-            (48, 4, 185, 248),
-            (38, 4, 185, 249),
-            (45, 4, 185, 248),
-            (65, 4, 184, 248),
-            (58, 3, 177, 248),
-        ),
-        7: (
-            (78, 0, 194, 235),
-            (58, 1, 213, 235),
-            (61, 0, 218, 235),
-            (61, 0, 216, 235),
-            (59, 0, 215, 235),
-            (57, 1, 199, 235),
-            (57, 0, 175, 235),
-            (57, 0, 175, 235),
+        PlayerState.DEAD: (
+            SPRITE_RIGHT_COLUMNS, SPRITE_BOTTOM_ROWS,
+            (732, 805, 882, 961, 1037, 1112, 1189, 1254),
         ),
     }
     STATE_FRAME_COUNTS = {
@@ -256,10 +83,10 @@ class Player:
         PlayerState.INTERACT: 8,
         PlayerState.DEAD: 8,
     }
-    SPRITE_SHEET_WIDTH = 2048
-    SPRITE_SHEET_HEIGHT = 8172
+    SPRITE_SHEET_HEIGHT = 1278
+    SPRITE_REFERENCE_HEIGHT = 70
     SPRITE_SHEET_PATH = (
-        Path(__file__).parents[2] / "assets" / "EchoLoop_character_sheet.png"
+        Path(__file__).parents[2] / "assets" / "character_sprite_sheet.png"
     )
 
     def __init__(
@@ -327,6 +154,9 @@ class Player:
         delta_time: float,
     ) -> None:
         """Apply one frame of input using the shared player movement rules."""
+        if self.state is PlayerState.DEAD:
+            self._update_animation_state(False, delta_time)
+            return
         self.is_interacting = interacting
         horizontal = int(pico2d.SDLK_RIGHT in pressed_keys) - int(
             pico2d.SDLK_LEFT in pressed_keys
@@ -363,6 +193,7 @@ class Player:
 
     def set_dead(self) -> None:
         """Switch to the non-looping death animation."""
+        self.is_interacting = False
         self.state = PlayerState.DEAD
         self._animation_frame = 0
         self._animation_time = 0.0
@@ -404,9 +235,11 @@ class Player:
         self._animation_time += delta_time
         while self._animation_time >= 1.0 / self.ANIMATION_FPS:
             self._animation_time -= 1.0 / self.ANIMATION_FPS
-            self._animation_frame = min(self._animation_frame + 1, max_frame)
-            if animation_state is not PlayerState.DEAD and self._animation_frame == max_frame:
-                self._animation_frame = 0
+            next_frame = self._animation_frame + 1
+            if animation_state is PlayerState.DEAD:
+                self._animation_frame = min(next_frame, max_frame)
+            else:
+                self._animation_frame = next_frame % frame_count
 
     def _can_move_to(self, x: float, y: float) -> bool:
         """Return whether the player's four corners avoid solid tiles."""
@@ -449,70 +282,33 @@ class Player:
         )
 
     def _sprite_source_rect(self) -> tuple[int, int, int, int]:
-        """Return the current frame's source rectangle."""
-        _, direction_count = self.STATE_ROW_RANGES[self.state]
-        direction_row = min(self._direction_row(), direction_count - 1)
-        frame_column = min(
-            self._animation_frame,
-            self.STATE_FRAME_COUNTS[self.state] - 1,
-        )
-        frame_bounds = self._sprite_frame_bounds(direction_row, frame_column)
-        source_top = (
-            self.STATE_TOP_OFFSETS[self.state]
-            + direction_row * self.SPRITE_HEIGHT
-            + frame_bounds[1]
-        )
-        source_bottom = self.SPRITE_SHEET_HEIGHT - source_top - (
-            frame_bounds[3] - frame_bounds[1]
-        )
-        return (
-            frame_column * self.SPRITE_WIDTH + frame_bounds[0],
-            source_bottom,
-            frame_bounds[2] - frame_bounds[0],
-            frame_bounds[3] - frame_bounds[1],
-        )
-
-    def _direction_row(self) -> int:
-        if self.state is PlayerState.IDLE:
-            return self.IDLE_DIRECTION_ROWS.get(
-                self.direction,
-                self.DIRECTION_ROWS[self.direction],
-            )
-        return self.DIRECTION_ROWS[self.direction]
-
-    def _sprite_frame_bounds(self, direction_row: int, frame_column: int) -> tuple[int, int, int, int]:
-        if self.state is PlayerState.IDLE:
-            return self.IDLE_FRAME_BOUNDS[direction_row]
-        if self.state is PlayerState.MOVE and direction_row in self.MOVE_FRAME_BOUNDS:
-            return self.MOVE_FRAME_BOUNDS[direction_row][frame_column]
-        if (
-            self.state is PlayerState.INTERACT
-            and direction_row in self.INTERACT_FRAME_BOUNDS
-        ):
-            return self.INTERACT_FRAME_BOUNDS[direction_row][frame_column]
-        return (0, 0, self.SPRITE_WIDTH, self.SPRITE_HEIGHT)
+        """Return the current frame in pico2d's bottom-left texture coordinates."""
+        columns, rows, _ = self.SPRITE_LAYOUTS[self.state]
+        row = self.DIRECTION_ROWS[self.direction]
+        frame = self._animation_frame
+        left, right = columns[frame], columns[frame + 1]
+        top, bottom = rows[row], rows[row + 1]
+        return left, self.SPRITE_SHEET_HEIGHT - bottom, right - left, bottom - top
 
     def _sprite_destination_rect(
         self,
         screen_x: float,
         screen_y: float,
-        frame_bounds: tuple[int, int, int, int],
+        source_bottom: int,
         source_width: int,
         source_height: int,
     ) -> tuple[float, float, float, float]:
-        """Return a frame destination with a shared floor baseline."""
-        full_bounds = (0, 0, self.SPRITE_WIDTH, self.SPRITE_HEIGHT)
-        if frame_bounds == full_bounds:
-            return screen_x, screen_y, self.RENDER_SIZE, self.RENDER_SIZE
-
-        destination_bottom = screen_y + self.RENDER_SIZE / 2
-        destination_height = self.RENDER_SIZE
-        destination_width = source_width * destination_height / source_height
+        """Keep the feet on the same floor line at a fixed scale."""
+        _, _, baselines = self.SPRITE_LAYOUTS[self.state]
+        baseline = baselines[self.DIRECTION_ROWS[self.direction]]
+        baseline_in_crop = self.SPRITE_SHEET_HEIGHT - baseline - source_bottom
+        scale = self.RENDER_SIZE / self.SPRITE_REFERENCE_HEIGHT
+        floor_y = screen_y - self.RENDER_SIZE / 2
         return (
             screen_x,
-            destination_bottom - destination_height / 2,
-            destination_width,
-            destination_height,
+            floor_y + (source_height / 2 - baseline_in_crop) * scale,
+            source_width * scale,
+            source_height * scale,
         )
 
     def draw(self, camera: Camera | None = None) -> None:
@@ -521,8 +317,6 @@ class Player:
             self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
 
         source_left, source_bottom, source_width, source_height = self._sprite_source_rect()
-        direction_row = min(self._direction_row(), self.STATE_ROW_RANGES[self.state][1] - 1)
-        frame_bounds = self._sprite_frame_bounds(direction_row, self._animation_frame)
         screen_x, screen_y = (
             camera.world_to_screen(self.x, self.y)
             if camera is not None
@@ -536,7 +330,7 @@ class Player:
         ) = self._sprite_destination_rect(
             screen_x,
             screen_y,
-            frame_bounds,
+            source_bottom,
             source_width,
             source_height,
         )

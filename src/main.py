@@ -125,6 +125,7 @@ def update(delta_time: float) -> None:
             load_stage(stage_number + 1)
         return
     if isinstance(stage, Stage3) and stage.failure_reason is not None:
+        player.update(delta_time)
         stage.update(player, delta_time)
         if stage.restart_ready:
             restart_stage()

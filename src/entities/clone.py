@@ -31,6 +31,7 @@ class Clone(Player):
     CHASE_SPEED_RATIO = 0.7
     WARNING_FRAMES = int(LOGIC_FPS)
     SPRITE_TILE_SIZE = 32
+    STATE_FRAME_COUNTS = {**Player.STATE_FRAME_COUNTS, PlayerState.MOVE: 6}
     SPRITE_DIRECTIONS = {
         PlayerDirection.DOWN: (0, "none"),
         PlayerDirection.DOWN_LEFT: (0, "none"),
@@ -147,7 +148,7 @@ class Clone(Player):
             sheet = self._sprite_sheet
 
         row, flip = self.SPRITE_DIRECTIONS[self.direction]
-        frame = self._animation_frame % 6 if self.state is PlayerState.MOVE else 0
+        frame = self._animation_frame if self.state is PlayerState.MOVE else 0
         x, y = camera.world_to_screen(self.x, self.y) if camera else (self.x, self.y)
         size = self.SPRITE_TILE_SIZE
         sheet.clip_composite_draw(

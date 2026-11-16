@@ -72,7 +72,7 @@ python src/main.py
 
 ## 플레이어 스프라이트
 
-플레이어 시트는 [`assets/EchoLoop_character_sheet.png`](assets/EchoLoop_character_sheet.png)를 사용합니다.
-가로 8칸은 8방향이며, 세로 프레임 묶음은 `IDLE`, `MOVE`, `INTERACT`, `DEAD`
-상태 순서입니다. `MOVE`, `INTERACT`, `DEAD`는 상태별 8프레임을 순환하고,
-플레이어 화면 크기에 맞춰 원본 프레임을 32×32로 표시합니다.
+플레이어는 [`assets/character_sprite_sheet.png`](assets/character_sprite_sheet.png)를 사용합니다.
+왼쪽 위부터 시계 방향으로 `IDLE`, `MOVE`, `DEAD`, `INTERACT`에 해당합니다.
+각 구역은 방향별로 8행이며, `IDLE`은 첫 프레임을 사용합니다. `MOVE`와 `INTERACT`는
+8프레임을 순환하고, `DEAD`는 한 번 재생합니다. 네 상태는 같은 배율과 발 기준선으로 그립니다.

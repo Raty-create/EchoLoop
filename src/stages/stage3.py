@@ -80,7 +80,7 @@ class Stage3(Stage1):
         if self.is_complete:
             return
         if self.trap.touches(player):
-            self._fail("플레이어가 가시 함정에 닿았습니다")
+            self._fail(player, "플레이어가 가시 함정에 닿았습니다")
             return
 
         clone = self.clone
@@ -96,7 +96,7 @@ class Stage3(Stage1):
             elif clone.clone_state is CloneState.CHASE and player.overlaps(
                 clone.collision_bounds
             ):
-                self._fail("각성한 분신에게 붙잡혔습니다")
+                self._fail(player, "각성한 분신에게 붙잡혔습니다")
                 return
 
         self.switch_active = self._holds_switch(player) or (
@@ -108,7 +108,8 @@ class Stage3(Stage1):
     def _holds_switch(self, actor: Player) -> bool:
         return actor.is_interacting and self._near_tile(actor, self.switch_position)
 
-    def _fail(self, reason: str) -> None:
+    def _fail(self, player: Player, reason: str) -> None:
+        player.set_dead()
         self.failure_reason = reason
         self._failure_frames_remaining = self.FAILURE_DISPLAY_FRAMES
 

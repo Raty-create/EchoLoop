@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 import pico2d
 
 import main
+from entities.player import PlayerState
 from hud import Hud
 
 
@@ -84,6 +85,11 @@ class GameFlowTests(unittest.TestCase):
         self._step(8, pico2d.SDLK_RIGHT)
         failed_stage = main.stage
         self.assertIn("실패", Hud.status_lines(3, failed_stage)[0][0])
+        self.assertEqual(main.player.state, PlayerState.DEAD)
+        death_position = main.player.x, main.player.y
+        self._step(8, pico2d.SDLK_RIGHT)
+        self.assertGreater(main.player._animation_frame, 0)
+        self.assertEqual((main.player.x, main.player.y), death_position)
 
         for _ in range(failed_stage.FAILURE_DISPLAY_FRAMES):
             main.update(1 / 60)
@@ -93,6 +99,7 @@ class GameFlowTests(unittest.TestCase):
         self.assertIsNot(main.stage, failed_stage)
         self.assertEqual(main.stage_number, 3)
         self.assertEqual(main.stage.recorder.frame_count, 0)
+        self.assertEqual(main.player.state, PlayerState.IDLE)
         self.assertEqual((main.player.x, main.player.y), main.stage_map.player_start_position())
         self._step(10, pico2d.SDLK_RIGHT)
         self._key(pico2d.SDLK_r)

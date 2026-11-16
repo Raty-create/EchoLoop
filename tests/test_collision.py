@@ -219,33 +219,16 @@ class CollisionTests(unittest.TestCase):
         self.assertEqual(player.state, PlayerState.IDLE)
         self.assertEqual(player._animation_frame, 0)
 
-    def test_move_cycles_six_frames(self) -> None:
-        player = Player(*self.stage.player_start_position(), 800, 600)
-        player.handle_key_event(768, 1073741903)
-
-        player.update(0.125)
-
-        self.assertEqual(player.state, PlayerState.MOVE)
-        self.assertEqual(player._animation_frame, 1)
-
-    def test_player_sheet_uses_eight_directions_and_four_states(self) -> None:
-        self.assertEqual(
-            Player.SPRITE_SHEET_PATH.name, "EchoLoop_character_sheet.png"
-        )
-        self.assertEqual(len(Player.DIRECTION_ROWS), 8)
-        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.UP], 0)
-        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.RIGHT], 2)
-        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.DOWN], 4)
-        self.assertEqual(Player.DIRECTION_ROWS[PlayerDirection.LEFT], 6)
-        self.assertEqual(Player.STATE_ROW_RANGES[PlayerState.IDLE], (0, 7))
-        self.assertEqual(Player.STATE_ROW_RANGES[PlayerState.MOVE], (7, 8))
-        self.assertEqual(Player.STATE_ROW_RANGES[PlayerState.INTERACT], (15, 8))
-        self.assertEqual(Player.STATE_ROW_RANGES[PlayerState.DEAD], (23, 8))
-        self.assertEqual(Player.STATE_FRAME_COUNTS[PlayerState.IDLE], 1)
-        self.assertEqual(Player.STATE_FRAME_COUNTS[PlayerState.MOVE], 8)
-        self.assertEqual(Player.SPRITE_WIDTH, 256)
-        self.assertEqual(Player.SPRITE_HEIGHT, 256)
-        self.assertEqual(Player.SPRITE_SHEET_HEIGHT, 8172)
+    def test_move_and_interact_loop_after_the_eighth_frame(self) -> None:
+        for interacting in (False, True):
+            with self.subTest(interacting=interacting):
+                player = Player(*self.stage.player_start_position(), 800, 600)
+                player.apply_input({pico2d.SDLK_RIGHT}, interacting, 7 / Player.ANIMATION_FPS)
+                expected_state = PlayerState.INTERACT if interacting else PlayerState.MOVE
+                self.assertEqual(player.state, expected_state)
+                self.assertEqual(player._animation_frame, 7)
+                player.apply_input({pico2d.SDLK_RIGHT}, interacting, 1 / Player.ANIMATION_FPS)
+                self.assertEqual(player._animation_frame, 0)
 
     def test_diagonal_input_selects_diagonal_direction(self) -> None:
         player = Player(*self.stage.player_start_position(), 800, 600)
@@ -268,140 +251,63 @@ class CollisionTests(unittest.TestCase):
             Player.STATE_FRAME_COUNTS[PlayerState.DEAD] - 1,
         )
 
-    def test_sprite_cells_use_state_separators(self) -> None:
+    def test_sprite_crops_select_the_new_sheet_quadrants(self) -> None:
         player = Player(*self.stage.player_start_position(), 800, 600)
         player.direction = PlayerDirection.RIGHT
+        self.assertEqual(Player.SPRITE_SHEET_PATH.name, "character_sprite_sheet.png")
+        self.assertTrue(Player.SPRITE_SHEET_PATH.is_file())
 
-        expected_rects = {
-            PlayerState.IDLE: (113, 7404, 105, 250),
-            PlayerState.MOVE: (96, 5580, 125, 256),
-            PlayerState.INTERACT: (83, 3445, 110, 246),
-            PlayerState.DEAD: (0, 1372, 256, 256),
-        }
-        for state, expected_rect in expected_rects.items():
-            player.state = state
-            source_left, source_bottom, source_width, source_height = (
-                player._sprite_source_rect()
-            )
-            self.assertEqual(
-                (source_left, source_bottom, source_width, source_height),
-                expected_rect,
-            )
+        for state, expected_first, expected_last in (
+            (PlayerState.IDLE, (19, 1029, 75, 78), (19, 1029, 75, 78)),
+            (PlayerState.MOVE, (642, 1029, 79, 78), (1168, 1029, 80, 78)),
+            (PlayerState.INTERACT, (19, 391, 75, 77), (542, 391, 75, 77)),
+            (PlayerState.DEAD, (642, 391, 79, 77), (1168, 391, 80, 77)),
+        ):
+            with self.subTest(state=state):
+                player.state = state
+                player._animation_frame = 0
+                self.assertEqual(player._sprite_source_rect(), expected_first)
+                player._animation_frame = Player.STATE_FRAME_COUNTS[state] - 1
+                self.assertEqual(player._sprite_source_rect(), expected_last)
 
-    def test_move_target_directions_use_measured_frame_bounds(self) -> None:
+    def test_each_state_uses_all_eight_direction_rows(self) -> None:
         player = Player(*self.stage.player_start_position(), 800, 600)
-        player.state = PlayerState.MOVE
-        player.direction = PlayerDirection.DOWN_RIGHT
-        player._animation_frame = 0
-
-        self.assertEqual(player._sprite_source_rect(), (78, 5306, 148, 260))
-
-        player.direction = PlayerDirection.UP
-        player._animation_frame = 0
-        self.assertEqual(player._sprite_source_rect(), (92, 6084, 146, 263))
-
-        player.direction = PlayerDirection.UP_RIGHT
-        player._animation_frame = 0
-        self.assertEqual(player._sprite_source_rect(), (86, 5829, 154, 255))
-
-        player.direction = PlayerDirection.RIGHT
-        player._animation_frame = 0
-        self.assertEqual(player._sprite_source_rect(), (96, 5580, 125, 256))
-
-        player.direction = PlayerDirection.DOWN_RIGHT
-        player._animation_frame = 0
-        self.assertEqual(player._sprite_source_rect(), (78, 5306, 148, 260))
-
-        player.direction = PlayerDirection.DOWN
-        player._animation_frame = 0
-        self.assertEqual(player._sprite_source_rect(), (85, 5034, 149, 266))
-
-        player.direction = PlayerDirection.LEFT
-        player._animation_frame = 0
-        self.assertEqual(player._sprite_source_rect(), (84, 4482, 131, 270))
-
-        player.direction = PlayerDirection.UP_LEFT
-        player._animation_frame = 7
-        self.assertEqual(player._sprite_source_rect(), (53 + 7 * 256, 4228, 143, 254))
-
-    def test_move_frames_share_a_horizontal_floor_baseline(self) -> None:
-        player = Player(*self.stage.player_start_position(), 800, 600)
-        player.state = PlayerState.MOVE
-        player.direction = PlayerDirection.LEFT
-
-        centers = []
-        for frame in (0, 2, 7):
-            player._animation_frame = frame
-            source_left, source_bottom, source_width, source_height = (
-                player._sprite_source_rect()
-            )
-            frame_bounds = player._sprite_frame_bounds(6, frame)
-            destination_x, destination_y, destination_width, destination_height = (
-                player._sprite_destination_rect(
-                    100,
-                    200,
-                    frame_bounds,
-                    source_width,
-                    source_height,
-                )
-            )
-            centers.append(
-                (
-                    destination_x,
-                    destination_y + destination_height / 2,
-                    destination_width,
-                    destination_height,
-                )
-            )
-
-        self.assertEqual(
-            centers,
-            [
-                (100, 224.0, 23.288888888888888, 48),
-                (100, 224.0, 23.82089552238806, 48),
-                (100, 224.0, 23.822222222222223, 48),
-            ],
+        directions_in_sheet_order = (
+            PlayerDirection.UP, PlayerDirection.UP_RIGHT, PlayerDirection.RIGHT,
+            PlayerDirection.DOWN_RIGHT, PlayerDirection.DOWN, PlayerDirection.DOWN_LEFT,
+            PlayerDirection.LEFT, PlayerDirection.UP_LEFT,
         )
+        for state in PlayerState:
+            with self.subTest(state=state):
+                player.state = state
+                bottoms = []
+                for direction in directions_in_sheet_order:
+                    player.direction = direction
+                    bottoms.append(player._sprite_source_rect()[1])
+                self.assertEqual(bottoms, sorted(set(bottoms), reverse=True))
 
-    def test_idle_and_move_frames_share_render_height(self) -> None:
+    def test_all_states_use_a_fixed_scale_and_shared_floor(self) -> None:
         player = Player(*self.stage.player_start_position(), 800, 600)
         player.direction = PlayerDirection.RIGHT
-
-        heights = []
-        for state in (PlayerState.IDLE, PlayerState.MOVE):
-            player.state = state
-            player._animation_frame = 0
-            source = player._sprite_source_rect()
-            direction_row = Player.DIRECTION_ROWS[player.direction]
-            bounds = player._sprite_frame_bounds(direction_row, 0)
-            _, _, _, destination_height = player._sprite_destination_rect(
-                100,
-                200,
-                bounds,
-                source[2],
-                source[3],
-            )
-            heights.append(destination_height)
-
-        self.assertEqual(heights, [Player.RENDER_SIZE, Player.RENDER_SIZE])
-
-    def test_idle_uses_available_left_direction_rows(self) -> None:
-        player = Player(*self.stage.player_start_position(), 800, 600)
-        player.state = PlayerState.IDLE
-
-        player.direction = PlayerDirection.LEFT
-        self.assertEqual(player._direction_row(), 5)
-
-        player.direction = PlayerDirection.UP_LEFT
-        self.assertEqual(player._direction_row(), 6)
-
-    def test_interact_frames_use_measured_bounds(self) -> None:
-        player = Player(*self.stage.player_start_position(), 800, 600)
-        player.state = PlayerState.INTERACT
-        player.direction = PlayerDirection.RIGHT
-        player._animation_frame = 0
-
-        self.assertEqual(player._sprite_source_rect(), (83, 3445, 110, 246))
+        for state, frame, sheet_floor in (
+            (PlayerState.IDLE, 0, 244),
+            (PlayerState.MOVE, 7, 243),
+            (PlayerState.INTERACT, 4, 881),
+            (PlayerState.DEAD, 7, 882),
+        ):
+            with self.subTest(state=state):
+                player.state = state
+                player._animation_frame = frame
+                _, bottom, width, height = player._sprite_source_rect()
+                x, y, scaled_width, scaled_height = player._sprite_destination_rect(
+                    100, 200, bottom, width, height
+                )
+                scale = Player.RENDER_SIZE / 70
+                floor_from_crop_bottom = 1278 - sheet_floor - bottom
+                self.assertEqual(x, 100)
+                self.assertAlmostEqual(scaled_width, width * scale)
+                self.assertAlmostEqual(scaled_height, height * scale)
+                self.assertAlmostEqual(y - scaled_height / 2 + floor_from_crop_bottom * scale, 176)
 
 
 if __name__ == "__main__":
