@@ -76,3 +76,14 @@ python src/main.py
 왼쪽 위부터 시계 방향으로 `IDLE`, `MOVE`, `DEAD`, `INTERACT`에 해당합니다.
 각 구역은 방향별로 8행이며, `IDLE`은 첫 프레임을 사용합니다. `MOVE`와 `INTERACT`는
 8프레임을 순환하고, `DEAD`는 한 번 재생합니다. 네 상태는 같은 배율과 발 기준선으로 그립니다.
+
+### 캐릭터 바닥 그림자
+
+플레이어와 분신은 ImageGen으로 생성한 [`assets/character_shadow.png`](assets/character_shadow.png)를 발밑에 사용합니다.
+
+<details>
+<summary>그림자 생성 프롬프트</summary>
+
+> Use case: stylized-concept. Asset type: one transparent ground-shadow sprite for EchoLoop, a top-down pixel-art videogame. Generate only a short, horizontally flattened contact shadow suitable for directly under boots at a low isometric camera angle. The silhouette is a single low oval approximately three times as wide as it is high, charcoal indigo almost black, with a slightly denser center and a very small soft falloff on the rim. Use a restrained pixel-art edge with clean pixel clusters that read when displayed around 38 by 13 game pixels. Center the oval on a genuinely transparent RGBA canvas with clear transparent margin around all sides. The darkness of the shadow should come from colored pixels with varying alpha. Include no character, floor, background color, glow, outer line, text, checkerboard, or other shapes.
+
+</details>

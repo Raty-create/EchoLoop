@@ -125,17 +125,29 @@ class CloneTests(unittest.TestCase):
         self.assertEqual(clone.clone_state, CloneState.REPLAY)
         self.assertTrue(clone.is_interacting)
 
+    @patch("entities.player.sdl.SDL_SetTextureColorMod")
     @patch("entities.clone.pico2d.load_image")
-    def test_draw_uses_compact_blue_and_red_sprite_sheets(self, load_image) -> None:
+    def test_draw_uses_compact_blue_and_red_sprite_sheets(self, load_image, _tint) -> None:
         clone = self._clone(Recording(()))
         clone.draw()
-        load_image.assert_called_once_with(str(Clone.SPRITE_SHEET_PATH))
+        load_image.assert_any_call(str(Clone.SPRITE_SHEET_PATH))
+        load_image.assert_any_call(str(Player.SHADOW_PATH))
         draw = load_image.return_value.clip_composite_draw
         self.assertEqual(draw.call_args.args[:4], (0, 96, 32, 32))
+        shadow_draw = load_image.return_value.clip_draw
+        self.assertEqual(
+            shadow_draw.call_args.args[4:],
+            (clone.x + 2, clone.y + clone.SPRITE_FOOT_OFFSET + 1, 36, 12),
+        )
 
         clone.clone_state = CloneState.CHASE
         clone.draw()
         load_image.assert_called_with(str(Clone.CHASE_SHEET_PATH))
+        self.assertEqual(shadow_draw.call_count, 2)
+
+        clone.remove()
+        clone.draw()
+        self.assertEqual(shadow_draw.call_count, 2)
 
 
 if __name__ == "__main__":

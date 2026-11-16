@@ -8,6 +8,7 @@ from enum import Enum, auto
 from pathlib import Path
 
 import pico2d
+import pico2d.pico2d as sdl
 
 from camera import Camera
 
@@ -40,6 +41,7 @@ class Player:
     COLLISION_WIDTH = 32
     COLLISION_HEIGHT = 24
     RENDER_SIZE = 48
+    SPRITE_FOOT_OFFSET = -RENDER_SIZE / 2
     COLLISION_VERTICAL_OFFSET = -8
     SPEED = 240.0
     ANIMATION_FPS = 8.0
@@ -88,6 +90,10 @@ class Player:
     SPRITE_SHEET_PATH = (
         Path(__file__).parents[2] / "assets" / "character_sprite_sheet.png"
     )
+    SHADOW_PATH = SPRITE_SHEET_PATH.with_name("character_shadow.png")
+    # Crop out the transparent padding in the generated PNG.
+    SHADOW_CROP = (654, 259, 863, 208)
+    SHADOW_SIZE = (36, 12)
 
     def __init__(
         self,
@@ -110,6 +116,7 @@ class Player:
         self._animation_time = 0.0
         self._animation_state = PlayerState.IDLE
         self._sprite_sheet: pico2d.Image | None = None
+        self._shadow: pico2d.Image | None = None
 
     def handle_key_event(self, event_type: int, key: int) -> None:
         """Update the set of currently pressed movement keys."""
@@ -303,12 +310,24 @@ class Player:
         baseline = baselines[self.DIRECTION_ROWS[self.direction]]
         baseline_in_crop = self.SPRITE_SHEET_HEIGHT - baseline - source_bottom
         scale = self.RENDER_SIZE / self.SPRITE_REFERENCE_HEIGHT
-        floor_y = screen_y - self.RENDER_SIZE / 2
+        floor_y = screen_y + self.SPRITE_FOOT_OFFSET
         return (
             screen_x,
             floor_y + (source_height / 2 - baseline_in_crop) * scale,
             source_width * scale,
             source_height * scale,
+        )
+
+    def _draw_ground_shadow(self, screen_x: float, screen_y: float) -> None:
+        if self._shadow is None:
+            self._shadow = pico2d.load_image(str(self.SHADOW_PATH))
+            sdl.SDL_SetTextureColorMod(self._shadow.texture, 28, 26, 42)
+            self._shadow.opacify(0.56)
+        self._shadow.clip_draw(
+            *self.SHADOW_CROP,
+            screen_x + 2,
+            screen_y + self.SPRITE_FOOT_OFFSET + 1,
+            *self.SHADOW_SIZE,
         )
 
     def draw(self, camera: Camera | None = None) -> None:
@@ -322,6 +341,7 @@ class Player:
             if camera is not None
             else (self.x, self.y)
         )
+        self._draw_ground_shadow(screen_x, screen_y)
         (
             destination_x,
             destination_y,
