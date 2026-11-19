@@ -32,48 +32,41 @@ class DoorArt:
         color = self.OPEN_LIGHT if open_fraction == 1.0 else self.CLOSED_LIGHT
         if horizontal:
             self._draw_rail(x, y, rotation=0)
-            if open_fraction < 1.0:
-                foreground.add(world_y - 7 * s, self._draw_shutter, x, y - 7 * s, True, open_fraction)
+            # The storage rail and panel are mounted over the eastern wall cap.
+            rail_depth = world_y - 21 * s
+            foreground.add(rail_depth, self._draw_rail, x + 38 * s, y + 5 * s, 0)
+            foreground.add(
+                rail_depth, self._draw_shutter,
+                self.HORIZONTAL_SHUTTER, x + 38 * s * open_fraction, y + 5 * s, 37, 24,
+            )
             for side in (-1, 1):
                 foreground.add(
-                    world_y - 8 * s, self._draw_jamb, x + side * 17 * s, y - 8 * s, color,
+                    world_y - 22 * s, self._draw_jamb, x + side * 17 * s, y - 8 * s, color,
                 )
         else:
             self._draw_rail(x, y, rotation=pi / 2)
-            if open_fraction < 1.0:
-                # Seat the face on the raised lip of the southern wall.
-                foreground.add(world_y - 15 * s, self._draw_shutter, x, y - 5 * s, False, open_fraction)
+            # Sit just in front of the northern wall so it cannot hide the parked shutter.
+            rail_depth = world_y + 18 * s
+            foreground.add(rail_depth, self._draw_rail, x, y + 55 * s, pi / 2)
+            foreground.add(
+                rail_depth, self._draw_shutter,
+                self.VERTICAL_SHUTTER, x, y + (15 + 40 * open_fraction) * s, 25, 40,
+            )
             for side in (-1, 1):
                 offset = side * 17 * s
                 foreground.add(world_y + offset, self._draw_jamb, x, y + offset, color)
         if layer is None:
             foreground.draw()
 
-    def _draw_rail(self, x: float, y: float, *, rotation: float) -> None:
+    def _draw_rail(self, x: float, y: float, rotation: float) -> None:
         s = self._scale
         self._atlas.clip_composite_draw(*self.RAIL, rotation, "none", x, y, 40 * s, 6 * s)
 
-    def _draw_shutter(self, x: float, base_y: float, horizontal: bool, fraction: float) -> None:
+    def _draw_shutter(
+        self, region: tuple[int, int, int, int], x: float, y: float, width: int, height: int,
+    ) -> None:
         s = self._scale
-        visible = 1.0 - fraction
-        if horizontal:
-            left, bottom, source_width, source_height = self.HORIZONTAL_SHUTTER
-            width, height = 37 * s, 24 * s
-            drawn_width = round(width * visible)
-            if drawn_width:
-                self._atlas.clip_draw(
-                    left, bottom, max(1, round(source_width * visible)), source_height,
-                    x + (width - drawn_width) / 2, base_y + height / 2, drawn_width, height,
-                )
-        else:
-            left, bottom, source_width, source_height = self.VERTICAL_SHUTTER
-            width, height = 25 * s, 40 * s
-            drawn_height = round(height * visible)
-            if drawn_height:
-                self._atlas.clip_draw(
-                    left, bottom, source_width, max(1, round(source_height * visible)),
-                    x, base_y + height - drawn_height / 2, width, drawn_height,
-                )
+        self._atlas.clip_draw(*region, x, y, width * s, height * s)
 
     def _draw_jamb(self, x: float, base_y: float, color: tuple[int, int, int]) -> None:
         s = self._scale

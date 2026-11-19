@@ -227,6 +227,8 @@ class TileMap:
             if laboratory:
                 # Raised sprites anchored just below the viewport can still be visible.
                 last_row = min(self.height, last_row + 2)
+            # A shutter can remain visible on the wall east of an offscreen doorway.
+            first_col = max(0, first_col - 1)
 
         for row in range(first_row, last_row):
             y = (self.height - row - 0.5) * self.tile_size
