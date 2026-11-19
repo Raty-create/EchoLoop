@@ -13,6 +13,7 @@ from entities.clone import CloneState
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2, Stage2Phase
 from stages.stage3 import Stage3
+from stages.stage4 import Stage4
 from systems.input_recorder import BASE_AWAKENING_SECONDS, MIN_AWAKENING_SECONDS
 
 Color = tuple[int, int, int]
@@ -51,12 +52,14 @@ class Hud:
     def status(cls, stage_number: int, stage: Stage1 | Stage2) -> HudStatus:
         title = f"STAGE {stage_number}"
         if stage.is_complete:
-            hint = "Esc 키로 게임을 종료할 수 있습니다" if stage_number == 3 else (
+            hint = "Esc 키로 게임을 종료할 수 있습니다" if stage_number == 4 else (
                 f"스테이지 {stage_number + 1}로 이동합니다"
             )
             return HudStatus(f"{title} CLEAR", hint, cls.CLEAR_COLOR)
         if isinstance(stage, Stage3):
             return cls._stage3_status(title, stage)
+        if isinstance(stage, Stage4):
+            return cls._stage4_status(title, stage)
         if isinstance(stage, Stage2):
             if stage.phase is Stage2Phase.RECORDING:
                 return HudStatus(
@@ -74,6 +77,27 @@ class Hud:
 
         hint = "열린 출구로 이동하세요" if stage.has_key else "방향키로 이동해 열쇠를 찾으세요"
         return HudStatus(title, hint, cls.TITLE_COLOR)
+
+    @classmethod
+    def _stage4_status(cls, title: str, stage: Stage4) -> HudStatus:
+        if stage.failure_reason is not None:
+            return HudStatus(f"{title}  ·  실패", stage.failure_reason, cls.WARNING_COLOR)
+        hints = (
+            "첫 스위치에 Space를 기록하고 Enter로 저장하세요",
+            "이동 벽을 지나 두 번째 스위치에 Space를 기록하고 Enter로 저장하세요",
+            "두 분신이 길을 열면 열쇠를 챙겨 출구로 이동하세요",
+        )
+        hint = hints[len(stage.clones)]
+        if any(clone.clone_state is CloneState.CHASE for clone in stage.clones):
+            return HudStatus(f"{title}  ·  추격 중", hint, cls.WARNING_COLOR)
+        if not stage.clones:
+            return HudStatus(f"{title}  ·  기록 1/2", hint, cls.REPLAY_COLOR,
+                             ("예상 각성", stage.recorder.awakening_seconds))
+        next_clone = min(stage.clones, key=lambda clone: clone.remaining_awakening_seconds)
+        label = "기록 2/2" if stage.can_record else "재생 2/2"
+        color = cls.WARNING_COLOR if next_clone.clone_state is CloneState.WARNING else cls.REPLAY_COLOR
+        return HudStatus(f"{title}  ·  {label}", hint, color,
+                         ("첫 각성까지", next_clone.remaining_awakening_seconds))
 
     @classmethod
     def _stage3_status(cls, title: str, stage: Stage3) -> HudStatus:
@@ -155,7 +179,7 @@ class Hud:
 
         restart_text = (
             "자동 재시작"
-            if isinstance(stage, Stage3) and stage.failure_reason is not None
+            if isinstance(stage, (Stage3, Stage4)) and stage.failure_reason is not None
             else "R  재시작"
         )
         restart = self._label("restart", restart_text, self.MUTED_COLOR)

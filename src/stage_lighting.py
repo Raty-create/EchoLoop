@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import math
+from collections.abc import Iterable
 
 import pico2d
 import pico2d.pico2d as sdl
@@ -40,6 +41,13 @@ LIGHTING = {
         (29, 14, 6, 5, (241, 225, 186)),
         (32, 5, 5, 6, (209, 255, 223)),
     )),
+    4: ((130, 144, 146), (
+        (5, 10, 7, 6, (252, 228, 173)),
+        (10, 8, 5, 5, (216, 237, 255)),
+        (14, 10, 6, 6, (216, 252, 220)),
+        (20, 8, 5, 5, (255, 218, 175)),
+        (25, 8, 6, 5, (206, 255, 225)),
+    )),
 }
 
 
@@ -51,12 +59,12 @@ class StageLighting:
     def __init__(self, number: int, tile_map: TileMap) -> None:
         self._number = number
         self._map = tile_map
-        self._switch = next(iter(tile_map._find_tiles(tile_map.SWITCH)), None)
         self._textures: tuple[pico2d.Image, pico2d.Image] | None = None
         self._signal: pico2d.Image | None = None
 
     def draw(
-        self, camera: Camera, *, key_visible: bool, exit_unlocked: bool, switch_active: bool
+        self, camera: Camera, *, key_visible: bool, exit_unlocked: bool,
+        active_switches: Iterable[tuple[int, int]],
     ) -> None:
         if self._textures is None:
             self._textures = self._bake()
@@ -71,8 +79,8 @@ class StageLighting:
             self._draw_signal(camera, self._map.key_position, (76, 53, 11), 1.6)
         if exit_unlocked:
             self._draw_signal(camera, self._map.exit_position, (23, 82, 48), 2.1)
-        if switch_active and self._switch is not None:
-            self._draw_signal(camera, self._switch, (16, 67, 66), 1.7)
+        for tile in active_switches:
+            self._draw_signal(camera, tile, (16, 67, 66), 1.7)
 
     def _draw_signal(
         self, camera: Camera, tile: tuple[int, int], color: tuple[int, int, int], size: float

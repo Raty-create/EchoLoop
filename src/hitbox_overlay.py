@@ -13,6 +13,7 @@ from entities.player import Player
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
 from stages.stage3 import Stage3
+from stages.stage4 import Stage4
 from stages.tile_map import TileMap
 from systems.collision import AABB
 
@@ -29,10 +30,13 @@ def draw_hitboxes(stage: Stage1 | Stage2, player: Player, camera: Camera) -> Non
     """Show the stage's current solid tiles, trigger ranges, and actor hitboxes."""
     sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, sdl.SDL_BLENDMODE_BLEND)
     try:
-        door_open = stage.door_open if isinstance(stage, (Stage2, Stage3)) else False
+        door_open = stage.door_open if isinstance(stage, (Stage2, Stage3, Stage4)) else False
         _draw_solids(stage.tile_map, door_open, camera)
         _draw_interactions(stage, camera)
         if isinstance(stage, Stage2):
+            clones = stage.clones
+        elif isinstance(stage, Stage4):
+            _draw_box(stage.wall.bounds, camera, STRUCTURE_COLOR)
             clones = stage.clones
         elif isinstance(stage, Stage3):
             _draw_box(stage.trap.bounds, camera, DANGER_COLOR)
@@ -69,6 +73,9 @@ def _draw_interactions(stage: Stage1 | Stage2, camera: Camera) -> None:
         _draw_box(stage.tile_map.exit_bounds, camera, INTERACTION_COLOR)
     if isinstance(stage, (Stage2, Stage3)):
         _draw_box(stage.switch_bounds, camera, INTERACTION_COLOR)
+    elif isinstance(stage, Stage4):
+        for bounds in stage.switch_bounds:
+            _draw_box(bounds, camera, INTERACTION_COLOR)
 
 
 def _draw_box(bounds: AABB, camera: Camera, color: Color) -> None:

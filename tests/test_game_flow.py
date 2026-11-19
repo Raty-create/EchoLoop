@@ -157,7 +157,7 @@ class GameFlowTests(unittest.TestCase):
                 self.assertFalse(main.stage.door_open)
 
     @patch.object(main, "play_awakening_warning")
-    def test_continuous_play_from_stage1_to_stage3_clear(self, play_warning) -> None:
+    def test_continuous_play_from_stage1_to_stage4_clear(self, play_warning) -> None:
         self._step(5, pico2d.SDLK_DOWN)
         self._step(50, pico2d.SDLK_LEFT)
         self._step(210, pico2d.SDLK_RIGHT)
@@ -204,9 +204,45 @@ class GameFlowTests(unittest.TestCase):
         self._step(40, pico2d.SDLK_RIGHT)
         self._step(80, pico2d.SDLK_UP)
         self.assertTrue(main.stage.is_complete)
-        main.update(1 / 60)
         self.assertEqual(Hud.status(3, main.stage).title, "STAGE 3 CLEAR")
+        self._verify_stage_transition(4)
+
+        self._step(1, pico2d.SDLK_UP)
+        self._step(20, pico2d.SDLK_RIGHT)
+        self._step(20, pico2d.SDLK_DOWN)
+        self._key(pico2d.SDLK_SPACE)
+        self._key(pico2d.SDLK_RETURN)
+        self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
+        self.assertIn("기록 2/2", Hud.status(4, main.stage).title)
+        self._step(1, pico2d.SDLK_UP)
+        self._step(110, pico2d.SDLK_RIGHT)
+        self._step(20, pico2d.SDLK_DOWN)
+        self._key(pico2d.SDLK_SPACE)
+        self._key(pico2d.SDLK_RETURN)
+        self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
+        self.assertIn("재생 2/2", Hud.status(4, main.stage).title)
+        self._step(1, pico2d.SDLK_UP)
+        self._step(220, pico2d.SDLK_RIGHT)
+        self.assertTrue(main.stage.is_complete)
+        self.assertEqual(Hud.status(4, main.stage).title, "STAGE 4 CLEAR")
         self.assertIsNone(main.fade_remaining)
+
+    @patch.object(main, "play_awakening_warning")
+    def test_stage4_echo_awakening_and_failure_reset(self, play_warning) -> None:
+        main.load_stage(4)
+        self._step(1)
+        self._key(pico2d.SDLK_RETURN)
+        self._step(14 * 60)
+        play_warning.assert_called_once()
+        self._step(60)
+        self.assertIsNotNone(main.stage.failure_reason)
+        self.assertEqual(main.player.state, PlayerState.DEAD)
+
+        self._step(main.stage.FAILURE_DISPLAY_FRAMES)
+        self.assertEqual(main.stage_number, 4)
+        self.assertIsNone(main.stage.failure_reason)
+        self.assertEqual(main.stage.clones, [])
+        self.assertFalse(main.stage.wall.is_open)
 
     def test_stage3_failure_automatically_restarts_the_recording_round(self) -> None:
         main.load_stage(3)

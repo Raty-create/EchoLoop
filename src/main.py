@@ -19,6 +19,7 @@ from stage_lighting import StageLighting
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
 from stages.stage3 import Stage3
+from stages.stage4 import Stage4
 from stages.tile_map import TileMap
 from systems.collision import AABB
 from systems.input_recorder import LOGIC_FPS
@@ -37,6 +38,7 @@ STAGES = {
     1: (Stage1, "test_map.txt", (255, 255, 255)),
     2: (Stage2, "stage2_map.txt", (255, 247, 224)),
     3: (Stage3, "stage3_map.txt", (234, 249, 255)),
+    4: (Stage4, "stage4_map.txt", (247, 247, 226)),
 }
 WARNING_SOUND_PATH = STAGES_PATH.parents[1] / "assets" / "awakening_warning.wav"
 warning_sound: pico2d.Wav | None = None
@@ -54,6 +56,8 @@ show_hitboxes = False
 
 def intersects_solid(bounds: AABB) -> bool:
     """Use the active stage's door state for player collision."""
+    if isinstance(stage, Stage4):
+        return stage.intersects_solid(bounds)
     return stage_map.intersects_solid(bounds, getattr(stage, "door_open", False))
 
 
@@ -107,7 +111,7 @@ def restart_stage() -> None:
 
 def finish_recording() -> bool:
     """Create an echo from the current recording and restart the round."""
-    if stage.is_complete or not isinstance(stage, (Stage2, Stage3)):
+    if stage.is_complete or not isinstance(stage, (Stage2, Stage3, Stage4)):
         return False
     if not stage.finish_recording(player):
         return False
@@ -177,7 +181,7 @@ def update(delta_time: float) -> None:
         return
     if stage.is_complete:
         return
-    if isinstance(stage, Stage3) and stage.failure_reason is not None:
+    if isinstance(stage, (Stage3, Stage4)) and stage.failure_reason is not None:
         player.update(delta_time)
         stage.update(player, delta_time)
         if stage.restart_ready:
@@ -186,20 +190,21 @@ def update(delta_time: float) -> None:
 
     previous_position = player.x, player.y
     player.update(delta_time)
-    if isinstance(stage, (Stage2, Stage3)):
+    if isinstance(stage, (Stage2, Stage3, Stage4)):
         stage.record_frame(
             player.pressed_keys,
             player.is_interacting,
             moved=(player.x, player.y) != previous_position,
         )
     stage.update(player, delta_time)
-    if (
-        isinstance(stage, Stage3)
-        and stage.failure_reason is None
-        and stage.clone is not None
-        and stage.clone.clone_state is CloneState.WARNING
-        and stage.clone.remaining_awakening_seconds == 1.0
-    ):
+    if isinstance(stage, Stage4) and stage.failure_reason is None:
+        awakening_clones = stage.clones
+    elif isinstance(stage, Stage3) and stage.failure_reason is None and stage.clone is not None:
+        awakening_clones = (stage.clone,)
+    else:
+        awakening_clones = ()
+    if any(clone.clone_state is CloneState.WARNING and clone.remaining_awakening_seconds == 1
+           for clone in awakening_clones):
         play_awakening_warning()
     camera.follow(player.x, player.y)
     if stage.is_complete and stage_number + 1 in STAGES:
@@ -233,10 +238,15 @@ def render() -> None:
             )
             stage.draw(camera=camera)
             player.draw(camera)
+            active_switches = ()
+            if isinstance(stage, Stage4):
+                active_switches = stage.active_switches
+            elif isinstance(stage, (Stage2, Stage3)) and stage.switch_active:
+                active_switches = (stage.switch_position,)
             stage_lighting.draw(
                 camera, key_visible=not stage.has_key,
                 exit_unlocked=stage.has_key if isinstance(stage, Stage2) else stage.exit_unlocked,
-                switch_active=getattr(stage, "switch_active", False),
+                active_switches=active_switches,
             )
             if show_hitboxes:
                 draw_hitboxes(stage, player, camera)
