@@ -161,6 +161,10 @@ class TileMap:
     def exit_elapsed(self) -> float:
         return self._exit_elapsed
 
+    @property
+    def environment_elapsed(self) -> float:
+        return self._environment_elapsed
+
     def player_start_position(self) -> tuple[float, float]:
         """Return the player start in the game's bottom-left coordinate system."""
         column, row = self.player_start

@@ -13,7 +13,8 @@ from camera import Camera
 from entities.player import PlayerState
 from exit_art import EXIT_COLORS, exit_light_strength
 from light_texture import make_light_texture, soft_glow_texture
-from point_light import Occluder, PointLight
+from point_light import Occluder, PointLight, ShadowCaster
+from shadow_shapes import ActorShadow
 from stages.tile_map import TileMap
 from systems.collision import centered_bounds
 from wall_lanterns import WallLanterns
@@ -77,6 +78,7 @@ class StageLighting:
     """Bake a small world-space light map once per loaded stage."""
 
     SAMPLE_SIZE = 8
+
     def __init__(self, number: int, tile_map: TileMap) -> None:
         self._number = number
         self._map = tile_map
@@ -96,15 +98,18 @@ class StageLighting:
                                       static_casters, reach=96, strength=0.54)
 
     def draw_point_lights(self, camera: Camera, layer: WorldLayer) -> None:
-        casters = list(layer.gate_occluders)
+        casters: list[ShadowCaster] = list(layer.gate_occluders)
         for actor in layer.actors:
             left, right, bottom, top = actor.collision_bounds
             x, y = (left + right) / 2, (bottom + top) / 2
-            footprint = centered_bounds(x, y, (right - left) * 0.36, (top - bottom) * 0.40)
-            height = 0.24 if actor.state is PlayerState.DEAD else 0.68
-            casters.append(Occluder(footprint, actor.RENDER_SIZE * height))
+            if actor.state is PlayerState.DEAD:
+                footprint = centered_bounds(x, y, (right - left) * 0.41, (top - bottom) * 0.42)
+                casters.append(Occluder(footprint, actor.RENDER_SIZE * 0.24))
+            else:
+                casters.append(ActorShadow(x, y, actor.RENDER_SIZE / 48, actor.shadow_step,
+                                           actor.state is PlayerState.INTERACT))
         moving = tuple(casters)
-        self._lanterns.draw(camera, layer, moving)
+        self._lanterns.draw(camera, layer, moving, self._map.environment_elapsed)
         elapsed = self._map.exit_elapsed
         strength = exit_light_strength(elapsed) * (0.93 + 0.07 * math.sin(2.5 * elapsed))
         self._exit_light.draw(camera, moving, strength)

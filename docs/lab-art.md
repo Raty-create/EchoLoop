@@ -4,7 +4,16 @@
 
 내장 ImageGen으로 [벽 랜턴 아틀라스](../assets/lab_wall_lanterns.png)를 만들었습니다. 실험동의 법랑 벽등, 기록 보관소의 황동 랜턴, 냉각실의 청록 방수등, 공방의 보호망 작업등, 물류 구역의 복숭아빛 격자등, 코어실의 연보라 차폐등을 사용합니다. 노출된 벽 앞면에 달고 빛은 등 주변과 그 아래 바닥에 따로 그립니다.
 
-랜턴과 열린 출구는 위치와 높이를 가진 점광원입니다. 벽과 고정 설비의 바닥 그림자는 광원별로 한 번 계산해 저장합니다. 플레이어, 분신, 스위치 문은 광원 범위에 들어왔을 때만 움직이는 그림자에 반영합니다. 광원별로 가려진 빛만 줄이며, 광원의 세 지점에서 그림자를 계산해 가장자리를 부드럽게 만듭니다. 캐릭터 발밑에는 약한 접촉 그림자를 그립니다.
+랜턴과 열린 출구는 위치와 높이를 가진 광원입니다. 벽과 고정 설비의 바닥 그림자는 광원별로 한 번 계산해 저장합니다. 플레이어, 분신, 스위치 문은 광원 범위에 들어왔을 때만 움직이는 그림자에 반영합니다. 캐릭터는 머리·몸통·다리의 외곽선을 바닥에 투영하고 걸음 주기에 맞춰 발의 위치를 바꿉니다. 발밑에는 약한 접촉 그림자를 그립니다. 광원의 다섯 지점에서 투영하면 발 가까이에서는 윤곽이 모이고, 멀리 떨어진 그림자 끝에서는 퍼집니다.
+
+냉각실의 두 환기팬은 화면에 그리는 날개와 투영하는 그림자에 같은 각도를 사용합니다. [환기팬 금속 프레임](../assets/lab_vent_fan.png)은 내장 ImageGen으로 만들었습니다.
+
+<details>
+<summary>환기팬 프레임 생성 프롬프트</summary>
+
+> Use case: stylized-concept. One original compact industrial ventilation fan housing sprite for EchoLoop, a low-top-down pixel-art time lab. Genuine transparent RGBA with generous empty outer margins. North-up orthographic, front-facing with a tiny visible top lip, roughly square, housing only. Squared dark graphite and blue-petrol steel flange with four large restrained corner fasteners, a round wide shallow recessed circular fan chamber covering most of the center with concentric worn steel rings. The central chamber should be completely empty and smoothly dark charcoal, so separately animated blades can be composited inside it. No blade, grille, safety cross, turbine, motor axle, text, letters, labels, glow, floor or shadows outside the silhouette. Moody and hand-shaped industrial pixel clusters, legible at 27 by 27 game pixels, matches an underground coolant plant or turbine room.
+
+</details>
 
 <details>
 <summary>벽 랜턴 생성 프롬프트</summary>

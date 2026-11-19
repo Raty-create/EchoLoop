@@ -10,7 +10,8 @@ import pico2d.pico2d as sdl
 
 from camera import Camera
 from light_texture import soft_glow_texture
-from point_light import Occluder, PointLight
+from point_light import Occluder, PointLight, ShadowCaster
+from vent_fan import COOLANT_FAN_MOUNTS, VentFan, fan_angle, rotating_fan_shadow
 from world_layer import WorldLayer
 
 if TYPE_CHECKING:
@@ -58,24 +59,33 @@ class WallLanterns:
         self._height = HEIGHTS[style]
         self._tint = LIGHT_TINTS[style]
         self._scale = tile_map.tile_size / 40
-        mounts = [tile_map.position_for_tile(tile) for tile in mounted_lantern_tiles(number, tile_map)]
+        mounts = [
+            (*tile_map.position_for_tile(tile), number == 3 and tile in COOLANT_FAN_MOUNTS)
+            for tile in mounted_lantern_tiles(number, tile_map)
+        ]
         # Leave the central hinge clear while lighting the moving leaf from its side.
         for marker in (tile_map.DOOR, tile_map.SLIDING_WALL):
             for column, row in tile_map._find_tiles(marker):
                 if row > 0 and tile_map.rows[row - 1][column] == tile_map.WALL:
                     x, y = tile_map.position_for_tile((column, row - 1))
-                    mounts.append((x - 13 * self._scale, y))
+                    mounts.append((x - 13 * self._scale, y, False))
         self._lights = tuple(
-            (x, y, PointLight(x, y - 21 * self._scale, self._scale, self._tint, static_casters))
-            for x, y in mounts
+            (x, y, is_fan, PointLight(x, y - 21 * self._scale, self._scale, self._tint,
+                                      static_casters, lens_radius=3.0 if is_fan else 7.5))
+            for x, y, is_fan in mounts
         )
+        self._fan = VentFan() if number == 3 else None
         self._atlas: pico2d.Image | None = None
         self._glow: pico2d.Image | None = None
 
-    def draw(self, camera: Camera, layer: WorldLayer, casters: tuple[Occluder, ...]) -> None:
+    def draw(
+        self, camera: Camera, layer: WorldLayer, casters: tuple[ShadowCaster, ...], elapsed: float,
+    ) -> None:
         s = self._scale
-        for x, y, light in self._lights:
-            light.draw(camera, casters)
+        for x, y, is_fan, light in self._lights:
+            angle = fan_angle(elapsed, x / (90 * s)) if is_fan else 0.0
+            local = casters + (rotating_fan_shadow(x, y - 21 * s, s, angle),) if is_fan else casters
+            light.draw(camera, local)
             screen_x, screen_y = camera.world_to_screen(x, y)
             if not (-49 * s <= screen_x <= camera.viewport_width + 49 * s
                     and -10 * s <= screen_y <= camera.playfield_height + 29 * s):
@@ -84,7 +94,10 @@ class WallLanterns:
                 self._atlas = pico2d.load_image(str(LANTERN_ATLAS_PATH))
                 self._glow = soft_glow_texture(falloff=2.2)
                 sdl.SDL_SetTextureColorMod(self._glow.texture, *self._tint)
-            layer.add(y - 20.5 * s, self._draw_mount, screen_x, screen_y - 10 * s)
+            if is_fan:
+                layer.add(y - 20.5 * s, self._draw_fan_mount, screen_x, screen_y - 10 * s, angle)
+            else:
+                layer.add(y - 20.5 * s, self._draw_mount, screen_x, screen_y - 10 * s)
 
     def _draw_mount(self, x: float, y: float) -> None:
         s = self._scale
@@ -95,3 +108,12 @@ class WallLanterns:
         self._atlas.clip_draw(*self._region, x, y, width, height)
         self._glow.opacify(0.18)
         self._glow.draw(x, y - s, width * 0.9, height * 0.72)
+
+    def _draw_fan_mount(self, x: float, y: float, angle: float) -> None:
+        s = self._scale
+        self._glow.opacify(0.26)
+        self._glow.draw(x, y - 4 * s, 45 * s, 36 * s)
+        self._fan.draw_housing(x, y, s)
+        self._glow.opacify(0.37)
+        self._glow.draw(x, y, 22 * s, 22 * s)
+        self._fan.draw_blades(x, y, s, angle)

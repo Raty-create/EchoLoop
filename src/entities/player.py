@@ -182,6 +182,17 @@ class Player:
         """Return the current movement keys as an immutable snapshot."""
         return frozenset(self._pressed_keys)
 
+    @property
+    def shadow_step(self) -> tuple[float, float]:
+        """Foot displacement synchronized to the character's walk cycle."""
+        if self.state is not PlayerState.MOVE:
+            return 0.0, 0.0
+        frame = self._animation_frame + self._animation_time * self.ANIMATION_FPS
+        swing = math.sin(math.tau * frame / self.STATE_FRAME_COUNTS[PlayerState.MOVE])
+        angle = -math.pi / 2 - self.direction.value * math.tau / 8
+        distance = swing * self.RENDER_SIZE / 10
+        return distance * math.cos(angle), distance * math.sin(angle)
+
     def move_to(self, x: float, y: float) -> None:
         """Teleport the player, used when a new stage round starts."""
         self.x = x
