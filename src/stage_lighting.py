@@ -70,12 +70,25 @@ class StageLighting:
     """Bake a small world-space light map once per loaded stage."""
 
     SAMPLE_SIZE = 8
+    # Samples run back toward a light above and to the left of the walls.
+    SHADOW_SAMPLES = ((0.18, 0.24, 112), (0.38, 0.48, 74), (0.58, 0.72, 38))
 
     def __init__(self, number: int, tile_map: TileMap) -> None:
         self._number = number
         self._map = tile_map
-        self._textures: tuple[pico2d.Image, pico2d.Image] | None = None
+        self._textures: tuple[pico2d.Image, pico2d.Image, pico2d.Image] | None = None
         self._signal: pico2d.Image | None = None
+
+    def draw_floor_shadows(self, camera: Camera) -> None:
+        if self._textures is None:
+            self._textures = self._bake()
+        self._draw_world_texture(self._textures[0], camera)
+
+    def _draw_world_texture(self, texture: pico2d.Image, camera: Camera) -> None:
+        width = self._map.width * self._map.tile_size
+        height = self._map.height * self._map.tile_size
+        x, y = camera.world_to_screen(width / 2, height / 2)
+        texture.draw(x, y, width, height)
 
     def draw(
         self, camera: Camera, *, key_visible: bool, exit_unlocked: bool,
@@ -83,11 +96,8 @@ class StageLighting:
     ) -> None:
         if self._textures is None:
             self._textures = self._bake()
-        width = self._map.width * self._map.tile_size
-        height = self._map.height * self._map.tile_size
-        x, y = camera.world_to_screen(width / 2, height / 2)
-        for texture in self._textures:
-            texture.draw(x, y, width, height)
+        for texture in self._textures[1:]:
+            self._draw_world_texture(texture, camera)
         if self._signal is None:
             self._signal = self._bake_signal()
         if key_visible:
@@ -117,13 +127,14 @@ class StageLighting:
                 pixels[offset:offset + 4] = (255, 255, 255, opacity)
         return self._make_texture(size, size, pixels, sdl.SDL_BLENDMODE_ADD)
 
-    def _bake(self) -> tuple[pico2d.Image, pico2d.Image]:
+    def _bake(self) -> tuple[pico2d.Image, pico2d.Image, pico2d.Image]:
         tile_map = self._map
         width = math.ceil(tile_map.width * tile_map.tile_size / self.SAMPLE_SIZE)
         height = math.ceil(tile_map.height * tile_map.tile_size / self.SAMPLE_SIZE)
         ambient, pools = LIGHTING[self._number]
         pixels = (ctypes.c_ubyte * (width * height * 4))()
         glow = (ctypes.c_ubyte * (width * height * 4))()
+        shadows = (ctypes.c_ubyte * (width * height * 4))()
         for row in range(height):
             map_y = (row + 0.5) * tile_map.height / height - 0.5
             for column in range(width):
@@ -138,15 +149,31 @@ class StageLighting:
                                 light[channel], round(ambient[channel] + (value - ambient[channel]) * weight)
                             )
                 offset = (row * width + column) * 4
+                shadows[offset:offset + 4] = (9, 15, 29, self._shadow_opacity(map_x, map_y))
                 pixels[offset:offset + 4] = (*light, 255)
                 glow[offset:offset + 4] = (
                     *(round((value - base) * 0.23) for value, base in zip(light, ambient)), 255,
                 )
 
         return (
+            self._make_texture(width, height, shadows, sdl.SDL_BLENDMODE_BLEND),
             self._make_texture(width, height, pixels, sdl.SDL_BLENDMODE_MOD),
             self._make_texture(width, height, glow, sdl.SDL_BLENDMODE_ADD),
         )
+
+    def _shadow_opacity(self, map_x: float, map_y: float) -> int:
+        column = math.floor(map_x + 0.5)
+        row = math.floor(map_y + 0.5)
+        tile_map = self._map
+        if tile_map.rows[row][column] == tile_map.WALL:
+            return 0
+        for offset_x, offset_y, opacity in self.SHADOW_SAMPLES:
+            source_column = math.floor(map_x + 0.5 - offset_x)
+            source_row = math.floor(map_y + 0.5 - offset_y)
+            if (source_column >= 0 and source_row >= 0
+                    and tile_map.rows[source_row][source_column] == tile_map.WALL):
+                return opacity
+        return 0
 
     @staticmethod
     def _make_texture(

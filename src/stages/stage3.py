@@ -10,6 +10,7 @@ from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 from systems.collision import AABB
 from systems.input_recorder import InputRecorder, LOGIC_FPS
+from world_layer import WorldLayer
 
 
 class Stage3(Stage1):
@@ -117,14 +118,18 @@ class Stage3(Stage1):
     def _intersects_solid(self, bounds: AABB) -> bool:
         return self.tile_map.intersects_solid(bounds, self.door_open)
 
-    def draw(self, camera: Camera | None = None) -> None:
+    def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
         self.tile_map.draw(
             key_collected=self.has_key,
             exit_unlocked=self.exit_unlocked,
             door_open=self.door_open,
             switch_active=self.switch_active,
             camera=camera,
+            layer=layer,
         )
         self.trap.draw(camera)
         if self.clone is not None:
-            self.clone.draw(camera)
+            if layer is None:
+                self.clone.draw(camera)
+            else:
+                layer.actor(self.clone, camera)

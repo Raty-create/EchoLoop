@@ -1,5 +1,20 @@
 # EchoLoop 환경 아트
 
+## 벽 높이와 원근 레이어
+
+스테이지 1~6의 벽은 상판과 남쪽 전면을 나누어 그립니다. 벽과 설비, 플레이어, 분신은 각각 바닥에 닿는 위치에 따라 겹칩니다. 정적 벽의 그림자는 타일맵을 바탕으로 생성합니다.
+
+내장 ImageGen으로 [벽과 바닥 아틀라스](../assets/lab_depth_tiles.png)와 [시간 연구소 설비](../assets/lab_depth_equipment.png)를 생성했습니다. Graytail의 2.5D 원근과 조명은 시각적 방향을 잡는 데 참고했습니다. [Graytail Steam](https://store.steampowered.com/app/2888960/Graytail/) · [Concode 개발 일지](https://steamcommunity.com/app/2888960/announcements/)
+
+<details>
+<summary>벽과 설비 생성 프롬프트</summary>
+
+> Use case: stylized-concept. Production texture atlas for EchoLoop, an original low-top-down 2D pixel-art game about a brutalist underground time research station. EXACT layout: 3 columns by 2 rows of identical square cells, wide 3:2 aspect ratio, six cells fill the full canvas shore to shore without gutters, no grid outlines, labels, or borders. Top row three seamless square floor tiles: fine-grained worn dark slate teal terrazzo, same material with sparse ochre scratches, same material with a small recessed steel drainage strip. Same teal floor colors along all four edges across all three tiles. Bottom row from left: same teal floor, subtly shaded just at the north edge; a continuous wall upper cap of mineral blue-gray board-formed concrete with occasional irregular embedded steel, north-west lighting on wear and cracks, full-bleed; an uninterrupted SOUTH-FACING deep vertical wall facade with pale worn cap line, blue charcoal ribbed steel/concrete face, subtle warm oxidation, crisp cut horizontal edges, full-bleed. The facade is a wall texture, not a standalone block; it repeats horizontally. Ink-blue shadows, slate and pale cement, sparse warm ochre inlays. Polished authored pixel clusters, strong dark/light plane separation while avoiding noisy microtexturing. Legible and distinct at 40px per tile. Strict straight-on orthographic low top-down axis aligned textures with no diagonal isometric edges. No text, lettering, scenery, characters, margins, light bloom, or transparency.
+
+> Use case: stylized-concept. Production sprite atlas for EchoLoop, an original low top-down time-research facility. Exact 3 columns by 2 rows of equal square cells, one fully isolated prop per cell centered, generous transparent gutters, genuine transparent alpha background. Fixed north-up orthographic low-top-down 2.5D camera, tops visible and south-facing vertical sides clearly visible; no diagonal isometric diamonds, each prop casts no separate drop shadow, same north-west light. Original atmospheric, tightly authored 32-bit pixel art with legible silhouettes at 40–70 px. Worn deep navy steel, bone white enamel, tarnished copper, amber and dim cyan instruments. TOP ROW: one upright rack of stacked old oscilloscopes with amber glass; one compact ivory-and-copper transformer with ribbed housing and bent conduits; one upright graphite temporal diagnostic column with thin cyan glass. BOTTOM ROW: a shallow squat coolant manifold with pale ceramic pipes; two bundled copper cable coils and a service case; a small industrial rolling cabinet with slate panels and a warm indicator. Small intentional chunky pixel clusters, clear highlights, strong form and material separation. No dividers, floor tiles, scenes, logos, writing, other props, or text.
+
+</details>
+
 ## 지하 연구소 개편
 
 Graytail의 원근과 조명에서 공간감을 만드는 방식을 살펴봤습니다. EchoLoop는 2D 맵에 월드 좌표 기준 조명을 합성하고, 각 구역의 벽에 관측 장비·배전반·시간 동기화 코일을 배치합니다. [Graytail Steam](https://store.steampowered.com/app/2888960/Graytail/) · [Concode 개발 업데이트](https://steamcommunity.com/app/2888960/allnews/)

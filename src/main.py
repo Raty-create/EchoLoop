@@ -26,6 +26,7 @@ from stages.tile_map import TileMap
 from systems.collision import AABB
 from systems.input_recorder import LOGIC_FPS
 from title_screen import TitleScreen
+from world_layer import WorldLayer
 
 
 VIRTUAL_WIDTH = 800
@@ -240,8 +241,11 @@ def render() -> None:
                 0, 0, camera.viewport_width, camera.playfield_height,
                 14, 17, 25, filled=True,
             )
-            stage.draw(camera=camera)
-            player.draw(camera)
+            layer = WorldLayer()
+            stage.draw(camera, layer)
+            layer.actor(player, camera)
+            stage_lighting.draw_floor_shadows(camera)
+            layer.draw()
             active_switches = ()
             if isinstance(stage, Stage4):
                 active_switches = stage.active_switches

@@ -14,6 +14,7 @@ from lab_art import (
     draw_lab_fixture, draw_lab_landmark, draw_lab_object,
 )
 from systems.collision import AABB, centered_bounds
+from world_layer import WorldLayer
 
 
 class TileMap:
@@ -28,7 +29,7 @@ class TileMap:
     DOOR = "D"
     STAGE_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage1_tileset.png"
     STAGE2_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage2_tileset.png"
-    LAB_TILESET_PATH = STAGE_TILESET_PATH.with_name("lab_bunker.png")
+    LAB_TILESET_PATH = STAGE_TILESET_PATH.with_name("lab_depth_tiles.png")
     OBJECT_TILESET_PATH = LAB_OBJECTS_PATH
     TILESET_PATH = STAGE_TILESET_PATH
     TILESET_COLUMNS = 6
@@ -37,6 +38,7 @@ class TileMap:
     FLOOR_SHADOW = 3
     WALL_TOP = 4
     WALL_TOP_FRONT = 5
+    WALL_RISE = 0.38
     DOOR_CLOSED_HORIZONTAL = 0
     DOOR_OPEN_HORIZONTAL = 1
     DOOR_CLOSED_VERTICAL = 2
@@ -184,11 +186,13 @@ class TileMap:
         camera: Camera | None = None,
         *,
         active_switches: frozenset[tuple[int, int]] | None = None,
+        layer: WorldLayer | None = None,
     ) -> None:
         """Draw floor and stage objects."""
+        laboratory = self.stage_tileset_path == self.LAB_TILESET_PATH
         if self._stage_tileset is None:
             self._stage_tileset = pico2d.load_image(str(self.stage_tileset_path))
-            if self.stage_tileset_path == self.LAB_TILESET_PATH:
+            if laboratory:
                 sdl.SDL_SetTextureColorMod(self._stage_tileset.texture, *self.environment_tint)
                 self._lab_fixtures = pico2d.load_image(str(LAB_FIXTURES_PATH))
                 sdl.SDL_SetTextureColorMod(self._lab_fixtures.texture, 210, 240, 188)
@@ -199,6 +203,7 @@ class TileMap:
 
         first_col, last_col = 0, self.width
         first_row, last_row = 0, self.height
+        size = self.tile_size
         if camera is not None:
             first_col = max(0, math.floor(camera.x / self.tile_size))
             last_col = min(self.width, math.ceil((camera.x + camera.viewport_width) / self.tile_size))
@@ -206,12 +211,22 @@ class TileMap:
                 (camera.y + camera.playfield_height) / self.tile_size
             ))
             last_row = min(self.height, self.height - math.floor(camera.y / self.tile_size))
+            if laboratory:
+                # Raised sprites anchored just below the viewport can still be visible.
+                last_row = min(self.height, last_row + 2)
 
         for row in range(first_row, last_row):
             y = (self.height - row - 0.5) * self.tile_size
             for column in range(first_col, last_col):
                 tile = self.rows[row][column]
                 x = (column + 0.5) * self.tile_size
+                screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
+                if laboratory and tile == self.WALL:
+                    self._draw_tile(self.FLOOR_TILES[0], screen_x, screen_y)
+                    front = row + 1 == self.height or self.rows[row + 1][column] != self.WALL
+                    fixture = ((column * 19349663) ^ (row * 73856093)) % 29
+                    self._queue_wall(front, fixture, screen_x, screen_y, y, layer)
+                    continue
                 tile_index = self._tile_index(
                     column,
                     row,
@@ -221,10 +236,6 @@ class TileMap:
                     door_open,
                     switch_active if active_switches is None else (column, row) in active_switches,
                 )
-                if camera is None:
-                    screen_x, screen_y = x, y
-                else:
-                    screen_x, screen_y = camera.world_to_screen(x, y)
                 uses_object_tile = self._uses_object_tile(
                     tile, door_open, key_collected
                 )
@@ -234,29 +245,54 @@ class TileMap:
                         screen_x,
                         screen_y,
                     )
-                if uses_object_tile:
-                    self._draw_object_tile(tile_index, screen_x, screen_y)
+                    if layer is not None and tile == self.DOOR and not door_open:
+                        layer.add(y - size / 2, self._draw_object_tile, tile_index, screen_x, screen_y)
+                    else:
+                        self._draw_object_tile(tile_index, screen_x, screen_y)
                 else:
                     self._draw_tile(tile_index, screen_x, screen_y)
-                    if self._lab_fixtures is not None and tile_index == self.WALL_TOP:
-                        fixture = ((column * 19349663) ^ (row * 73856093)) % 29
-                        if fixture < 3:
-                            draw_lab_fixture(
-                                self._lab_fixtures, fixture, screen_x, screen_y, self.tile_size
-                            )
 
         if self._lab_landmarks is not None:
             for column, row, index in self.wall_landmarks:
+                if not (first_col - 1 <= column <= last_col and first_row <= row < last_row):
+                    continue
+                if not (0 <= column < self.width and self.rows[row][column] == self.WALL):
+                    continue
                 x, y = self.position_for_tile((column, row))
-                if camera is not None:
-                    x, y = camera.world_to_screen(x, y)
-                draw_lab_landmark(self._lab_landmarks, index, x, y, self.tile_size)
+                screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
+                args = (self._lab_landmarks, index, screen_x, screen_y, size)
+                if layer is None:
+                    draw_lab_landmark(*args)
+                else:
+                    layer.add(y - size / 2, draw_lab_landmark, *args)
 
-    def draw_wall_panel(self, x: float, y: float, camera: Camera | None = None) -> None:
+    def draw_wall_panel(
+        self, x: float, y: float, camera: Camera | None = None, layer: WorldLayer | None = None,
+    ) -> None:
         """Draw a movable panel after the base map has been rendered."""
-        if camera is not None:
-            x, y = camera.world_to_screen(x, y)
-        self._draw_tile(self.WALL_TOP, x, y)
+        screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
+        if self.stage_tileset_path != self.LAB_TILESET_PATH:
+            self._draw_tile(self.WALL_TOP, screen_x, screen_y)
+            return
+        self._queue_wall(True, None, screen_x, screen_y, y, layer)
+
+    def _queue_wall(
+        self, front: bool, fixture: int | None, x: float, y: float,
+        world_y: float, layer: WorldLayer | None,
+    ) -> None:
+        if layer is None:
+            self._draw_wall(front, fixture, x, y)
+        else:
+            layer.add(world_y - self.tile_size / 2, self._draw_wall, front, fixture, x, y)
+
+    def _draw_wall(self, front: bool, fixture: int | None, x: float, y: float) -> None:
+        size = self.tile_size
+        rise = round(size * self.WALL_RISE)
+        if front:
+            self._draw_lab_tile(self.WALL_TOP_FRONT, x, y - (size - rise) / 2, rise)
+        self._draw_lab_tile(self.WALL_TOP, x, y + rise, size)
+        if fixture is not None and fixture < 3:
+            draw_lab_fixture(self._lab_fixtures, fixture, x, y + rise, size)
 
     def _uses_object_tile(
         self, tile: str, door_open: bool, key_collected: bool = False
@@ -269,14 +305,7 @@ class TileMap:
 
     def _draw_tile(self, tile_index: int, x: float, y: float) -> None:
         if self.stage_tileset_path == self.LAB_TILESET_PATH:
-            cell = self._stage_tileset.w // 3
-            row, column = divmod(tile_index, 3)
-            source_height = 300 if tile_index == self.WALL_TOP else cell
-            self._stage_tileset.clip_draw(
-                column * cell, self._stage_tileset.h - row * cell - source_height,
-                cell, source_height,
-                x, y, self.tile_size, self.tile_size,
-            )
+            self._draw_lab_tile(tile_index, x, y, self.tile_size)
             return
         self._stage_tileset.clip_draw(
             tile_index * self.TILESET_TILE_SIZE,
@@ -287,6 +316,17 @@ class TileMap:
             y,
             self.tile_size,
             self.tile_size,
+        )
+
+    def _draw_lab_tile(self, tile_index: int, x: float, y: float, height: int) -> None:
+        cell_width = self._stage_tileset.w // 3
+        cell_height = self._stage_tileset.h // 2
+        row, column = divmod(tile_index, 3)
+        # Trim the narrow dividers in the source atlas.
+        inset = 3
+        self._stage_tileset.clip_draw(
+            column * cell_width + inset, (1 - row) * cell_height + inset,
+            cell_width - 2 * inset, cell_height - 2 * inset, x, y, self.tile_size, height,
         )
 
     def _draw_object_tile(self, tile_index: int, x: float, y: float) -> None:

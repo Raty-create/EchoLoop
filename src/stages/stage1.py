@@ -5,6 +5,7 @@ from __future__ import annotations
 from camera import Camera
 from entities.player import Player
 from stages.tile_map import TileMap
+from world_layer import WorldLayer
 
 
 class Stage1:
@@ -28,10 +29,11 @@ class Stage1:
     def exit_unlocked(self) -> bool:
         return self.has_key
 
-    def draw(self, camera: Camera | None = None) -> None:
+    def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
         """Draw stage 1 with its current objective state."""
         self.tile_map.draw(
             key_collected=self.has_key,
             exit_unlocked=self.exit_unlocked,
             camera=camera,
+            layer=layer,
         )

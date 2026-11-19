@@ -6,7 +6,7 @@ import pico2d
 
 LAB_OBJECTS_PATH = Path(__file__).parents[1] / "assets" / "lab_bunker_objects.png"
 LAB_FIXTURES_PATH = LAB_OBJECTS_PATH.with_name("lab_fixtures.png")
-LAB_LANDMARKS_PATH = LAB_OBJECTS_PATH.with_name("lab_bunker_landmarks.png")
+LAB_LANDMARKS_PATH = LAB_OBJECTS_PATH.with_name("lab_depth_equipment.png")
 
 # SDL source rectangles exclude the transparent gutters in the generated atlas.
 OBJECT_REGIONS = (
@@ -26,14 +26,18 @@ OBJECT_SIZES = (
 )
 
 FIXTURE_REGIONS = ((181, 180, 356, 365), (907, 180, 358, 365), (1636, 179, 357, 366))
-LANDMARK_REGIONS = ((26, 240, 667, 210), (755, 242, 662, 214), (1477, 251, 670, 232))
+LANDMARK_REGIONS = (
+    (130, 543, 263, 459), (554, 564, 433, 394), (1162, 543, 232, 462),
+    (38, 112, 447, 278), (546, 88, 437, 333), (1100, 65, 366, 364),
+)
+LANDMARK_HEIGHTS = (62, 52, 67, 38, 39, 45)
 WALL_LANDMARKS = {
-    1: ((9, 4, 0), (23, 15, 1)),
+    1: ((9, 4, 0), (10, 8, 3), (23, 15, 1), (22, 19, 2)),
     2: ((21, 4, 1), (6, 17, 0)),
-    3: ((7, 2, 0), (18, 4, 2), (3, 15, 1), (26, 16, 2)),
-    4: ((6, 3, 0), (14, 3, 1), (24, 13, 2)),
-    5: ((5, 11, 0), (13, 4, 1), (21, 11, 2), (29, 5, 0)),
-    6: ((6, 13, 0), (15, 3, 1), (23, 12, 2), (32, 13, 1)),
+    3: ((7, 2, 0), (18, 4, 2), (3, 15, 1), (26, 16, 5)),
+    4: ((6, 13, 3), (14, 13, 1), (24, 3, 2)),
+    5: ((5, 5, 0), (13, 12, 1), (21, 5, 3), (29, 11, 4)),
+    6: ((6, 5, 0), (15, 15, 1), (23, 6, 3), (32, 5, 2)),
 }
 
 
@@ -64,5 +68,5 @@ def draw_lab_fixture(atlas: pico2d.Image, index: int, x: float, y: float, tile_s
 
 def draw_lab_landmark(atlas: pico2d.Image, index: int, x: float, y: float, tile_size: int) -> None:
     region = LANDMARK_REGIONS[index]
-    width = tile_size * 2.75
-    atlas.clip_draw(*region, x, y, width, width * region[3] / region[2])
+    height = LANDMARK_HEIGHTS[index] * tile_size / 40
+    atlas.clip_draw(*region, x, y + height / 2, height * region[2] / region[3], height)

@@ -10,6 +10,7 @@ from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 from systems.collision import AABB
 from systems.input_recorder import InputRecorder, LOGIC_FPS
+from world_layer import WorldLayer
 
 
 class Stage4(Stage1):
@@ -115,18 +116,22 @@ class Stage4(Stage1):
         self.failure_reason = reason
         self._failure_frames_remaining = self.FAILURE_DISPLAY_FRAMES
 
-    def _draw_map(self, camera: Camera | None) -> None:
+    def _draw_map(self, camera: Camera | None, layer: WorldLayer | None) -> None:
         self.tile_map.draw(
             key_collected=self.has_key,
             exit_unlocked=self.exit_unlocked,
             door_open=self.door_open,
             active_switches=self.active_switches,
             camera=camera,
+            layer=layer,
         )
         for wall in self.walls:
-            self.tile_map.draw_wall_panel(wall.x, wall.y, camera)
+            self.tile_map.draw_wall_panel(wall.x, wall.y, camera, layer)
 
-    def draw(self, camera: Camera | None = None) -> None:
-        self._draw_map(camera)
+    def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
+        self._draw_map(camera, layer)
         for clone in self.clones:
-            clone.draw(camera)
+            if layer is None:
+                clone.draw(camera)
+            else:
+                layer.actor(clone, camera)

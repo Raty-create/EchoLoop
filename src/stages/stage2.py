@@ -8,6 +8,7 @@ from camera import Camera
 from entities.clone import Clone
 from entities.player import Player
 from stages.tile_map import TileMap
+from world_layer import WorldLayer
 from systems.collision import AABB
 from systems.input_recorder import InputRecorder
 
@@ -118,7 +119,7 @@ class Stage2:
         """Use the current door state for clone collision."""
         return self.tile_map.intersects_solid(bounds, self.door_open)
 
-    def draw(self, camera: Camera | None = None) -> None:
+    def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
         """Draw stage 2, its echoes, and its current objective state."""
         self.tile_map.draw(
             key_collected=self.has_key,
@@ -126,6 +127,10 @@ class Stage2:
             door_open=self.door_open,
             switch_active=self.switch_active,
             camera=camera,
+            layer=layer,
         )
         for clone in self.clones:
-            clone.draw(camera)
+            if layer is None:
+                clone.draw(camera)
+            else:
+                layer.actor(clone, camera)

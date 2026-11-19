@@ -9,6 +9,7 @@ from entities.trap import Trap
 from stages.stage5 import Stage5
 from stages.tile_map import TileMap
 from systems.input_recorder import LOGIC_FPS
+from world_layer import WorldLayer
 
 
 class Stage6(Stage5):
@@ -43,6 +44,6 @@ class Stage6(Stage5):
             self.echo_disarmed |= clone.clone_state is CloneState.CHASE
             clone.remove()
 
-    def _draw_map(self, camera: Camera | None) -> None:
-        super()._draw_map(camera)
+    def _draw_map(self, camera: Camera | None, layer: WorldLayer | None) -> None:
+        super()._draw_map(camera, layer)
         self.trap.draw(camera)
