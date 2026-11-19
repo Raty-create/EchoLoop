@@ -1,5 +1,16 @@
 # EchoLoop 환경 아트
 
+## 구역별 벽 랜턴
+
+내장 ImageGen으로 [벽 랜턴 아틀라스](../assets/lab_wall_lanterns.png)를 만들었습니다. 실험동의 법랑 벽등, 기록 보관소의 황동 랜턴, 냉각실의 청록 방수등, 공방의 보호망 작업등, 물류 구역의 복숭아빛 격자등, 코어실의 연보라 차폐등을 사용합니다. 노출된 벽 앞면에 달고 빛은 등 주변과 그 아래 바닥에 따로 그립니다.
+
+<details>
+<summary>벽 랜턴 생성 프롬프트</summary>
+
+> Use case: stylized-concept. Six original small WALL-MOUNTED LANTERN sprites for EchoLoop, a moody low-top-down 2D pixel-art underground time laboratory. A full-width landscape 3:2 component atlas consisting of exactly 3 columns by 2 rows of equal square cells. One complete sconce centered in each cell with 12 percent genuinely transparent RGBA gutter; no art beyond the six isolated props. Orthographic SOUTH facing front elevations, all upright, a very slight visible top mounting bevel, no perspective rotation. Readable coherent chunky pixel shapes at a target of 13–24 game pixels. Each light has a visible lit glass lens INSIDE its fixture, softly saturated and pale, with no glow outside the hardware silhouette. Top left: clinical pale sage and ivory enamel oblong wall light, frosted champagne-white lens. Top middle: dark aubergine archive antique brass rectangular lantern with honey amber lens and two rails. Top right: deep teal steel submarine-style watertight octagonal fixture with an aqua porthole and steel bars. Bottom left: olive steel workshop caged work light, muted honey-yellow glass with dark crossed protective grid, squat profile. Bottom middle: freight bulkhead wall light in worn russet and gray housing with ribbed warm peach lens and side hooks. Bottom right: graphite-blue ceramic reactor wall luminaire, compact rounded violet aperture flanked by cold indigo side fins, pale lilac center. Small purposeful utilitarian designs consistent with retro-industrial lab. No text, logo, wire trailing outside, background, ground, shadow, or unconnected highlights. Render crisp steel construction, strong silhouettes, restrained luminance.
+
+</details>
+
 ## 벽에 매립된 클리어 출구
 
 각 스테이지의 출구는 벽 앞에 있는 `E` 타일에 배치합니다. 열쇠를 얻으면 문짝 두 장이 양쪽으로 물러납니다. 스테이지 3과 6은 각성 분신을 함정으로 유인하는 조건까지 충족해야 열립니다. 문 안의 빛과 문턱 아래 바닥에 닿는 빛은 서서히 강해지고 서로 다른 속도로 움직입니다.

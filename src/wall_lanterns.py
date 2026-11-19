@@ -1,0 +1,88 @@
+"""Wall-mounted lanterns with local pools of light along the rooms below."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pico2d
+import pico2d.pico2d as sdl
+
+from camera import Camera
+from light_texture import soft_glow_texture
+from world_layer import WorldLayer
+
+if TYPE_CHECKING:
+    from stages.tile_map import TileMap
+
+
+LANTERN_ATLAS_PATH = Path(__file__).parents[1] / "assets" / "lab_wall_lanterns.png"
+# Authored mounts use the text map's top-left coordinates.
+LANTERN_TILES = {
+    1: ((5, 0), (19, 0), (8, 4), (12, 4), (8, 8), (12, 8), (24, 11), (26, 11),
+        (3, 16), (6, 16), (21, 19), (25, 19)),
+    2: ((6, 0), (24, 0), (4, 4), (9, 4), (3, 8), (9, 8), (21, 8), (24, 11),
+        (26, 11), (20, 16), (25, 16), (7, 19)),
+    3: ((5, 0), (20, 0), (8, 3), (31, 4), (33, 4), (18, 5), (28, 5), (2, 8),
+        (25, 12), (30, 12), (3, 16), (11, 17), (20, 17), (31, 19)),
+    4: ((6, 0), (16, 0), (25, 0), (6, 4), (14, 4), (4, 5), (17, 5), (22, 6),
+        (26, 7), (7, 14), (13, 14), (24, 14)),
+    5: ((6, 0), (23, 0), (32, 0), (13, 3), (4, 5), (20, 5), (7, 6), (32, 6),
+        (34, 6), (29, 12), (12, 13), (19, 13)),
+    6: ((5, 0), (16, 0), (25, 0), (32, 0), (15, 4), (4, 5), (9, 5), (18, 5),
+        (30, 5), (34, 5), (23, 6), (35, 11), (5, 14), (24, 14), (15, 16), (33, 16)),
+}
+REGIONS = (
+    (129, 547, 288, 422), (614, 547, 308, 422), (1080, 559, 365, 407),
+    (94, 57, 353, 399), (585, 57, 366, 399), (1084, 56, 356, 399),
+)
+HEIGHTS = (15, 20, 17, 16, 17, 16)
+LIGHT_TINTS = ((240, 215, 170), (232, 169, 109), (104, 211, 213),
+               (238, 198, 103), (246, 170, 116), (161, 154, 236))
+
+
+def mounted_lantern_tiles(number: int, tile_map: TileMap) -> tuple[tuple[int, int], ...]:
+    return tuple(
+        (column, row) for column, row in LANTERN_TILES[number]
+        if 0 <= column < tile_map.width and 0 <= row < tile_map.height - 1
+        and tile_map.rows[row][column] == tile_map.WALL
+        and tile_map.rows[row + 1][column] == tile_map.FLOOR
+    )
+
+
+class WallLanterns:
+    def __init__(self, number: int, tile_map: TileMap) -> None:
+        style = number - 1
+        self._mounts = tuple(tile_map.position_for_tile(tile) for tile in mounted_lantern_tiles(number, tile_map))
+        self._region = REGIONS[style]
+        self._height = HEIGHTS[style]
+        self._tint = LIGHT_TINTS[style]
+        self._scale = tile_map.tile_size / 40
+        self._atlas: pico2d.Image | None = None
+        self._glow: pico2d.Image | None = None
+
+    def draw(self, camera: Camera, layer: WorldLayer) -> None:
+        s = self._scale
+        for x, y in self._mounts:
+            screen_x, screen_y = camera.world_to_screen(x, y)
+            if not (-49 * s <= screen_x <= camera.viewport_width + 49 * s
+                    and -10 * s <= screen_y <= camera.playfield_height + 70 * s):
+                continue
+            if self._atlas is None:
+                self._atlas = pico2d.load_image(str(LANTERN_ATLAS_PATH))
+                self._glow = soft_glow_texture(falloff=2.2)
+                sdl.SDL_SetTextureColorMod(self._glow.texture, *self._tint)
+            # Cast onto the floor before the walls, props, and actors are drawn.
+            self._glow.opacify(0.31)
+            self._glow.draw(screen_x, screen_y - 35 * s, 98 * s, 69 * s)
+            layer.add(y - 20.5 * s, self._draw_mount, screen_x, screen_y - 10 * s)
+
+    def _draw_mount(self, x: float, y: float) -> None:
+        s = self._scale
+        self._glow.opacify(0.26)
+        self._glow.draw(x, y - 2 * s, 40 * s, 31 * s)
+        height = self._height * s
+        width = height * self._region[2] / self._region[3]
+        self._atlas.clip_draw(*self._region, x, y, width, height)
+        self._glow.opacify(0.18)
+        self._glow.draw(x, y - s, width * 0.9, height * 0.72)

@@ -14,6 +14,7 @@ from entities.player import PlayerState
 from hud import Hud
 from systems.input_recorder import InputFrame, Recording
 from title_screen import TitleScreen
+from wall_lanterns import LANTERN_TILES, mounted_lantern_tiles
 
 
 class GameFlowTests(unittest.TestCase):
@@ -130,6 +131,14 @@ class GameFlowTests(unittest.TestCase):
                 tile_map.update_exit(True, 1)
                 self._key(pico2d.SDLK_r)
                 self.assertEqual(tile_map.exit_elapsed, 0)
+
+    def test_lanterns_mount_on_exposed_walls_in_every_stage(self) -> None:
+        for stage_number in range(1, 7):
+            with self.subTest(stage=stage_number):
+                main.load_stage(stage_number)
+                mounts = mounted_lantern_tiles(stage_number, main.stage_map)
+                self.assertTrue(mounts)
+                self.assertEqual(mounts, LANTERN_TILES[stage_number])
 
     def test_enter_creates_echo_from_a_route_that_ends_away_from_the_switch(self) -> None:
         for number in (2, 3):

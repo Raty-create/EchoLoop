@@ -256,6 +256,7 @@ def render() -> None:
             stage.draw(camera, layer)
             layer.actor(player, camera)
             stage_lighting.draw_floor_shadows(camera)
+            stage_lighting.draw_wall_lanterns(camera, layer)
             stage_lighting.draw_exit_spill(camera)
             layer.draw()
             active_switches = ()

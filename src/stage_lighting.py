@@ -13,6 +13,8 @@ from camera import Camera
 from exit_art import EXIT_COLORS, exit_light_strength
 from light_texture import make_light_texture, soft_glow_texture
 from stages.tile_map import TileMap
+from wall_lanterns import WallLanterns
+from world_layer import WorldLayer
 
 
 # Ambient color and pools of light in map column/row coordinates.
@@ -80,11 +82,15 @@ class StageLighting:
         self._map = tile_map
         self._textures: tuple[pico2d.Image, pico2d.Image, pico2d.Image] | None = None
         self._signal: pico2d.Image | None = None
+        self._lanterns = WallLanterns(number, tile_map)
 
     def draw_floor_shadows(self, camera: Camera) -> None:
         if self._textures is None:
             self._textures = self._bake()
         self._draw_world_texture(self._textures[0], camera)
+
+    def draw_wall_lanterns(self, camera: Camera, layer: WorldLayer) -> None:
+        self._lanterns.draw(camera, layer)
 
     def _draw_world_texture(self, texture: pico2d.Image, camera: Camera) -> None:
         width = self._map.width * self._map.tile_size
