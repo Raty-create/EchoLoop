@@ -14,6 +14,7 @@ from stages.stage1 import Stage1
 from stages.stage2 import Stage2, Stage2Phase
 from stages.stage3 import Stage3
 from stages.stage4 import Stage4
+from stages.stage5 import Stage5
 from systems.input_recorder import BASE_AWAKENING_SECONDS, MIN_AWAKENING_SECONDS
 
 Color = tuple[int, int, int]
@@ -52,7 +53,7 @@ class Hud:
     def status(cls, stage_number: int, stage: Stage1 | Stage2) -> HudStatus:
         title = f"STAGE {stage_number}"
         if stage.is_complete:
-            hint = "Esc 키로 게임을 종료할 수 있습니다" if stage_number == 4 else (
+            hint = "Esc 키로 게임을 종료할 수 있습니다" if stage_number == 5 else (
                 f"스테이지 {stage_number + 1}로 이동합니다"
             )
             return HudStatus(f"{title} CLEAR", hint, cls.CLEAR_COLOR)
@@ -82,19 +83,21 @@ class Hud:
     def _stage4_status(cls, title: str, stage: Stage4) -> HudStatus:
         if stage.failure_reason is not None:
             return HudStatus(f"{title}  ·  실패", stage.failure_reason, cls.WARNING_COLOR)
-        hints = (
-            "첫 스위치에 Space를 기록하고 Enter로 저장하세요",
-            "이동 벽을 지나 두 번째 스위치에 Space를 기록하고 Enter로 저장하세요",
-            "두 분신이 길을 열면 열쇠를 챙겨 출구로 이동하세요",
-        )
-        hint = hints[len(stage.clones)]
+        count = len(stage.clones)
+        if stage.can_record:
+            hint = f"{count + 1}번째 스위치에서 Space를 누른 채 Enter로 저장하세요"
+            label = f"기록 {count + 1}/{stage.MAX_CLONES}"
+        else:
+            hint = "분신들이 길을 열면 열쇠를 챙겨 출구로 이동하세요"
+            label = f"재생 {count}/{stage.MAX_CLONES}"
         if any(clone.clone_state is CloneState.CHASE for clone in stage.clones):
             return HudStatus(f"{title}  ·  추격 중", hint, cls.WARNING_COLOR)
-        if not stage.clones:
-            return HudStatus(f"{title}  ·  기록 1/2", hint, cls.REPLAY_COLOR,
+        if not stage.clones or (stage.can_record and isinstance(stage, Stage5)):
+            color = (cls.WARNING_COLOR if any(clone.clone_state is CloneState.WARNING
+                                             for clone in stage.clones) else cls.REPLAY_COLOR)
+            return HudStatus(f"{title}  ·  {label}", hint, color,
                              ("예상 각성", stage.recorder.awakening_seconds))
         next_clone = min(stage.clones, key=lambda clone: clone.remaining_awakening_seconds)
-        label = "기록 2/2" if stage.can_record else "재생 2/2"
         color = cls.WARNING_COLOR if next_clone.clone_state is CloneState.WARNING else cls.REPLAY_COLOR
         return HudStatus(f"{title}  ·  {label}", hint, color,
                          ("첫 각성까지", next_clone.remaining_awakening_seconds))
@@ -165,13 +168,23 @@ class Hud:
         self._draw_label(key, key_left, top_line)
 
         title_right = key_left - self.PADDING
+        if isinstance(stage, Stage5) and not stage.is_complete and stage.failure_reason is None:
+            seconds = stage.remaining_seconds
+            color = self.WARNING_COLOR if seconds <= 5 else self.KEY_COLOR
+            clock_left = title_right - self.TIMER_WIDTH
+            clock = self._label("clock", f"제한 시간 {seconds:.1f}초", color)
+            self._draw_label(clock, clock_left, top_line, self.TIMER_WIDTH)
+            self._draw_gauge(clock_left, base + 28, self.TIMER_WIDTH,
+                             seconds / stage.TIME_LIMIT_SECONDS, color)
+            title_right = clock_left - self.PADDING
         if status.timer is not None:
             label, seconds = status.timer
             color = self._awakening_color(seconds)
             timer = self._label("timer", f"{label} {seconds:.1f}초", color)
             timer_left = title_right - self.TIMER_WIDTH
             self._draw_label(timer, timer_left, top_line, self.TIMER_WIDTH)
-            self._draw_gauge(timer_left, base + 28, self.TIMER_WIDTH, seconds, color)
+            self._draw_gauge(timer_left, base + 28, self.TIMER_WIDTH,
+                             seconds / BASE_AWAKENING_SECONDS, color)
             title_right = timer_left - self.PADDING
 
         title = self._label("title", status.title, status.color)
@@ -203,9 +216,9 @@ class Hud:
             label.draw(left + width / 2, y, width, label.h * width / label.w)
 
     @staticmethod
-    def _draw_gauge(x: int, y: int, width: int, seconds: float, color: Color) -> None:
+    def _draw_gauge(x: int, y: int, width: int, ratio: float, color: Color) -> None:
         pico2d.draw_rectangle(x, y, x + width, y + 2, 46, 61, 86, filled=True)
-        fill = round(width * seconds / BASE_AWAKENING_SECONDS)
+        fill = round(width * ratio)
         if fill > 0:
             pico2d.draw_rectangle(x, y, x + fill, y + 2, *color, filled=True)
 

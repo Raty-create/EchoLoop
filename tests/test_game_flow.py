@@ -92,6 +92,11 @@ class GameFlowTests(unittest.TestCase):
         main.update(1 / 60)
         self.assertIsNone(main.fade_remaining)
 
+    def _save_switch_recording(self) -> None:
+        self._key(pico2d.SDLK_SPACE)
+        self._key(pico2d.SDLK_RETURN)
+        self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
+
     def test_enter_creates_echo_from_a_route_that_ends_away_from_the_switch(self) -> None:
         for number in (2, 3):
             with self.subTest(stage=number):
@@ -157,7 +162,7 @@ class GameFlowTests(unittest.TestCase):
                 self.assertFalse(main.stage.door_open)
 
     @patch.object(main, "play_awakening_warning")
-    def test_continuous_play_from_stage1_to_stage4_clear(self, play_warning) -> None:
+    def test_continuous_play_from_stage1_to_stage5_clear(self, play_warning) -> None:
         self._step(5, pico2d.SDLK_DOWN)
         self._step(50, pico2d.SDLK_LEFT)
         self._step(210, pico2d.SDLK_RIGHT)
@@ -225,7 +230,57 @@ class GameFlowTests(unittest.TestCase):
         self._step(220, pico2d.SDLK_RIGHT)
         self.assertTrue(main.stage.is_complete)
         self.assertEqual(Hud.status(4, main.stage).title, "STAGE 4 CLEAR")
-        self.assertIsNone(main.fade_remaining)
+        self._verify_stage_transition(5)
+
+        # Each route starts from spawn. Row changes line up with the offset gates.
+        self._step(1, pico2d.SDLK_UP)
+        self._step(20, pico2d.SDLK_RIGHT)
+        self._step(20, pico2d.SDLK_DOWN)
+        self._save_switch_recording()
+        self.assertAlmostEqual(main.stage.remaining_seconds, 28 - 41 / 60)
+        self._step(1, pico2d.SDLK_UP)
+        self._step(100, pico2d.SDLK_RIGHT)
+        self._step(20, pico2d.SDLK_UP)
+        self._save_switch_recording()
+        self._step(1, pico2d.SDLK_UP)
+        self._step(100, pico2d.SDLK_RIGHT)
+        self._step(20, pico2d.SDLK_DOWN)
+        self._step(80, pico2d.SDLK_RIGHT)
+        self._save_switch_recording()
+
+        self.assertFalse(main.stage.can_record)
+        self.assertEqual([clone.recording.movement_frame_count for clone in main.stage.clones],
+                         [41, 121, 201])
+        self.assertIn("재생 3/3", Hud.status(5, main.stage).title)
+        self._step(1, pico2d.SDLK_UP)
+        self._step(100, pico2d.SDLK_RIGHT)
+        self._step(20, pico2d.SDLK_DOWN)
+        self._step(80, pico2d.SDLK_RIGHT)
+        self._step(1)
+        self.assertEqual(len(main.stage.active_switches), 3)
+        self.assertTrue(all(wall.is_open for wall in main.stage.walls))
+        self.assertTrue(main.stage.door_open)
+        self.assertFalse(main.stage.has_key)
+        self._step(30, pico2d.SDLK_UP)
+        self._step(120, pico2d.SDLK_RIGHT)
+        self.assertTrue(main.stage.is_complete)
+        self.assertGreater(main.stage.remaining_seconds, 0)
+        self.assertEqual(Hud.status(5, main.stage).title, "STAGE 5 CLEAR")
+
+    def test_stage5_time_limit_restarts_from_the_first_round(self) -> None:
+        main.load_stage(5)
+        self._step(28 * 60 - 1)
+        self.assertAlmostEqual(main.stage.remaining_seconds, 1 / 60)
+        self.assertIsNone(main.stage.failure_reason)
+        self._step(1)
+        self.assertEqual(main.stage.remaining_seconds, 0)
+        self.assertIn("제한 시간", main.stage.failure_reason)
+        self.assertEqual(main.player.state, PlayerState.DEAD)
+        self._step(main.stage.FAILURE_DISPLAY_FRAMES)
+        self.assertEqual(main.stage_number, 5)
+        self.assertEqual(main.stage.remaining_seconds, 28)
+        self.assertEqual(main.stage.clones, [])
+        self.assertIsNone(main.stage.failure_reason)
 
     @patch.object(main, "play_awakening_warning")
     def test_stage4_echo_awakening_and_failure_reset(self, play_warning) -> None:
