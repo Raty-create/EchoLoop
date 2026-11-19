@@ -1,5 +1,18 @@
 # EchoLoop 환경 아트
 
+## 벽에 매립된 클리어 출구
+
+각 스테이지의 출구는 벽 앞에 있는 `E` 타일에 배치합니다. 열쇠를 얻으면 문짝 두 장이 양쪽으로 물러납니다. 스테이지 3과 6은 각성 분신을 함정으로 유인하는 조건까지 충족해야 열립니다. 문 안의 빛과 문턱 아래 바닥에 닿는 빛은 서서히 강해지고 서로 다른 속도로 움직입니다.
+
+내장 ImageGen으로 [벽 출구 아틀라스](../assets/lab_wall_exits.png)를 만들었습니다. 법랑 자동문, 황동 모서리 문, 팔각 방수문, 공방 보강문, 화물 도크 문, 원형 차폐문 순서입니다.
+
+<details>
+<summary>벽 출구 생성 프롬프트</summary>
+
+> Use case: stylized-concept. Original production sprite atlas for EchoLoop, a low top-down underground time-research laboratory pixel-art game. EXACT 3 columns by 2 rows of six square cells, wide 3:2 canvas, one centered enclosed wall-mounted exit DOOR in each cell, complete isolated silhouettes, ample 8–10 percent genuinely transparent RGBA gutter on all sides; no floor strips, background or drop shadows. Consistent straight-on SOUTH facing front elevations, with a small visible shallow top rim, straight edges and no vanishing point. All six doors are CLOSED, with a clearly identifiable centered box-shaped moving double door slab, two panels meeting at a vertical seam. The interior moving panel is straight rectangular and relatively narrow, approximately middle 53 percent of the whole sprite in width and 70 percent in height. Give each door unique enclosing frame silhouette and materials, retain a crisp dark panel/outer frame seam so the panel can be independently animated at 48–64 game pixels. TOP LEFT: cleanroom square automatic double door, pale warm gray enamel, desaturated green reeds and dark glass viewing slits. TOP MIDDLE: records archive door, chamfered upper corners of outer frame, dark plum powder-coated steel and distinctive brass corner fixtures. TOP RIGHT: coolant plant bulkhead, large octagonal outer frame in oxidized deep petrol teal blue steel, bolts, ribbed gasket and simple dark metal slab. BOTTOM LEFT: maintenance workshop gate, open industrial A-frame gussets forming a square silhouette, olive forged steel and muted yellow bracing, ribbed central moving slab. BOTTOM MIDDLE: freight dock portal with a broad raised gray lintel flanked by rust red corrugated frame shoulders, worn warm metal shipping doors, pale kick strips. BOTTOM RIGHT: a reactor containment door with a circular heavy indigo-blue ring BEHIND a rectangular graphite moving slab, luminous-looking violet ceramic inlay built into the ring but NO emitted glow. Premium hand-shaped pixel clusters, controlled material texture, strong readable forms under top-left light. No writing, text, logos, labels, people, scenery, other props or gutters colored in.
+
+</details>
+
 ## 스테이지별 연구소 구역
 
 | 스테이지 | 구역 | 환경 연출 |

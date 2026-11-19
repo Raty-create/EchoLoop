@@ -28,6 +28,7 @@ class Stage2:
 
     def __init__(self, tile_map: TileMap) -> None:
         self.tile_map = tile_map
+        self.tile_map.update_exit(False)
         self.has_key = False
         self.is_complete = False
         switches = tile_map._find_tiles(tile_map.SWITCH)
@@ -82,6 +83,7 @@ class Stage2:
         self.switch_active = False
         self.door_open = False
         self._door_motion.reset()
+        self.tile_map.update_exit(False)
         return True
 
     def reset(self) -> None:
@@ -94,6 +96,7 @@ class Stage2:
         self.switch_active = False
         self.door_open = False
         self._door_motion.reset()
+        self.tile_map.update_exit(False)
         self.is_complete = False
 
     def update(self, player: Player, delta_time: float = 1.0 / 60.0) -> None:
@@ -111,6 +114,7 @@ class Stage2:
         if not self.has_key and player.overlaps(self.tile_map.key_bounds):
             self.has_key = True
 
+        self.tile_map.update_exit(self.has_key, delta_time)
         if self.has_key and player.overlaps(self.tile_map.exit_bounds):
             self.is_complete = True
 

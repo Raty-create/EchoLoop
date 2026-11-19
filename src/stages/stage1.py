@@ -13,6 +13,7 @@ class Stage1:
 
     def __init__(self, tile_map: TileMap) -> None:
         self.tile_map = tile_map
+        self.tile_map.update_exit(False)
         self.has_key = False
         self.is_complete = False
 
@@ -22,6 +23,7 @@ class Stage1:
         if not self.has_key and player.overlaps(self.tile_map.key_bounds):
             self.has_key = True
 
+        self.tile_map.update_exit(self.exit_unlocked, delta_time)
         if self.exit_unlocked and player.overlaps(self.tile_map.exit_bounds):
             self.is_complete = True
 

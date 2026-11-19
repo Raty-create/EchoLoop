@@ -97,6 +97,40 @@ class GameFlowTests(unittest.TestCase):
         self._key(pico2d.SDLK_RETURN)
         self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
 
+    def test_exit_finishes_opening_before_the_stage_fades(self) -> None:
+        main.load_stage(1)
+        tile_map = main.stage_map
+        x, y = tile_map.position_for_tile(tile_map.exit_position)
+        main.player.move_to(x, y - main.player.SPRITE_FOOT_OFFSET)
+        self._step(1)
+        self.assertFalse(main.stage.is_complete)
+        self.assertEqual(tile_map.exit_elapsed, 0)
+
+        main.stage.has_key = True
+        self._step(1)
+        self.assertTrue(main.stage.is_complete)
+        self.assertFalse(tile_map.exit_animation_finished)
+        self.assertIsNone(main.fade_target)
+        self._key(pico2d.SDLK_r)
+        self.assertTrue(main.stage.is_complete)
+        for _ in range(16):
+            main.update(1 / 60)
+
+        self.assertTrue(tile_map.exit_animation_finished)
+        self.assertEqual(main.fade_target, 2)
+        self.assertEqual(main.fade_remaining, main.SCENE_FADE_OUT_SECONDS)
+
+    def test_all_exits_have_a_wall_backing_and_reset_the_light(self) -> None:
+        for stage_number in range(1, 7):
+            with self.subTest(stage=stage_number):
+                main.load_stage(stage_number)
+                tile_map = main.stage_map
+                x, row = tile_map.exit_position
+                self.assertEqual(tile_map.rows[row - 1][x], tile_map.WALL)
+                tile_map.update_exit(True, 1)
+                self._key(pico2d.SDLK_r)
+                self.assertEqual(tile_map.exit_elapsed, 0)
+
     def test_enter_creates_echo_from_a_route_that_ends_away_from_the_switch(self) -> None:
         for number in (2, 3):
             with self.subTest(stage=number):

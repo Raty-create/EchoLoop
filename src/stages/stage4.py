@@ -78,6 +78,7 @@ class Stage4(Stage1):
         self.door_open = False
         self._door_motion.reset()
         self.has_key = False
+        self.tile_map.update_exit(False)
         return True
 
     def intersects_solid(self, bounds: AABB) -> bool:

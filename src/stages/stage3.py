@@ -74,6 +74,7 @@ class Stage3(Stage1):
         self.door_open = False
         self._door_motion.reset()
         self.has_key = False
+        self.tile_map.update_exit(False)
         return True
 
     def update(self, player: Player, delta_time: float = 1.0 / LOGIC_FPS) -> None:

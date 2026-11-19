@@ -152,7 +152,7 @@ def handle_events() -> bool:
         key_down = event.type == pico2d.SDL_KEYDOWN
         if key_down and event.key == pico2d.SDLK_ESCAPE:
             return False
-        if fade_remaining is not None:
+        if fade_remaining is not None or (stage.is_complete and stage_number + 1 in STAGES):
             continue
         if title_screen is not None:
             if key_down and event.key in (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER):
@@ -176,6 +176,8 @@ def update(delta_time: float) -> None:
         title_screen.update(delta_time)
 
     if fade_remaining is not None:
+        if title_screen is None and stage.is_complete:
+            stage_map.update_exit(True, delta_time)
         fade_remaining -= delta_time
         if fade_remaining <= 1e-9:
             if fade_target is not None:
@@ -187,6 +189,8 @@ def update(delta_time: float) -> None:
     if title_screen is not None:
         return
     if stage.is_complete:
+        stage_map.update_exit(True, delta_time)
+        _begin_next_stage_when_exit_opens()
         return
     if isinstance(stage, (Stage3, Stage4)) and stage.failure_reason is not None:
         player.update(delta_time)
@@ -214,8 +218,13 @@ def update(delta_time: float) -> None:
            for clone in awakening_clones):
         play_awakening_warning()
     camera.follow(player.x, player.y)
-    if stage.is_complete and stage_number + 1 in STAGES:
-        begin_stage_fade(stage_number + 1)
+    _begin_next_stage_when_exit_opens()
+
+
+def _begin_next_stage_when_exit_opens() -> None:
+    next_stage = stage_number + 1
+    if stage.is_complete and stage_map.exit_animation_finished and next_stage in STAGES:
+        begin_stage_fade(next_stage)
 
 
 def play_awakening_warning() -> None:
@@ -247,6 +256,7 @@ def render() -> None:
             stage.draw(camera, layer)
             layer.actor(player, camera)
             stage_lighting.draw_floor_shadows(camera)
+            stage_lighting.draw_exit_spill(camera)
             layer.draw()
             active_switches = ()
             if isinstance(stage, Stage4):
@@ -255,7 +265,6 @@ def render() -> None:
                 active_switches = (stage.switch_position,)
             stage_lighting.draw(
                 camera, key_visible=not stage.has_key,
-                exit_unlocked=stage.has_key if isinstance(stage, Stage2) else stage.exit_unlocked,
                 active_switches=active_switches,
             )
             if show_hitboxes:

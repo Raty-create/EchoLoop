@@ -10,6 +10,8 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from camera import Camera
+from exit_art import EXIT_COLORS, exit_light_strength
+from light_texture import make_light_texture, soft_glow_texture
 from stages.tile_map import TileMap
 
 
@@ -91,7 +93,7 @@ class StageLighting:
         texture.draw(x, y, width, height)
 
     def draw(
-        self, camera: Camera, *, key_visible: bool, exit_unlocked: bool,
+        self, camera: Camera, *, key_visible: bool,
         active_switches: Iterable[tuple[int, int]],
     ) -> None:
         if self._textures is None:
@@ -99,13 +101,36 @@ class StageLighting:
         for texture in self._textures[1:]:
             self._draw_world_texture(texture, camera)
         if self._signal is None:
-            self._signal = self._bake_signal()
+            self._signal = soft_glow_texture()
         if key_visible:
             self._draw_signal(camera, self._map.key_position, (76, 53, 11), 1.6)
-        if exit_unlocked:
-            self._draw_signal(camera, self._map.exit_position, (23, 82, 48), 2.1)
         for tile in active_switches:
             self._draw_signal(camera, tile, (16, 67, 66), 1.7)
+
+    def draw_exit_spill(self, camera: Camera) -> None:
+        elapsed = self._map.exit_elapsed
+        strength = exit_light_strength(elapsed)
+        if strength == 0:
+            return
+        x, y = camera.world_to_screen(*self._map.position_for_tile(self._map.exit_position))
+        scale = self._map.tile_size / 40
+        if not (-50 * scale <= x <= camera.viewport_width + 50 * scale
+                and -25 * scale <= y <= camera.playfield_height + 60 * scale):
+            return
+        if self._signal is None:
+            self._signal = soft_glow_texture()
+        tint = EXIT_COLORS[self._number - 1]
+        sdl.SDL_SetTextureColorMod(
+            self._signal.texture, *(round(channel * strength * 0.40) for channel in tint),
+        )
+        self._signal.draw(x, y - 8 * scale, 58 * scale, 36 * scale)
+        wave = math.sin(elapsed * 2.5)
+        sdl.SDL_SetTextureColorMod(
+            self._signal.texture, *(round(channel * strength * (0.30 + wave * 0.06))
+                                    for channel in tint),
+        )
+        self._signal.draw(x + wave * 2.5 * scale, y - 25 * scale,
+                          (96 + wave * 7) * scale, 72 * scale)
 
     def _draw_signal(
         self, camera: Camera, tile: tuple[int, int], color: tuple[int, int, int], size: float
@@ -114,18 +139,6 @@ class StageLighting:
         sdl.SDL_SetTextureColorMod(self._signal.texture, *color)
         diameter = self._map.tile_size * size
         self._signal.draw(x, y, diameter, diameter)
-
-    def _bake_signal(self) -> pico2d.Image:
-        size = 32
-        pixels = (ctypes.c_ubyte * (size * size * 4))()
-        center = (size - 1) / 2
-        for row in range(size):
-            for column in range(size):
-                distance = ((column - center) / center) ** 2 + ((row - center) / center) ** 2
-                opacity = round(255 * max(0, 1 - distance) ** 3)
-                offset = (row * size + column) * 4
-                pixels[offset:offset + 4] = (255, 255, 255, opacity)
-        return self._make_texture(size, size, pixels, sdl.SDL_BLENDMODE_ADD)
 
     def _bake(self) -> tuple[pico2d.Image, pico2d.Image, pico2d.Image]:
         tile_map = self._map
@@ -156,9 +169,9 @@ class StageLighting:
                 )
 
         return (
-            self._make_texture(width, height, shadows, sdl.SDL_BLENDMODE_BLEND),
-            self._make_texture(width, height, pixels, sdl.SDL_BLENDMODE_MOD),
-            self._make_texture(width, height, glow, sdl.SDL_BLENDMODE_ADD),
+            make_light_texture(width, height, shadows, sdl.SDL_BLENDMODE_BLEND),
+            make_light_texture(width, height, pixels, sdl.SDL_BLENDMODE_MOD),
+            make_light_texture(width, height, glow, sdl.SDL_BLENDMODE_ADD),
         )
 
     def _shadow_opacity(self, map_x: float, map_y: float) -> int:
@@ -174,21 +187,3 @@ class StageLighting:
                     and tile_map.rows[source_row][source_column] == tile_map.WALL):
                 return opacity
         return 0
-
-    @staticmethod
-    def _make_texture(
-        width: int, height: int, pixels: ctypes.Array, blend_mode: int
-    ) -> pico2d.Image:
-        texture = sdl.SDL_CreateTexture(
-            sdl.renderer, sdl.SDL_PIXELFORMAT_RGBA32, sdl.SDL_TEXTUREACCESS_STATIC, width, height
-        )
-        if not texture:
-            raise RuntimeError("Unable to create the stage light map.")
-        if (
-            sdl.SDL_UpdateTexture(texture, None, pixels, width * 4) != 0
-            or sdl.SDL_SetTextureBlendMode(texture, blend_mode) != 0
-            or sdl.SDL_SetTextureScaleMode(texture, sdl.SDL_ScaleModeLinear) != 0
-        ):
-            sdl.SDL_DestroyTexture(texture)
-            raise RuntimeError("Unable to configure the stage light map.")
-        return pico2d.Image(texture)

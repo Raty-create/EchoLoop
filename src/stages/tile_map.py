@@ -10,6 +10,7 @@ import pico2d.pico2d as sdl
 
 from camera import Camera
 from door_art import DoorArt
+from exit_art import EXIT_THRESHOLD_LIFT, ExitArt
 from lab_art import (
     LAB_FIXTURES_PATH, LAB_LANDMARKS_PATH, LAB_OBJECTS_PATH,
     draw_lab_fixture, draw_lab_landmark, draw_lab_object,
@@ -60,6 +61,7 @@ class TileMap:
     EXIT_OFF = 9
     EXIT_ON = 10
     KEY_ANIMATION_INTERVAL = 0.2
+    EXIT_OPEN_SECONDS = 0.28
     PLAYER_SPAWN_Y_OFFSET = 0.5
     INTERACTION_HALF_SIZE = 18.0
 
@@ -102,6 +104,7 @@ class TileMap:
         self.zone_style: int | None = None
         self._zone_art: ZoneArt | None = None
         self._environment_elapsed = 0.0
+        self._exit_elapsed = 0.0
         self._stage_tileset: pico2d.Image | None = None
         self._lab_floor: pico2d.Image | None = None
         self._lab_floor_lanes = (
@@ -109,6 +112,7 @@ class TileMap:
         )
         self._object_tileset: pico2d.Image | None = None
         self._door_art: DoorArt | None = None
+        self._exit_art: ExitArt | None = None
         self._lab_fixtures: pico2d.Image | None = None
         self._lab_landmarks: pico2d.Image | None = None
         self._key_animation_elapsed = 0.0
@@ -142,6 +146,18 @@ class TileMap:
         while self._key_animation_elapsed >= self.KEY_ANIMATION_INTERVAL:
             self._key_animation_elapsed -= self.KEY_ANIMATION_INTERVAL
             self._key_frame = (self._key_frame + 1) % len(self.KEY_FRAMES)
+
+    def update_exit(self, unlocked: bool, delta_time: float = 0.0) -> None:
+        """Advance the exit effect while unlocked or reset it to its closed pose."""
+        self._exit_elapsed = self._exit_elapsed + delta_time if unlocked else 0.0
+
+    @property
+    def exit_animation_finished(self) -> bool:
+        return self._exit_elapsed >= self.EXIT_OPEN_SECONDS
+
+    @property
+    def exit_elapsed(self) -> float:
+        return self._exit_elapsed
 
     def player_start_position(self) -> tuple[float, float]:
         """Return the player start in the game's bottom-left coordinate system."""
@@ -278,6 +294,19 @@ class TileMap:
                     self._draw_tile(self._floor_tile_index(column, row), screen_x, screen_y, column, row)
                     fraction = float(door_open) if door_fraction is None else door_fraction
                     self.draw_gate((column, row), fraction, camera, layer)
+                    continue
+                if tile == self.EXIT and self._zone_art is not None:
+                    self._draw_tile(self.FLOOR_TILES[0], screen_x, screen_y, column, row)
+                    if self._exit_art is None:
+                        self._exit_art = ExitArt(self.zone_style, size)
+                    rise = size * EXIT_THRESHOLD_LIFT / 40
+                    elapsed = self._exit_elapsed if exit_unlocked else 0.0
+                    fraction = min(1.0, elapsed / self.EXIT_OPEN_SECONDS)
+                    args = (screen_x, screen_y + rise, fraction, elapsed)
+                    if layer is None:
+                        self._exit_art.draw(*args)
+                    else:
+                        layer.add(y + rise, self._exit_art.draw, *args)
                     continue
                 tile_index = self._tile_index(
                     column,
