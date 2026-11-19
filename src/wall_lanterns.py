@@ -10,6 +10,7 @@ import pico2d.pico2d as sdl
 
 from camera import Camera
 from light_texture import soft_glow_texture
+from point_light import Occluder, PointLight
 from world_layer import WorldLayer
 
 if TYPE_CHECKING:
@@ -51,30 +52,38 @@ def mounted_lantern_tiles(number: int, tile_map: TileMap) -> tuple[tuple[int, in
 
 
 class WallLanterns:
-    def __init__(self, number: int, tile_map: TileMap) -> None:
+    def __init__(self, number: int, tile_map: TileMap, static_casters: tuple[Occluder, ...]) -> None:
         style = number - 1
-        self._mounts = tuple(tile_map.position_for_tile(tile) for tile in mounted_lantern_tiles(number, tile_map))
         self._region = REGIONS[style]
         self._height = HEIGHTS[style]
         self._tint = LIGHT_TINTS[style]
         self._scale = tile_map.tile_size / 40
+        mounts = [tile_map.position_for_tile(tile) for tile in mounted_lantern_tiles(number, tile_map)]
+        # Leave the central hinge clear while lighting the moving leaf from its side.
+        for marker in (tile_map.DOOR, tile_map.SLIDING_WALL):
+            for column, row in tile_map._find_tiles(marker):
+                if row > 0 and tile_map.rows[row - 1][column] == tile_map.WALL:
+                    x, y = tile_map.position_for_tile((column, row - 1))
+                    mounts.append((x - 13 * self._scale, y))
+        self._lights = tuple(
+            (x, y, PointLight(x, y - 21 * self._scale, self._scale, self._tint, static_casters))
+            for x, y in mounts
+        )
         self._atlas: pico2d.Image | None = None
         self._glow: pico2d.Image | None = None
 
-    def draw(self, camera: Camera, layer: WorldLayer) -> None:
+    def draw(self, camera: Camera, layer: WorldLayer, casters: tuple[Occluder, ...]) -> None:
         s = self._scale
-        for x, y in self._mounts:
+        for x, y, light in self._lights:
+            light.draw(camera, casters)
             screen_x, screen_y = camera.world_to_screen(x, y)
             if not (-49 * s <= screen_x <= camera.viewport_width + 49 * s
-                    and -10 * s <= screen_y <= camera.playfield_height + 70 * s):
+                    and -10 * s <= screen_y <= camera.playfield_height + 29 * s):
                 continue
             if self._atlas is None:
                 self._atlas = pico2d.load_image(str(LANTERN_ATLAS_PATH))
                 self._glow = soft_glow_texture(falloff=2.2)
                 sdl.SDL_SetTextureColorMod(self._glow.texture, *self._tint)
-            # Cast onto the floor before the walls, props, and actors are drawn.
-            self._glow.opacify(0.31)
-            self._glow.draw(screen_x, screen_y - 35 * s, 98 * s, 69 * s)
             layer.add(y - 20.5 * s, self._draw_mount, screen_x, screen_y - 10 * s)
 
     def _draw_mount(self, x: float, y: float) -> None:

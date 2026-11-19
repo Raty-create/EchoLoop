@@ -16,6 +16,21 @@ Point = tuple[float, float]
 Region = tuple[int, int, int, int]
 Color = tuple[int, int, int]
 QUAD_INDICES = (c_int * 6)(0, 1, 2, 0, 2, 3)
+DOOR_LEAF_LENGTH = 36
+
+
+def door_leaf_pose(
+    x: float, y: float, scale: float, horizontal: bool, open_fraction: float,
+) -> tuple[float, float, float, float]:
+    """Return the hinge position and ground-plane vector to the free end."""
+    if horizontal:
+        hinge_x, hinge_y, axis = x - 18 * scale, y - 2 * scale, 0.0
+    else:
+        hinge_x, hinge_y, axis = x, y + 18 * scale, -pi / 2
+    turn = open_fraction * open_fraction * (3 - 2 * open_fraction)
+    angle = axis + turn * pi / 2
+    length = DOOR_LEAF_LENGTH * scale
+    return hinge_x, hinge_y, length * cos(angle), length * sin(angle)
 
 
 class DoorArt:
@@ -29,7 +44,7 @@ class DoorArt:
     THRESHOLD: Region = (648, 288, 584, 62)
     CLOSED_LIGHT = (241, 161, 81)
     OPEN_LIGHT = (135, 241, 191)
-    LEAF_LENGTH = 36
+    LEAF_LENGTH = DOOR_LEAF_LENGTH
     # Shear the leaf projection slightly so edge-on poses still read.
     VIEW_SHEAR = 0.23
 
@@ -44,22 +59,18 @@ class DoorArt:
         s = self._scale
         foreground = layer if layer is not None else WorldLayer()
         color = self.OPEN_LIGHT if open_fraction == 1.0 else self.CLOSED_LIGHT
+        hinge_x, hinge_y, dx, dy = door_leaf_pose(x, y, s, horizontal, open_fraction)
+        hinge_depth = world_y + hinge_y - y
         if horizontal:
-            hinge_x, hinge_y, hinge_depth = x - 18 * s, y - 2 * s, world_y - 2 * s
             latch_x, latch_y, latch_depth = x + 18 * s, hinge_y, hinge_depth
             axis = 0.0
         else:
-            hinge_x, hinge_y, hinge_depth = x, y + 18 * s, world_y + 18 * s
             latch_x, latch_y, latch_depth = x, y - 18 * s, world_y - 18 * s
             axis = -pi / 2
 
         self._atlas.clip_composite_draw(
             *self.THRESHOLD, axis, "none", x, y, 40 * s, 6 * s,
         )
-        turn = open_fraction * open_fraction * (3 - 2 * open_fraction)
-        angle = axis + turn * pi / 2
-        dx = self.LEAF_LENGTH * s * cos(angle)
-        dy = self.LEAF_LENGTH * s * sin(angle)
         foreground.add(hinge_depth + min(0.0, dy), self._draw_leaf, hinge_x, hinge_y, dx, dy)
         foreground.add(hinge_depth - s, self._draw_jamb, hinge_x, hinge_y, color)
         foreground.add(latch_depth - s, self._draw_strike, latch_x, latch_y)

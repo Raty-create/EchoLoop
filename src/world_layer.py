@@ -9,16 +9,20 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from camera import Camera
     from entities.player import Player
+    from point_light import Occluder
 
 
 class WorldLayer:
     def __init__(self) -> None:
         self._items: list[tuple[float, Callable[[], None]]] = []
+        self.actors: list[Player] = []
+        self.gate_occluders: list[Occluder] = []
 
     def add(self, ground_y: float, draw: Callable, *args: object) -> None:
         self._items.append((ground_y, partial(draw, *args)))
 
     def actor(self, actor: Player, camera: Camera | None) -> None:
+        self.actors.append(actor)
         self.add(actor.y + actor.SPRITE_FOOT_OFFSET, actor.draw, camera)
 
     def draw(self) -> None:

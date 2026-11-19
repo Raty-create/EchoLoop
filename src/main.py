@@ -255,9 +255,7 @@ def render() -> None:
             layer = WorldLayer()
             stage.draw(camera, layer)
             layer.actor(player, camera)
-            stage_lighting.draw_floor_shadows(camera)
-            stage_lighting.draw_wall_lanterns(camera, layer)
-            stage_lighting.draw_exit_spill(camera)
+            stage_lighting.draw_point_lights(camera, layer)
             layer.draw()
             active_switches = ()
             if isinstance(stage, Stage4):

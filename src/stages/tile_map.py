@@ -9,12 +9,13 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from camera import Camera
-from door_art import DoorArt
+from door_art import DoorArt, door_leaf_pose
 from exit_art import EXIT_THRESHOLD_LIFT, ExitArt
 from lab_art import (
     LAB_FIXTURES_PATH, LAB_LANDMARKS_PATH, LAB_OBJECTS_PATH,
     draw_lab_fixture, draw_lab_landmark, draw_lab_object,
 )
+from point_light import Occluder
 from systems.collision import AABB, centered_bounds
 from world_layer import WorldLayer
 from zone_art import ZoneArt
@@ -96,6 +97,7 @@ class TileMap:
 
         self.key_position = keys[0]
         self.exit_position = exits[0]
+        self._door_positions = tuple(self._find_tiles(self.DOOR))
         self.key_bounds = self.interaction_bounds(self.key_position)
         self.exit_bounds = self.interaction_bounds(self.exit_position)
         self.stage_tileset_path = stage_tileset_path or self.STAGE_TILESET_PATH
@@ -292,8 +294,6 @@ class TileMap:
                     continue
                 if tile == self.DOOR:
                     self._draw_tile(self._floor_tile_index(column, row), screen_x, screen_y, column, row)
-                    fraction = float(door_open) if door_fraction is None else door_fraction
-                    self.draw_gate((column, row), fraction, camera, layer)
                     continue
                 if tile == self.EXIT and self._zone_art is not None:
                     self._draw_tile(self.FLOOR_TILES[0], screen_x, screen_y, column, row)
@@ -332,6 +332,10 @@ class TileMap:
                 else:
                     self._draw_tile(tile_index, screen_x, screen_y, column, row)
 
+        fraction = float(door_open) if door_fraction is None else door_fraction
+        for tile in self._door_positions:
+            self.draw_gate(tile, fraction, camera, layer)
+
         if self._lab_landmarks is not None:
             for column, row, index in self.wall_landmarks:
                 if not (first_col - 1 <= column <= last_col and first_row <= row < last_row):
@@ -354,9 +358,16 @@ class TileMap:
         if self._door_art is None:
             self._door_art = DoorArt(self.tile_size)
         x, y = self.position_for_tile(tile)
+        horizontal = self._door_is_horizontal(*tile)
+        if layer is not None:
+            scale = self.tile_size / 40
+            hx, hy, dx, dy = door_leaf_pose(x, y, scale, horizontal, open_fraction)
+            for position in (0.125, 0.375, 0.625, 0.875):
+                bounds = centered_bounds(hx + dx * position, hy + dy * position, 5 * scale, 5 * scale)
+                layer.gate_occluders.append(Occluder(bounds, 39 * scale))
         screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
         self._door_art.draw(
-            screen_x, screen_y, y, horizontal=self._door_is_horizontal(*tile),
+            screen_x, screen_y, y, horizontal=horizontal,
             open_fraction=open_fraction, layer=layer,
         )
 

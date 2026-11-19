@@ -10,9 +10,12 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from camera import Camera
+from entities.player import PlayerState
 from exit_art import EXIT_COLORS, exit_light_strength
 from light_texture import make_light_texture, soft_glow_texture
+from point_light import Occluder, PointLight
 from stages.tile_map import TileMap
+from systems.collision import centered_bounds
 from wall_lanterns import WallLanterns
 from world_layer import WorldLayer
 
@@ -74,23 +77,37 @@ class StageLighting:
     """Bake a small world-space light map once per loaded stage."""
 
     SAMPLE_SIZE = 8
-    # Samples run back toward a light above and to the left of the walls.
-    SHADOW_SAMPLES = ((0.18, 0.24, 112), (0.38, 0.48, 74), (0.58, 0.72, 38))
-
     def __init__(self, number: int, tile_map: TileMap) -> None:
         self._number = number
         self._map = tile_map
-        self._textures: tuple[pico2d.Image, pico2d.Image, pico2d.Image] | None = None
+        self._textures: tuple[pico2d.Image, pico2d.Image] | None = None
         self._signal: pico2d.Image | None = None
-        self._lanterns = WallLanterns(number, tile_map)
+        scale = tile_map.tile_size / 40
+        heights = {tile_map.WALL: 57 * scale, tile_map.EQUIPMENT: 43 * scale,
+                   tile_map.SERVICE_PROP: 38 * scale}
+        static_casters = tuple(
+            Occluder(tile_map.bounds_for_tile((column, row)), heights[tile])
+            for row, tiles in enumerate(tile_map.rows)
+            for column, tile in enumerate(tiles) if tile in heights
+        )
+        self._lanterns = WallLanterns(number, tile_map, static_casters)
+        x, y = tile_map.position_for_tile(tile_map.exit_position)
+        self._exit_light = PointLight(x, y + 6 * scale, scale, EXIT_COLORS[number - 1],
+                                      static_casters, reach=96, strength=0.54)
 
-    def draw_floor_shadows(self, camera: Camera) -> None:
-        if self._textures is None:
-            self._textures = self._bake()
-        self._draw_world_texture(self._textures[0], camera)
-
-    def draw_wall_lanterns(self, camera: Camera, layer: WorldLayer) -> None:
-        self._lanterns.draw(camera, layer)
+    def draw_point_lights(self, camera: Camera, layer: WorldLayer) -> None:
+        casters = list(layer.gate_occluders)
+        for actor in layer.actors:
+            left, right, bottom, top = actor.collision_bounds
+            x, y = (left + right) / 2, (bottom + top) / 2
+            footprint = centered_bounds(x, y, (right - left) * 0.36, (top - bottom) * 0.40)
+            height = 0.24 if actor.state is PlayerState.DEAD else 0.68
+            casters.append(Occluder(footprint, actor.RENDER_SIZE * height))
+        moving = tuple(casters)
+        self._lanterns.draw(camera, layer, moving)
+        elapsed = self._map.exit_elapsed
+        strength = exit_light_strength(elapsed) * (0.93 + 0.07 * math.sin(2.5 * elapsed))
+        self._exit_light.draw(camera, moving, strength)
 
     def _draw_world_texture(self, texture: pico2d.Image, camera: Camera) -> None:
         width = self._map.width * self._map.tile_size
@@ -104,7 +121,7 @@ class StageLighting:
     ) -> None:
         if self._textures is None:
             self._textures = self._bake()
-        for texture in self._textures[1:]:
+        for texture in self._textures:
             self._draw_world_texture(texture, camera)
         if self._signal is None:
             self._signal = soft_glow_texture()
@@ -112,31 +129,6 @@ class StageLighting:
             self._draw_signal(camera, self._map.key_position, (76, 53, 11), 1.6)
         for tile in active_switches:
             self._draw_signal(camera, tile, (16, 67, 66), 1.7)
-
-    def draw_exit_spill(self, camera: Camera) -> None:
-        elapsed = self._map.exit_elapsed
-        strength = exit_light_strength(elapsed)
-        if strength == 0:
-            return
-        x, y = camera.world_to_screen(*self._map.position_for_tile(self._map.exit_position))
-        scale = self._map.tile_size / 40
-        if not (-50 * scale <= x <= camera.viewport_width + 50 * scale
-                and -25 * scale <= y <= camera.playfield_height + 60 * scale):
-            return
-        if self._signal is None:
-            self._signal = soft_glow_texture()
-        tint = EXIT_COLORS[self._number - 1]
-        sdl.SDL_SetTextureColorMod(
-            self._signal.texture, *(round(channel * strength * 0.40) for channel in tint),
-        )
-        self._signal.draw(x, y - 8 * scale, 58 * scale, 36 * scale)
-        wave = math.sin(elapsed * 2.5)
-        sdl.SDL_SetTextureColorMod(
-            self._signal.texture, *(round(channel * strength * (0.30 + wave * 0.06))
-                                    for channel in tint),
-        )
-        self._signal.draw(x + wave * 2.5 * scale, y - 25 * scale,
-                          (96 + wave * 7) * scale, 72 * scale)
 
     def _draw_signal(
         self, camera: Camera, tile: tuple[int, int], color: tuple[int, int, int], size: float
@@ -146,14 +138,13 @@ class StageLighting:
         diameter = self._map.tile_size * size
         self._signal.draw(x, y, diameter, diameter)
 
-    def _bake(self) -> tuple[pico2d.Image, pico2d.Image, pico2d.Image]:
+    def _bake(self) -> tuple[pico2d.Image, pico2d.Image]:
         tile_map = self._map
         width = math.ceil(tile_map.width * tile_map.tile_size / self.SAMPLE_SIZE)
         height = math.ceil(tile_map.height * tile_map.tile_size / self.SAMPLE_SIZE)
         ambient, pools = LIGHTING[self._number]
         pixels = (ctypes.c_ubyte * (width * height * 4))()
         glow = (ctypes.c_ubyte * (width * height * 4))()
-        shadows = (ctypes.c_ubyte * (width * height * 4))()
         for row in range(height):
             map_y = (row + 0.5) * tile_map.height / height - 0.5
             for column in range(width):
@@ -168,28 +159,12 @@ class StageLighting:
                                 light[channel], round(ambient[channel] + (value - ambient[channel]) * weight)
                             )
                 offset = (row * width + column) * 4
-                shadows[offset:offset + 4] = (9, 15, 29, self._shadow_opacity(map_x, map_y))
                 pixels[offset:offset + 4] = (*light, 255)
                 glow[offset:offset + 4] = (
                     *(round((value - base) * 0.23) for value, base in zip(light, ambient)), 255,
                 )
 
         return (
-            make_light_texture(width, height, shadows, sdl.SDL_BLENDMODE_BLEND),
             make_light_texture(width, height, pixels, sdl.SDL_BLENDMODE_MOD),
             make_light_texture(width, height, glow, sdl.SDL_BLENDMODE_ADD),
         )
-
-    def _shadow_opacity(self, map_x: float, map_y: float) -> int:
-        column = math.floor(map_x + 0.5)
-        row = math.floor(map_y + 0.5)
-        tile_map = self._map
-        if tile_map.rows[row][column] == tile_map.WALL:
-            return 0
-        for offset_x, offset_y, opacity in self.SHADOW_SAMPLES:
-            source_column = math.floor(map_x + 0.5 - offset_x)
-            source_row = math.floor(map_y + 0.5 - offset_y)
-            if (source_column >= 0 and source_row >= 0
-                    and tile_map.rows[source_row][source_column] == tile_map.WALL):
-                return opacity
-        return 0

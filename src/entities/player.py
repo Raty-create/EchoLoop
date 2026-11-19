@@ -360,7 +360,7 @@ class Player:
         if self._shadow is None:
             self._shadow = pico2d.load_image(str(self.SHADOW_PATH))
             sdl.SDL_SetTextureColorMod(self._shadow.texture, 28, 26, 42)
-            self._shadow.opacify(0.56)
+            self._shadow.opacify(0.34)
         self._shadow.clip_draw(
             *self.SHADOW_CROP,
             *ground,
