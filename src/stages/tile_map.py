@@ -211,20 +211,20 @@ class TileMap:
     ) -> None:
         """Draw floor and stage objects."""
         laboratory = self.stage_tileset_path == self.LAB_TILESET_PATH
-        if self._stage_tileset is None:
-            self._stage_tileset = pico2d.load_image(str(self.stage_tileset_path))
+        if self._object_tileset is None:
+            if not laboratory or self.zone_style is None:
+                self._stage_tileset = pico2d.load_image(str(self.stage_tileset_path))
             if laboratory:
-                sdl.SDL_SetTextureColorMod(self._stage_tileset.texture, *self.environment_tint)
                 if self.zone_style is not None:
                     self._zone_art = ZoneArt(self.zone_style, self.tile_size)
                 else:
+                    sdl.SDL_SetTextureColorMod(self._stage_tileset.texture, *self.environment_tint)
                     self._lab_floor = pico2d.load_image(str(self.LAB_FLOOR_PATH))
                     sdl.SDL_SetTextureColorMod(self._lab_floor.texture, *self.environment_tint)
                 self._lab_fixtures = pico2d.load_image(str(LAB_FIXTURES_PATH))
                 sdl.SDL_SetTextureColorMod(self._lab_fixtures.texture, 210, 240, 188)
                 if self.wall_landmarks:
                     self._lab_landmarks = pico2d.load_image(str(LAB_LANDMARKS_PATH))
-        if self._object_tileset is None:
             self._object_tileset = pico2d.load_image(str(self.OBJECT_TILESET_PATH))
 
         first_col, last_col = 0, self.width
@@ -266,9 +266,13 @@ class TileMap:
                     continue
                 if laboratory and tile == self.WALL:
                     self._draw_tile(self.FLOOR_TILES[0], screen_x, screen_y, column, row)
-                    front = row + 1 == self.height or self.rows[row + 1][column] != self.WALL
+                    edges = (
+                        row + 1 == self.height or self.rows[row + 1][column] != self.WALL,
+                        column == 0 or self.rows[row][column - 1] != self.WALL,
+                        column + 1 == self.width or self.rows[row][column + 1] != self.WALL,
+                    )
                     fixture = ((column * 19349663) ^ (row * 73856093)) % 29
-                    self._queue_wall(front, fixture, screen_x, screen_y, y, layer)
+                    self._queue_wall(edges, fixture, screen_x, screen_y, column, row, y, layer)
                     continue
                 if tile == self.DOOR:
                     self._draw_tile(self._floor_tile_index(column, row), screen_x, screen_y, column, row)
@@ -328,21 +332,26 @@ class TileMap:
         )
 
     def _queue_wall(
-        self, front: bool, fixture: int | None, x: float, y: float,
+        self, edges: tuple[bool, bool, bool], fixture: int, x: float, y: float, column: int, row: int,
         world_y: float, layer: WorldLayer | None,
     ) -> None:
         if layer is None:
-            self._draw_wall(front, fixture, x, y)
+            self._draw_wall(edges, fixture, x, y, column, row)
         else:
-            layer.add(world_y - self.tile_size / 2, self._draw_wall, front, fixture, x, y)
+            layer.add(world_y - self.tile_size / 2, self._draw_wall, edges, fixture, x, y, column, row)
 
-    def _draw_wall(self, front: bool, fixture: int | None, x: float, y: float) -> None:
+    def _draw_wall(
+        self, edges: tuple[bool, bool, bool], fixture: int, x: float, y: float, column: int, row: int,
+    ) -> None:
         size = self.tile_size
         rise = round(size * self.WALL_RISE)
-        if front:
-            self._draw_lab_tile(self._stage_tileset, self.WALL_TOP_FRONT, x, y - (size - rise) / 2, rise)
-        self._draw_lab_tile(self._stage_tileset, self.WALL_TOP, x, y + rise, size)
-        if fixture is not None and fixture < 3:
+        if self._zone_art is not None:
+            self._zone_art.draw_wall(x, y, column, row, rise, edges)
+        else:
+            if edges[0]:
+                self._draw_lab_tile(self._stage_tileset, self.WALL_TOP_FRONT, x, y - (size - rise) / 2, rise)
+            self._draw_lab_tile(self._stage_tileset, self.WALL_TOP, x, y + rise, size)
+        if fixture < 3:
             draw_lab_fixture(self._lab_fixtures, fixture, x, y + rise, size)
 
     def _uses_object_tile(

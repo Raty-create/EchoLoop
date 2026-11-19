@@ -4,7 +4,7 @@
 
 | 스테이지 | 구역 | 환경 연출 |
 | --- | --- | --- |
-| 1 | 접수 구역 | 밝은 석재 로비와 접수 단말의 화면 주사선 |
+| 1 | 실험동 입구 | 무광 에폭시, 매립 케이블 레일, 접수 단말의 화면 주사선 |
 | 2 | 기록 보관소 | 자주색 정전기 방지 바닥, 회전하는 테이프 릴과 상태등 |
 | 3 | 냉각실 | 배수로가 있는 청록 금속 바닥, 흐르는 냉각수와 탱크 기포 |
 | 4 | 정비 공방 | 리브 가공한 철판 바닥과 유압 작업대의 불꽃 |
@@ -14,6 +14,21 @@
 맵의 `O`는 구역 대표 설비, `o`는 보조 설비, `~`는 냉각수 또는 에너지 수로입니다. 세 타일은 AABB 통과 판정에 포함됩니다. 바닥은 세 타일 크기로 반복하며 물결과 설비 동작은 월드 좌표에 고정됩니다.
 
 내장 ImageGen으로 [구역별 바닥](../assets/lab_zone_floors.png)과 [대표 설비](../assets/lab_zone_equipment.png)를 생성했습니다. 공간에 따라 조명과 배경 사물의 움직임을 다르게 구성하는 데 Graytail의 개발 일지를 참고했습니다. [Concode 개발 일지](https://steamcommunity.com/app/2888960/announcements/)
+
+### 실험동 바닥과 구역별 벽
+
+실험동 입구는 [전용 에폭시 바닥](../assets/lab_entry_floor.png)을 사용하고 매립 레일은 설비가 놓인 줄에 띄엄띄엄 배치합니다. [벽 상판](../assets/lab_zone_wall_caps.png)과 [벽 앞면](../assets/lab_zone_wall_fronts.png)은 여섯 구역에 각각 맞는 재료를 사용합니다. 노출된 옆면의 모서리에 명암을 더해 통로 경계를 읽을 수 있게 했습니다. 세 이미지는 내장 ImageGen으로 제작했습니다.
+
+<details>
+<summary>실험동 바닥과 벽 생성 프롬프트</summary>
+
+> Use case: stylized-concept. Original seamless floor material for stage 1 of EchoLoop, an underground experimental time research facility, overhead orthographic 2D pixel art video game. One completely full-bleed SQUARE material texture, no atlas divisions, no frame. Matte cool gray-green epoxy clean-room floor, subtly desaturated eucalyptus with a few lighter adjoining engineered anti-slip panels. A restrained dark graphite recessed service channel with twin narrow muted mint cable guide stripes crossing straight horizontally near one third of the image, a straight slim crosswise panel joint, subtle wear near a few maintenance fasteners. Use broad low-contrast fields, distinct precise manufacturing seams, sparse clean pixel clusters. Keep most floor open and quiet for small character and key gameplay. Seamless edges repeat with the same alignment, no tiles or slabs shaped like stones, no speckled aggregate, brick, masonry, cobblestone, rugs, isolated props, words, perspective or shadows. Looks clinical, technical and subtly aged, not a plaza. RGB.
+
+> Use case: stylized-concept. Original architectural WALL CAP / TOP SURFACE material atlas for EchoLoop. All six are flat upward-facing wall top surfaces, bright enough to give height against flooring, exactly stationary orthographic full-bleed metal/cement materials without shading as a standalone box. 1 smooth baked enamel slabs with sage sealing seams and countersunk fasteners; 2 broad purple-gray archive cover plates with rare brass fastening plates; 3 joined blue-gray waterproof steel with bolted gaskets; 4 olive worn steel bracing and inset ochre mechanical strips; 5 faded red-brown insulated cladding with gray corner rails; 6 slate-indigo reactor ceramic blocks with restrained violet insulating seams. Exactly 3 columns by 2 rows of identical square cells, landscape 3:2 full-bleed, aligned to exact thirds and halves, no gutters, blank spaces or labels. These are six separate full-bleed square textures for matching research-lab areas, not little objects on backgrounds. Identity order, top left to bottom right: 1 CLEAN LAB, desaturated pale warm gray enamel with washed sage-green trim; 2 RECORDS ARCHIVE, dark muted graphite aubergine powder-coated metal with brass details; 3 COOLING PLANT, oxidized deep petrol-blue waterproof steel with blue-green fittings; 4 WORKSHOP, dull olive paint and dark forged steel with muted ochre wear; 5 FREIGHT, worn rust-orange composite sheet and matte dark steel with warm gray structure; 6 REACTOR, indigo ceramic shielding with charcoal titanium and restrained cool-violet detailing. Crafted premium authored pixel art, readable at around 40 game pixels per tile; sparse chunky pixel clusters, deliberate broad planes, horizontal edges can meet side-to-side without a dramatic seam. No text, logos, scenery, characters, shadows beyond the texture, perspective diagonals, bloom or transparency. Opaque RGB.
+
+> Use case: stylized-concept. Original architectural SOUTH VERTICAL WALL FACE material atlas for EchoLoop. Show six flat straight-on front elevation textures with a narrow highlight at the very top and clear dark material separation below it. These facades will be compressed to 15 game pixels high, so emphasize strong broad metal shapes, small subdued practical highlights, and readable pixel silhouettes. 1 sage-sealed warm gray enamel with clean vertical panel breaks and discreet floor trunking; 2 dark mulberry graphite wall with horizontal bands and slender archive vents; 3 deep teal vertical radiator ribs and wet fittings; 4 dark olive industrial bracing with ochre braces and occasional muted rivets; 5 dark russet corrugated loading-dock panel with a pale safety kick strip; 6 dark graphite indigo shield plates with slim pale-violet power seams. Exactly 3 columns by 2 rows of identical square cells, landscape 3:2 full-bleed, aligned to exact thirds and halves, no gutters, blank spaces or labels. These are six separate full-bleed square textures for matching research-lab areas, not little objects on backgrounds. Identity order, top left to bottom right: 1 CLEAN LAB, desaturated pale warm gray enamel with washed sage-green trim; 2 RECORDS ARCHIVE, dark muted graphite aubergine powder-coated metal with brass details; 3 COOLING PLANT, oxidized deep petrol-blue waterproof steel with blue-green fittings; 4 WORKSHOP, dull olive paint and dark forged steel with muted ochre wear; 5 FREIGHT, worn rust-orange composite sheet and matte dark steel with warm gray structure; 6 REACTOR, indigo ceramic shielding with charcoal titanium and restrained cool-violet detailing. Crafted premium authored pixel art, readable at around 40 game pixels per tile; sparse chunky pixel clusters, deliberate broad planes, horizontal edges can meet side-to-side without a dramatic seam. No text, logos, scenery, characters, shadows beyond the texture, perspective diagonals, bloom or transparency. Opaque RGB.
+
+</details>
 
 <details>
 <summary>구역별 바닥과 설비 생성 프롬프트</summary>

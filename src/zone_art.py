@@ -12,7 +12,11 @@ from lab_art import LAB_LANDMARKS_PATH, draw_lab_landmark
 
 ASSETS = Path(__file__).parents[1] / "assets"
 FLOORS = ASSETS / "lab_zone_floors.png"
+LAB_ENTRY_FLOOR = ASSETS / "lab_entry_floor.png"
+WALL_CAPS = ASSETS / "lab_zone_wall_caps.png"
+WALL_FRONTS = ASSETS / "lab_zone_wall_fronts.png"
 EQUIPMENT = ASSETS / "lab_zone_equipment.png"
+Region = tuple[int, int, int, int]
 PROP_REGIONS = (
     (19, 584, 526, 297), (625, 553, 333, 433), (1114, 558, 375, 456),
     (10, 53, 522, 385), (565, 53, 458, 347), (1118, 26, 331, 474),
@@ -21,6 +25,25 @@ PROP_HEIGHTS = (29, 58, 55, 38, 37, 73)
 SERVICE_PROPS = (0, 5, 3, 1, 4, 2)
 MARKING_COLORS = ((173, 151, 104), (147, 120, 160), (108, 177, 184),
                   (205, 176, 107), (205, 159, 101), (140, 132, 205))
+CAP_EDGE_COLORS = ((177, 192, 171), (157, 131, 158), (111, 169, 179),
+                   (179, 168, 110), (185, 148, 125), (144, 153, 199))
+
+
+def _material_region(atlas: pico2d.Image, style: int) -> Region:
+    row, column = divmod(style, 3)
+    width, height = atlas.w // 3, atlas.h // 2
+    return column * width + 3, (1 - row) * height + 3, width - 6, height - 6
+
+
+def _surface_tiles(region: Region, columns: int, rows: int) -> tuple[tuple[Region, ...], ...]:
+    """Split a material into source rectangles ordered from the top of the map."""
+    left, bottom, width, height = region
+    xs = [left + index * width // columns for index in range(columns + 1)]
+    ys = [bottom + index * height // rows for index in range(rows + 1)]
+    return tuple(
+        tuple((x0, ys[row], x1 - x0, ys[row + 1] - ys[row]) for x0, x1 in zip(xs, xs[1:]))
+        for row in reversed(range(rows))
+    )
 
 
 class ZoneArt:
@@ -28,7 +51,22 @@ class ZoneArt:
         self._style = style
         self._size = tile_size
         self._scale = tile_size / 40
-        self._floor = pico2d.load_image(str(FLOORS))
+        self._floor = pico2d.load_image(str(LAB_ENTRY_FLOOR if style == 0 else FLOORS))
+        self._entry_service_rail: tuple[Region, ...] = ()
+        if style == 0:
+            # Reserve the inlaid cable rail for occasional service rows.
+            full_floor = (2, 2, self._floor.w - 4, self._floor.h - 4)
+            self._entry_service_rail = _surface_tiles(full_floor, 3, 3)[1]
+            floor_region = (2, 2, self._floor.w - 4, self._floor.h // 2)
+        else:
+            floor_region = _material_region(self._floor, style)
+        self._floor_regions = _surface_tiles(floor_region, 3, 3)
+        self._wall_caps = pico2d.load_image(str(WALL_CAPS))
+        self._wall_fronts = pico2d.load_image(str(WALL_FRONTS))
+        self._cap_regions = _surface_tiles(_material_region(self._wall_caps, style), 2, 2)
+        self._front_regions = _surface_tiles(_material_region(self._wall_fronts, style), 2, 1)[0]
+        self._lit_edge = CAP_EDGE_COLORS[style]
+        self._shaded_edge = tuple(round(channel * 0.53) for channel in self._lit_edge)
         self._equipment = pico2d.load_image(str(EQUIPMENT))
         self._service = pico2d.load_image(str(LAB_LANDMARKS_PATH))
         self._shadow = pico2d.load_image(str(ASSETS / "character_shadow.png"))
@@ -36,18 +74,12 @@ class ZoneArt:
 
     def draw_floor(self, x: float, y: float, column: int, row: int, lane: str | None) -> None:
         # Each material repeats over a three-tile square at a readable scale.
-        atlas_row, atlas_column = divmod(self._style, 3)
-        width, height = self._floor.w // 3 - 6, self._floor.h // 2 - 6
-        spread = 3
-        sub_x, sub_y = column % spread, spread - 1 - row % spread
-        left, right = sub_x * width // spread, (sub_x + 1) * width // spread
-        bottom, top = sub_y * height // spread, (sub_y + 1) * height // spread
-        atlas_x = atlas_column * (width + 6) + 3
-        atlas_y = (1 - atlas_row) * (height + 6) + 3
         size = self._size
+        region = self._floor_regions[row % 3][column % 3]
+        if self._entry_service_rail and row % 6 == 3:
+            region = self._entry_service_rail[column % 3]
         self._floor.clip_draw(
-            atlas_x + left, atlas_y + bottom, right - left, top - bottom,
-            round(x), round(y), size, size,
+            *region, round(x), round(y), size, size,
         )
         if lane is not None:
             s = self._scale
@@ -59,6 +91,26 @@ class ZoneArt:
                 else:
                     pico2d.draw_rectangle(x + offset, y - 18 * s, x + offset + s, y + 18 * s,
                                           *color, filled=True)
+
+    def draw_wall(
+        self, x: float, y: float, column: int, row: int, rise: int,
+        edges: tuple[bool, bool, bool],
+    ) -> None:
+        size = self._size
+        front, west, east = edges
+        if front:
+            self._wall_fronts.clip_draw(*self._front_regions[column % 2], x,
+                                        y - (size - rise) / 2, size, rise)
+        self._wall_caps.clip_draw(*self._cap_regions[row % 2][column % 2],
+                                  x, y + rise, size, size)
+        bottom = round(y + rise - size / 2)
+        top = bottom + size - 1
+        if west:
+            left = round(x - size / 2)
+            pico2d.draw_rectangle(left, bottom, left, top, *self._lit_edge)
+        if east:
+            right = round(x + size / 2) - 1
+            pico2d.draw_rectangle(right, bottom, right, top, *self._shaded_edge)
 
     def draw_prop(self, x: float, y: float, equipment: bool, elapsed: float, phase: float) -> None:
         s = self._scale

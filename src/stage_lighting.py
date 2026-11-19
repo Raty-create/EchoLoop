@@ -16,10 +16,10 @@ from stages.tile_map import TileMap
 # Ambient color and pools of light in map column/row coordinates.
 # Each pool gives its center, horizontal/vertical reach in tiles, and color.
 LIGHTING = {
-    1: ((119, 153, 161), (
-        (5, 11, 8, 5, (255, 238, 202)),
-        (9, 5, 7, 4, (255, 233, 177)),
-        (11, 14, 8, 5, (221, 248, 239)),
+    1: ((137, 157, 163), (
+        (5, 11, 8, 5, (244, 243, 216)),
+        (9, 5, 7, 4, (219, 246, 228)),
+        (11, 14, 8, 5, (222, 243, 241)),
         (22, 7, 10, 7, (210, 235, 255)),
         (25, 12, 6, 5, (230, 255, 212)),
         (19, 21, 9, 5, (224, 220, 176)),
