@@ -1,5 +1,29 @@
 # EchoLoop 환경 아트
 
+## 스테이지별 연구소 구역
+
+| 스테이지 | 구역 | 환경 연출 |
+| --- | --- | --- |
+| 1 | 접수 구역 | 밝은 석재 로비와 접수 단말의 화면 주사선 |
+| 2 | 기록 보관소 | 자주색 정전기 방지 바닥, 회전하는 테이프 릴과 상태등 |
+| 3 | 냉각실 | 배수로가 있는 청록 금속 바닥, 흐르는 냉각수와 탱크 기포 |
+| 4 | 정비 공방 | 리브 가공한 철판 바닥과 유압 작업대의 불꽃 |
+| 5 | 물류 구역 | 적갈색 적재 통로, 화물 상자와 점멸 표시등 |
+| 6 | 시간 코어실 | 남보라색 회로 바닥, 에너지 수로와 코어의 맥동 |
+
+맵의 `O`는 구역 대표 설비, `o`는 보조 설비, `~`는 냉각수 또는 에너지 수로입니다. 세 타일은 AABB 통과 판정에 포함됩니다. 바닥은 세 타일 크기로 반복하며 물결과 설비 동작은 월드 좌표에 고정됩니다.
+
+내장 ImageGen으로 [구역별 바닥](../assets/lab_zone_floors.png)과 [대표 설비](../assets/lab_zone_equipment.png)를 생성했습니다. 공간에 따라 조명과 배경 사물의 움직임을 다르게 구성하는 데 Graytail의 개발 일지를 참고했습니다. [Concode 개발 일지](https://steamcommunity.com/app/2888960/announcements/)
+
+<details>
+<summary>구역별 바닥과 설비 생성 프롬프트</summary>
+
+> Use case: stylized-concept. Production atlas of six ORIGINAL floor textures for EchoLoop, a low top-down pixel-art time research bunker. Exactly 3 columns by 2 rows of six square cells in a 3:2 full-bleed canvas, exactly equal width and height, edges aligned; no crop, gutters, labels, separating bars, or margins. Every cell is a DIFFERENT material repeated seamlessly with itself on all four edges. Orthographic from directly above, strict unrotated ground only, shapes at 40px tile scale, sparse coherent pixel clusters, quiet fine details and deliberate outlines. Make the six materials distinct in pattern and palette while keeping character and gold keys readable. TOP left: warm sand-gray terrazzo with large off-white inset rectangular circulation pavers and wear along seams, reception. TOP middle: aubergine charcoal smooth anti-static raised floor, recurring muted plum square panel grid and subtle copper corner pins, archives. TOP right: blue-petrol wet sealed metal slabs with a dark transverse ribbed drainage groove, irregular subtle wet patches, coolant plant. BOTTOM left: warm desaturated olive and ochre cast steel service plates, clearly broad embossed ribs and worn edges, workshop. BOTTOM middle: burnt umber clay-brown concrete divided by long pale warm gray aggregate strips, chipped slab edges, freight. BOTTOM right: deep blue-violet ceramic panels with restrained periodic midnight-purple inlaid circuits and a hairline dusty indigo seam, reactor. Low to medium contrast within each tile, distinct pattern size, broad atmosphere, original premium pixel-art RPG production craft. NO large objects, direction arrows, diagonal diamonds, text, glow, windows or scenery. Opaque RGB.
+
+> Use case: stylized-concept. ORIGINAL isolated prop atlas for EchoLoop, moody low top-down orthographic 2.5D pixel art in an underground time laboratory. Canvas exactly 3 columns × 2 rows of six equal square cells, 3:2 aspect ratio, genuine transparent RGBA. One complete prop per cell with at least 8% transparent gutter, no duplicated props or silhouettes crossing cells. Axes straight on with front and top visible, architecture-friendly, no dramatic perspective. Designed for 45 to 100 pixel high in-game sprites, intentional chunky pixel clusters, industrial wear and restrained metal details, dark outlines and strong silhouettes. TOP LEFT: cream enamel angled reception terminal with an amber CRT, long two-tier console and reddish upholstered back, bronze base. TOP MIDDLE: purple graphite archive cabinet with a bank of recessed tape spools, magenta status rows and dark slate drawers, upright. TOP RIGHT: blue-green upright coolant tank with transparent circular glass front, aqua liquid and pipes, squat radiator bolted to one side; tank is one object. BOTTOM LEFT: heavy olive/ochre hydraulic workbench with visible hydraulic arm and brass flywheel, wide, no loose props. BOTTOM MIDDLE: orange-brown freight pallet with one strapped group of yellow and charcoal industrial crates, top panels and worn lower skids. BOTTOM RIGHT: tall midnight-blue reactor column with three purple-blue energy windows, pale steel frame and broad dark pedestal. Same slightly from northwest lighting. No background, floor surfaces, glow outside silhouettes, text, letters, numbers, markers, or shadows outside props.
+
+</details>
+
 ## 여닫이 방폭문
 
 내장 ImageGen으로 [여닫이 방폭문 아틀라스](../assets/lab_hinged_doors.png)를 생성했습니다. 문짝 앞면과 뒷면을 경첩 기준으로 회전시키고, 문틀과 문턱은 고정합니다. 일반 문과 이동 벽은 기존 개방 진행량을 회전 각도에 적용합니다. 통로를 다 열면 경첩 쪽 표시등이 주황색에서 민트색으로 바뀝니다.
