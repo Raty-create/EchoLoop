@@ -16,6 +16,7 @@ from lab_art import (
 )
 from systems.collision import AABB, centered_bounds
 from world_layer import WorldLayer
+from zone_art import ZoneArt
 
 
 class TileMap:
@@ -29,6 +30,10 @@ class TileMap:
     SWITCH = "S"
     DOOR = "D"
     SLIDING_WALL = "M"
+    EQUIPMENT = "O"
+    SERVICE_PROP = "o"
+    LIQUID = "~"
+    SOLID_TILES = frozenset((WALL, EQUIPMENT, SERVICE_PROP, LIQUID))
     STAGE_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage1_tileset.png"
     STAGE2_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage2_tileset.png"
     LAB_TILESET_PATH = STAGE_TILESET_PATH.with_name("lab_depth_tiles.png")
@@ -41,6 +46,7 @@ class TileMap:
     FLOOR_SHADOW = 3
     FLOOR_LANE_HORIZONTAL = 4
     FLOOR_LANE_VERTICAL = 5
+    FLOOR_LANES = {FLOOR_LANE_HORIZONTAL: "horizontal", FLOOR_LANE_VERTICAL: "vertical"}
     WALL_TOP = 4
     WALL_TOP_FRONT = 5
     WALL_RISE = 0.38
@@ -93,6 +99,9 @@ class TileMap:
         self.stage_tileset_path = stage_tileset_path or self.STAGE_TILESET_PATH
         self.environment_tint = (255, 255, 255)
         self.wall_landmarks: tuple[tuple[int, int, int], ...] = ()
+        self.zone_style: int | None = None
+        self._zone_art: ZoneArt | None = None
+        self._environment_elapsed = 0.0
         self._stage_tileset: pico2d.Image | None = None
         self._lab_floor: pico2d.Image | None = None
         self._lab_floor_lanes = (
@@ -128,6 +137,7 @@ class TileMap:
         """Advance animated map objects."""
         if delta_time < 0:
             raise ValueError("Delta time must not be negative.")
+        self._environment_elapsed += delta_time
         self._key_animation_elapsed += delta_time
         while self._key_animation_elapsed >= self.KEY_ANIMATION_INTERVAL:
             self._key_animation_elapsed -= self.KEY_ANIMATION_INTERVAL
@@ -147,7 +157,7 @@ class TileMap:
         if not 0 <= column < self.width or not 0 <= row < self.height:
             return True
         tile = self.rows[self.height - row - 1][column]
-        return tile == self.WALL or (tile == self.DOOR and not door_open)
+        return tile in self.SOLID_TILES or (tile == self.DOOR and not door_open)
 
     def is_solid_at(self, x: float, y: float, door_open: bool = False) -> bool:
         """Return whether a world position is inside a wall tile."""
@@ -205,8 +215,11 @@ class TileMap:
             self._stage_tileset = pico2d.load_image(str(self.stage_tileset_path))
             if laboratory:
                 sdl.SDL_SetTextureColorMod(self._stage_tileset.texture, *self.environment_tint)
-                self._lab_floor = pico2d.load_image(str(self.LAB_FLOOR_PATH))
-                sdl.SDL_SetTextureColorMod(self._lab_floor.texture, *self.environment_tint)
+                if self.zone_style is not None:
+                    self._zone_art = ZoneArt(self.zone_style, self.tile_size)
+                else:
+                    self._lab_floor = pico2d.load_image(str(self.LAB_FLOOR_PATH))
+                    sdl.SDL_SetTextureColorMod(self._lab_floor.texture, *self.environment_tint)
                 self._lab_fixtures = pico2d.load_image(str(LAB_FIXTURES_PATH))
                 sdl.SDL_SetTextureColorMod(self._lab_fixtures.texture, 210, 240, 188)
                 if self.wall_landmarks:
@@ -226,7 +239,7 @@ class TileMap:
             last_row = min(self.height, self.height - math.floor(camera.y / self.tile_size))
             if laboratory:
                 # Raised sprites anchored just below the viewport can still be visible.
-                last_row = min(self.height, last_row + 2)
+                last_row = min(self.height, last_row + 3)
             # A swung-open leaf can remain visible east of an offscreen doorway.
             first_col = max(0, first_col - 1)
 
@@ -236,14 +249,29 @@ class TileMap:
                 tile = self.rows[row][column]
                 x = (column + 0.5) * self.tile_size
                 screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
+                if self._zone_art is not None and tile == self.LIQUID:
+                    self._zone_art.draw_liquid(
+                        screen_x, screen_y, self._liquid_banks(column, row),
+                        self._environment_elapsed, (column * 3 + row * 5) % 7 / 7,
+                    )
+                    continue
+                if self._zone_art is not None and tile in (self.EQUIPMENT, self.SERVICE_PROP):
+                    self._draw_tile(self.FLOOR_TILES[0], screen_x, screen_y, column, row)
+                    args = (screen_x, screen_y, tile == self.EQUIPMENT,
+                            self._environment_elapsed, (column * 3 + row * 5) % 7 / 7)
+                    if layer is None:
+                        self._zone_art.draw_prop(*args)
+                    else:
+                        layer.add(y - size * 0.45, self._zone_art.draw_prop, *args)
+                    continue
                 if laboratory and tile == self.WALL:
-                    self._draw_tile(self.FLOOR_TILES[0], screen_x, screen_y)
+                    self._draw_tile(self.FLOOR_TILES[0], screen_x, screen_y, column, row)
                     front = row + 1 == self.height or self.rows[row + 1][column] != self.WALL
                     fixture = ((column * 19349663) ^ (row * 73856093)) % 29
                     self._queue_wall(front, fixture, screen_x, screen_y, y, layer)
                     continue
                 if tile == self.DOOR:
-                    self._draw_tile(self._floor_tile_index(column, row), screen_x, screen_y)
+                    self._draw_tile(self._floor_tile_index(column, row), screen_x, screen_y, column, row)
                     fraction = float(door_open) if door_fraction is None else door_fraction
                     self.draw_gate((column, row), fraction, camera, layer)
                     continue
@@ -264,10 +292,12 @@ class TileMap:
                         self._floor_tile_index(column, row),
                         screen_x,
                         screen_y,
+                        column,
+                        row,
                     )
                     self._draw_object_tile(tile_index, screen_x, screen_y)
                 else:
-                    self._draw_tile(tile_index, screen_x, screen_y)
+                    self._draw_tile(tile_index, screen_x, screen_y, column, row)
 
         if self._lab_landmarks is not None:
             for column, row, index in self.wall_landmarks:
@@ -324,9 +354,12 @@ class TileMap:
             and not key_collected
         )
 
-    def _draw_tile(self, tile_index: int, x: float, y: float) -> None:
+    def _draw_tile(self, tile_index: int, x: float, y: float, column: int, row: int) -> None:
         if self.stage_tileset_path == self.LAB_TILESET_PATH:
-            self._draw_lab_tile(self._lab_floor, tile_index, x, y, self.tile_size)
+            if self._zone_art is None:
+                self._draw_lab_tile(self._lab_floor, tile_index, x, y, self.tile_size)
+            else:
+                self._zone_art.draw_floor(x, y, column, row, self.FLOOR_LANES.get(tile_index))
             return
         self._stage_tileset.clip_draw(
             tile_index * self.TILESET_TILE_SIZE,
@@ -354,6 +387,14 @@ class TileMap:
 
     def _draw_object_tile(self, tile_index: int, x: float, y: float) -> None:
         draw_lab_object(self._object_tileset, tile_index, x, y, self.tile_size)
+
+    def _liquid_banks(self, column: int, row: int) -> tuple[bool, bool, bool, bool]:
+        return (
+            row == 0 or self.rows[row - 1][column] != self.LIQUID,
+            column == self.width - 1 or self.rows[row][column + 1] != self.LIQUID,
+            row == self.height - 1 or self.rows[row + 1][column] != self.LIQUID,
+            column == 0 or self.rows[row][column - 1] != self.LIQUID,
+        )
 
     def _tile_index(
         self,

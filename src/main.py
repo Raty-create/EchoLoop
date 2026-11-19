@@ -38,18 +38,19 @@ STAGE_FADE_IN_SECONDS = 0.40
 
 STAGES_PATH = Path(__file__).parent / "stages"
 STAGES = {
-    1: (Stage1, "test_map.txt", (255, 255, 255)),
-    2: (Stage2, "stage2_map.txt", (255, 247, 224)),
-    3: (Stage3, "stage3_map.txt", (234, 249, 255)),
-    4: (Stage4, "stage4_map.txt", (247, 247, 226)),
-    5: (Stage5, "stage5_map.txt", (245, 231, 213)),
-    6: (Stage6, "stage6_map.txt", (231, 238, 255)),
+    1: (Stage1, "test_map.txt", (255, 236, 202)),
+    2: (Stage2, "stage2_map.txt", (225, 200, 243)),
+    3: (Stage3, "stage3_map.txt", (189, 240, 248)),
+    4: (Stage4, "stage4_map.txt", (242, 238, 181)),
+    5: (Stage5, "stage5_map.txt", (255, 218, 186)),
+    6: (Stage6, "stage6_map.txt", (204, 212, 253)),
 }
 WARNING_SOUND_PATH = STAGES_PATH.parents[1] / "assets" / "awakening_warning.wav"
 warning_sound: pico2d.Wav | None = None
 stage_map = TileMap.from_file(STAGES_PATH / "test_map.txt", TILE_SIZE, TileMap.LAB_TILESET_PATH)
 stage_map.environment_tint = STAGES[1][2]
 stage_map.wall_landmarks = WALL_LANDMARKS[1]
+stage_map.zone_style = 0
 stage_lighting = StageLighting(1, stage_map)
 stage: Stage1 | Stage2 = Stage1(stage_map)
 stage_number = 1
@@ -94,6 +95,7 @@ def load_stage(number: int) -> None:
     stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE, TileMap.LAB_TILESET_PATH)
     stage_map.environment_tint = tint
     stage_map.wall_landmarks = WALL_LANDMARKS[number]
+    stage_map.zone_style = number - 1
     stage_lighting = StageLighting(number, stage_map)
     stage = stage_type(stage_map)
     stage_number = number

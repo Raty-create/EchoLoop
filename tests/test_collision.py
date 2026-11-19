@@ -41,6 +41,12 @@ class CollisionTests(unittest.TestCase):
         self.assertFalse(self.stage.is_wall_at(1, 1))
         self.assertTrue(self.stage.is_solid_at(-1, 260))
 
+    def test_equipment_and_liquid_stay_solid_when_a_door_opens(self) -> None:
+        stage = TileMap(["#########", "#POo~DKE#", "#########"], 40)
+        for column in (2, 3, 4):
+            self.assertTrue(stage.intersects_solid(stage.bounds_for_tile((column, 1)), door_open=True))
+        self.assertFalse(stage.intersects_solid(stage.bounds_for_tile((5, 1)), door_open=True))
+
     def test_tileset_selects_state_and_surface_tiles(self) -> None:
         floor_index = self.stage._tile_index(1, 3, self.stage.FLOOR, False, False, False, False)
         shadow_index = self.stage._tile_index(1, 1, self.stage.FLOOR, False, False, False, False)
