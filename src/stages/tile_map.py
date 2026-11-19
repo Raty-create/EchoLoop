@@ -27,15 +27,19 @@ class TileMap:
     EXIT = "E"
     SWITCH = "S"
     DOOR = "D"
+    SLIDING_WALL = "M"
     STAGE_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage1_tileset.png"
     STAGE2_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage2_tileset.png"
     LAB_TILESET_PATH = STAGE_TILESET_PATH.with_name("lab_depth_tiles.png")
+    LAB_FLOOR_PATH = LAB_TILESET_PATH.with_name("lab_depth_floor.png")
     OBJECT_TILESET_PATH = LAB_OBJECTS_PATH
     TILESET_PATH = STAGE_TILESET_PATH
     TILESET_COLUMNS = 6
     TILESET_TILE_SIZE = 32
     FLOOR_TILES = (0, 1, 2)
     FLOOR_SHADOW = 3
+    FLOOR_LANE_HORIZONTAL = 4
+    FLOOR_LANE_VERTICAL = 5
     WALL_TOP = 4
     WALL_TOP_FRONT = 5
     WALL_RISE = 0.38
@@ -89,6 +93,10 @@ class TileMap:
         self.environment_tint = (255, 255, 255)
         self.wall_landmarks: tuple[tuple[int, int, int], ...] = ()
         self._stage_tileset: pico2d.Image | None = None
+        self._lab_floor: pico2d.Image | None = None
+        self._lab_floor_lanes = (
+            self._floor_lanes() if self.stage_tileset_path == self.LAB_TILESET_PATH else {}
+        )
         self._object_tileset: pico2d.Image | None = None
         self._lab_fixtures: pico2d.Image | None = None
         self._lab_landmarks: pico2d.Image | None = None
@@ -194,6 +202,8 @@ class TileMap:
             self._stage_tileset = pico2d.load_image(str(self.stage_tileset_path))
             if laboratory:
                 sdl.SDL_SetTextureColorMod(self._stage_tileset.texture, *self.environment_tint)
+                self._lab_floor = pico2d.load_image(str(self.LAB_FLOOR_PATH))
+                sdl.SDL_SetTextureColorMod(self._lab_floor.texture, *self.environment_tint)
                 self._lab_fixtures = pico2d.load_image(str(LAB_FIXTURES_PATH))
                 sdl.SDL_SetTextureColorMod(self._lab_fixtures.texture, 210, 240, 188)
                 if self.wall_landmarks:
@@ -289,8 +299,8 @@ class TileMap:
         size = self.tile_size
         rise = round(size * self.WALL_RISE)
         if front:
-            self._draw_lab_tile(self.WALL_TOP_FRONT, x, y - (size - rise) / 2, rise)
-        self._draw_lab_tile(self.WALL_TOP, x, y + rise, size)
+            self._draw_lab_tile(self._stage_tileset, self.WALL_TOP_FRONT, x, y - (size - rise) / 2, rise)
+        self._draw_lab_tile(self._stage_tileset, self.WALL_TOP, x, y + rise, size)
         if fixture is not None and fixture < 3:
             draw_lab_fixture(self._lab_fixtures, fixture, x, y + rise, size)
 
@@ -305,7 +315,7 @@ class TileMap:
 
     def _draw_tile(self, tile_index: int, x: float, y: float) -> None:
         if self.stage_tileset_path == self.LAB_TILESET_PATH:
-            self._draw_lab_tile(tile_index, x, y, self.tile_size)
+            self._draw_lab_tile(self._lab_floor, tile_index, x, y, self.tile_size)
             return
         self._stage_tileset.clip_draw(
             tile_index * self.TILESET_TILE_SIZE,
@@ -318,13 +328,15 @@ class TileMap:
             self.tile_size,
         )
 
-    def _draw_lab_tile(self, tile_index: int, x: float, y: float, height: int) -> None:
-        cell_width = self._stage_tileset.w // 3
-        cell_height = self._stage_tileset.h // 2
+    def _draw_lab_tile(
+        self, atlas: pico2d.Image, tile_index: int, x: float, y: float, height: int
+    ) -> None:
+        cell_width = atlas.w // 3
+        cell_height = atlas.h // 2
         row, column = divmod(tile_index, 3)
         # Trim the narrow dividers in the source atlas.
         inset = 3
-        self._stage_tileset.clip_draw(
+        atlas.clip_draw(
             column * cell_width + inset, (1 - row) * cell_height + inset,
             cell_width - 2 * inset, cell_height - 2 * inset, x, y, self.tile_size, height,
         )
@@ -384,6 +396,9 @@ class TileMap:
 
     def _floor_tile_index(self, column: int, row: int) -> int:
         """Select a floor tile, shadowed where a wall is directly above."""
+        lane = self._lab_floor_lanes.get((column, row))
+        if lane is not None:
+            return lane
         if self._is_wall_tile(column, row - 1):
             return self.FLOOR_SHADOW
         if self.stage_tileset_path == self.LAB_TILESET_PATH:
@@ -391,6 +406,24 @@ class TileMap:
             variation = ((column * 73856093) ^ (row * 19349663)) % 23
             return 2 if variation == 0 else int(variation < 6)
         return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
+
+    def _floor_lanes(self) -> dict[tuple[int, int], int]:
+        lanes = {}
+        gates = self._find_tiles(self.DOOR) + self._find_tiles(self.SLIDING_WALL)
+        for column, row in gates:
+            vertical = self._door_is_horizontal(column, row)
+            tile = self.FLOOR_LANE_VERTICAL if vertical else self.FLOOR_LANE_HORIZONTAL
+            lanes[column, row] = tile
+            for direction in (-1, 1):
+                for distance in (1, 2):
+                    x = column if vertical else column + direction * distance
+                    y = row + direction * distance if vertical else row
+                    if not (0 <= x < self.width and 0 <= y < self.height):
+                        break
+                    if self.rows[y][x] not in (self.FLOOR, self.PLAYER_START):
+                        break
+                    lanes[x, y] = tile
+        return lanes
 
     def _wall_tile_index(self, column: int, row: int) -> int:
         """Select a wall surface for the low top-down view.

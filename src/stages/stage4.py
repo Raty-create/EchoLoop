@@ -15,7 +15,7 @@ from world_layer import WorldLayer
 
 class Stage4(Stage1):
     MAX_CLONES = 2
-    WALL_TILE = "M"
+    WALL_TILE = TileMap.SLIDING_WALL
     FAILURE_DISPLAY_FRAMES = int(LOGIC_FPS)
     LATCH_BARRIERS_WITH_KEY = False
 
