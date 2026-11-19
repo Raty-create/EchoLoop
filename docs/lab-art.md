@@ -1,5 +1,16 @@
 # EchoLoop 환경 아트
 
+## 방폭문
+
+내장 ImageGen으로 [방폭문 부품 아틀라스](../assets/lab_blast_doors.png)를 생성했습니다. 가로형과 세로형 방폭문은 금속 문틀, 바닥 레일, 차단판을 따로 그립니다. 두 상태에서 문틀과 레일의 위치가 일치하며, 문틀의 표시등은 닫히면 주황색, 열리면 민트색입니다.
+
+<details>
+<summary>방폭문 생성 프롬프트</summary>
+
+> Use case: stylized-concept. Transparent RGBA COMPONENT sprite sheet for ECHOLOOP, an original underground time-research lab, an atmospheric low top-down 2D pixel game. EXACT two columns by two rows, square canvas; each component centered and completely isolated within its own quadrant, at least 8% transparent gutter all around each. Real transparency. All drawn from the SAME north-up orthographic view (tilted down about 55 degrees, southern/front and top planes visible, no diagonal axes/isometric rotation), same light from north-west. Draw four components of one ornate, heavy, retro-industrial blast gate system: TOP LEFT: the horizontal sliding shutter LEAF ONLY, a strong WIDE near-rectangular worn gunmetal plate with bone-gray rim, chunky staggered plates, muted copper bolts, short ochre hazard stripe at its base, visible beveled weathered top edge and thick front, silhouette useful at 40 by 25 game px, no doorposts, no arch. TOP RIGHT: the vertical-axis sliding shutter LEAF ONLY, an elongated narrow rectangular steel armored slab extending from far north to near south on the screen, width roughly 48-56 percent of height, same panel design and finishes, visible broad steel top surface, horizontal ribs and thick near edge, no doorposts, straight axes. BOTTOM LEFT: ONE chunky upright rectangular guide jamb, square graphite plinth, visible gray metal top cap, copper armored edges, and an EMPTY slim dark inset for a status lamp; this will be reused at both ends of each gate, tall enough for depth, width 55–65% of its visual height. BOTTOM RIGHT: ONE flush recessed brushed-steel door threshold track, wide and shallow about 5:1, two perfectly straight horizontal steel rails with restrained ochre end bolts on navy base, strict flat view aligned to axes. Authored chunky low-resolution pixel clusters with sparse highlights, readable outline, cobalt graphite and fog gray with a little mottled bronze, matching heavy industrial concrete bunker. Pure isolated RGBA, no floor, no scene, no cast shadows, no glow around components, no floating text, no gridlines, no props, no labels.
+
+</details>
+
 ## 벽 높이와 원근 레이어
 
 스테이지 1~6의 벽은 상판과 남쪽 전면을 나누어 그립니다. 벽과 설비, 플레이어, 분신은 각각 바닥에 닿는 위치에 따라 겹칩니다. 정적 벽의 그림자는 타일맵을 바탕으로 생성합니다.

@@ -9,6 +9,7 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from camera import Camera
+from door_art import DoorArt
 from lab_art import (
     LAB_FIXTURES_PATH, LAB_LANDMARKS_PATH, LAB_OBJECTS_PATH,
     draw_lab_fixture, draw_lab_landmark, draw_lab_object,
@@ -98,6 +99,7 @@ class TileMap:
             self._floor_lanes() if self.stage_tileset_path == self.LAB_TILESET_PATH else {}
         )
         self._object_tileset: pico2d.Image | None = None
+        self._door_art: DoorArt | None = None
         self._lab_fixtures: pico2d.Image | None = None
         self._lab_landmarks: pico2d.Image | None = None
         self._key_animation_elapsed = 0.0
@@ -237,6 +239,15 @@ class TileMap:
                     fixture = ((column * 19349663) ^ (row * 73856093)) % 29
                     self._queue_wall(front, fixture, screen_x, screen_y, y, layer)
                     continue
+                if tile == self.DOOR:
+                    self._draw_tile(self._floor_tile_index(column, row), screen_x, screen_y)
+                    if self._door_art is None:
+                        self._door_art = DoorArt(size)
+                    self._door_art.draw(
+                        screen_x, screen_y, y, horizontal=self._door_is_horizontal(column, row),
+                        opened=door_open, layer=layer,
+                    )
+                    continue
                 tile_index = self._tile_index(
                     column,
                     row,
@@ -255,10 +266,7 @@ class TileMap:
                         screen_x,
                         screen_y,
                     )
-                    if layer is not None and tile == self.DOOR and not door_open:
-                        layer.add(y - size / 2, self._draw_object_tile, tile_index, screen_x, screen_y)
-                    else:
-                        self._draw_object_tile(tile_index, screen_x, screen_y)
+                    self._draw_object_tile(tile_index, screen_x, screen_y)
                 else:
                     self._draw_tile(tile_index, screen_x, screen_y)
 
@@ -308,7 +316,7 @@ class TileMap:
         self, tile: str, door_open: bool, key_collected: bool = False
     ) -> bool:
         return (
-            tile in (self.SWITCH, self.EXIT, self.DOOR)
+            tile in (self.SWITCH, self.EXIT)
             or tile == self.KEY
             and not key_collected
         )

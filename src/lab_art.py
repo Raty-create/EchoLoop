@@ -46,15 +46,6 @@ def draw_lab_object(
 ) -> None:
     width, height = OBJECT_SIZES[index]
     scale = tile_size / 40
-    if index == 3:
-        # The vertical wall crosses an east-west route. Its open gate
-        # leaves just the north and south jambs inside the tile.
-        left, bottom, source_width, source_height = OBJECT_REGIONS[index]
-        atlas.clip_draw(left, bottom, source_width, 48,
-                        x, y - 16 * scale, width * scale, 8 * scale)
-        atlas.clip_draw(left, bottom + source_height - 64, source_width, 64,
-                        x, y + 15 * scale, width * scale, 10 * scale)
-        return
     lift = 2 if index == 5 else 0
     atlas.clip_draw(
         *OBJECT_REGIONS[index], x, y + lift * scale, width * scale, height * scale
