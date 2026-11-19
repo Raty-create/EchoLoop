@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 import pico2d
 
 import main
-from entities.clone import Clone
+from entities.clone import Clone, CloneState
 from entities.player import PlayerState
 from hud import Hud
 from systems.input_recorder import InputFrame, Recording
@@ -162,7 +162,7 @@ class GameFlowTests(unittest.TestCase):
                 self.assertFalse(main.stage.door_open)
 
     @patch.object(main, "play_awakening_warning")
-    def test_continuous_play_from_stage1_to_stage5_clear(self, play_warning) -> None:
+    def test_continuous_play_from_stage1_to_stage6_clear(self, play_warning) -> None:
         self._step(5, pico2d.SDLK_DOWN)
         self._step(50, pico2d.SDLK_LEFT)
         self._step(210, pico2d.SDLK_RIGHT)
@@ -266,6 +266,85 @@ class GameFlowTests(unittest.TestCase):
         self.assertTrue(main.stage.is_complete)
         self.assertGreater(main.stage.remaining_seconds, 0)
         self.assertEqual(Hud.status(5, main.stage).title, "STAGE 5 CLEAR")
+        self._verify_stage_transition(6)
+
+        self._step(21, pico2d.SDLK_UP)
+        self._step(30, pico2d.SDLK_RIGHT)
+        self._save_switch_recording()
+        self._step(21, pico2d.SDLK_UP)
+        self._step(120, pico2d.SDLK_RIGHT)
+        self._step(50, pico2d.SDLK_DOWN)
+        self._save_switch_recording()
+        for recording in (True, False):
+            self._step(21, pico2d.SDLK_UP)
+            self._step(120, pico2d.SDLK_RIGHT)
+            self._step(40, pico2d.SDLK_DOWN)
+            self._step(80, pico2d.SDLK_RIGHT)
+            self._step(20, pico2d.SDLK_UP)
+            if recording:
+                self._save_switch_recording()
+
+        self.assertEqual(len(main.stage.clones), 3)
+        final_echo = main.stage.clones[-1]
+        self._step(70, pico2d.SDLK_RIGHT)
+        self.assertTrue(main.stage.has_key)
+        self.assertFalse(main.stage.exit_unlocked)
+        self.assertIn("가시", Hud.status(6, main.stage).hint)
+        self._step(20, pico2d.SDLK_DOWN)
+        self._step(40, pico2d.SDLK_RIGHT)
+        self._step(20, pico2d.SDLK_UP)
+        self._step(round(final_echo.remaining_awakening_seconds * 60))
+        self.assertIs(final_echo.clone_state, CloneState.CHASE)
+        self.assertTrue(main.stage.door_open)
+        self.assertNotIn(main.stage.switch_positions[-1], main.stage.active_switches)
+        for _ in range(150):
+            self._step(1)
+            if main.stage.echo_disarmed:
+                break
+
+        self.assertIsNone(main.stage.failure_reason)
+        self.assertNotIn(final_echo, main.stage.clones)
+        self.assertTrue(all(wall.is_open for wall in main.stage.walls))
+        self.assertTrue(main.stage.exit_unlocked)
+        self._step(30, pico2d.SDLK_DOWN)
+        self._step(20, pico2d.SDLK_RIGHT)
+        self.assertTrue(main.stage.is_complete)
+        self.assertGreater(main.stage.remaining_seconds, 0)
+        self.assertEqual(Hud.status(6, main.stage).title, "STAGE 6 CLEAR")
+        self.assertIn("연구소 탈출 성공", Hud.status(6, main.stage).hint)
+        self.assertIsNone(main.fade_remaining)
+
+    def test_stage6_trap_returns_a_replaying_echo_slot_without_unlocking_exit(self) -> None:
+        main.load_stage(6)
+        self._step(1)
+        self._key(pico2d.SDLK_RETURN)
+        trap = main.stage.trap
+        clone = main.stage.clones[0]
+        clone.move_to(trap.x, trap.y - clone.SPRITE_FOOT_OFFSET)
+        self._step(1)
+        self.assertEqual(main.stage.clones, [])
+        self.assertTrue(main.stage.can_record)
+        self.assertFalse(main.stage.echo_disarmed)
+        self.assertFalse(main.stage.exit_unlocked)
+        self._step(1)
+        self._key(pico2d.SDLK_RETURN)
+        self.assertEqual(len(main.stage.clones), 1)
+
+    def test_stage6_trap_kills_the_player_and_resets_the_timer(self) -> None:
+        main.load_stage(6)
+        trap = main.stage.trap
+        main.player.move_to(trap.x - 40, trap.y - main.player.SPRITE_FOOT_OFFSET)
+        self._step(8, pico2d.SDLK_RIGHT)
+        self.assertIn("가시 함정", main.stage.failure_reason)
+        self.assertEqual(main.player.state, PlayerState.DEAD)
+        failed_stage = main.stage
+        for _ in range(failed_stage.FAILURE_DISPLAY_FRAMES):
+            self._step(1)
+            if main.stage is not failed_stage:
+                break
+        self.assertEqual(main.stage_number, 6)
+        self.assertEqual(main.stage.remaining_seconds, 42)
+        self.assertFalse(main.stage.echo_disarmed)
 
     def test_stage5_time_limit_restarts_from_the_first_round(self) -> None:
         main.load_stage(5)

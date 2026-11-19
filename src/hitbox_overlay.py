@@ -14,6 +14,7 @@ from stages.stage1 import Stage1
 from stages.stage2 import Stage2
 from stages.stage3 import Stage3
 from stages.stage4 import Stage4
+from stages.stage6 import Stage6
 from stages.tile_map import TileMap
 from systems.collision import AABB
 
@@ -38,6 +39,8 @@ def draw_hitboxes(stage: Stage1 | Stage2, player: Player, camera: Camera) -> Non
         elif isinstance(stage, Stage4):
             for wall in stage.walls:
                 _draw_box(wall.bounds, camera, STRUCTURE_COLOR)
+            if isinstance(stage, Stage6):
+                _draw_box(stage.trap.bounds, camera, DANGER_COLOR)
             clones = stage.clones
         elif isinstance(stage, Stage3):
             _draw_box(stage.trap.bounds, camera, DANGER_COLOR)

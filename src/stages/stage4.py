@@ -16,6 +16,7 @@ class Stage4(Stage1):
     MAX_CLONES = 2
     WALL_TILE = "M"
     FAILURE_DISPLAY_FRAMES = int(LOGIC_FPS)
+    LATCH_BARRIERS_WITH_KEY = False
 
     def __init__(self, tile_map: TileMap) -> None:
         super().__init__(tile_map)
@@ -84,9 +85,11 @@ class Stage4(Stage1):
             return
         if self.is_complete:
             return
-        for clone in self.clones:
-            clone.update(delta_time, player)
-            if clone.clone_state is CloneState.CHASE and player.overlaps(clone.collision_bounds):
+        for clone in tuple(self.clones):
+            self._update_clone(clone, player, delta_time)
+            if clone.clone_state is CloneState.REMOVED:
+                self.clones.remove(clone)
+            elif clone.clone_state is CloneState.CHASE and player.overlaps(clone.collision_bounds):
                 self._fail(player, "각성한 분신에게 붙잡혔습니다")
                 return
 
@@ -95,20 +98,24 @@ class Stage4(Stage1):
             tile for tile, bounds in zip(self.switch_positions, self.switch_bounds)
             if any(actor.is_interacting and actor.overlaps(bounds) for actor in actors)
         )
+        latched = self.LATCH_BARRIERS_WITH_KEY and self.has_key
         for wall_switch, wall in zip(self.switch_positions, self.walls):
-            wall.update(delta_time, wall_switch in self.active_switches, actors)
+            wall.update(delta_time, latched or wall_switch in self.active_switches, actors)
         door_switch = self.switch_positions[-1]
-        self.door_open = door_switch in self.active_switches or (
+        self.door_open = latched or door_switch in self.active_switches or (
             self.door_open and any(actor.overlaps(self._door_bounds) for actor in actors)
         )
         super().update(player, delta_time)
+
+    def _update_clone(self, clone: Clone, player: Player, delta_time: float) -> None:
+        clone.update(delta_time, player)
 
     def _fail(self, player: Player, reason: str) -> None:
         player.set_dead()
         self.failure_reason = reason
         self._failure_frames_remaining = self.FAILURE_DISPLAY_FRAMES
 
-    def draw(self, camera: Camera | None = None) -> None:
+    def _draw_map(self, camera: Camera | None) -> None:
         self.tile_map.draw(
             key_collected=self.has_key,
             exit_unlocked=self.exit_unlocked,
@@ -118,5 +125,8 @@ class Stage4(Stage1):
         )
         for wall in self.walls:
             self.tile_map.draw_wall_panel(wall.x, wall.y, camera)
+
+    def draw(self, camera: Camera | None = None) -> None:
+        self._draw_map(camera)
         for clone in self.clones:
             clone.draw(camera)

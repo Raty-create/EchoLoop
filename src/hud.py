@@ -15,6 +15,7 @@ from stages.stage2 import Stage2, Stage2Phase
 from stages.stage3 import Stage3
 from stages.stage4 import Stage4
 from stages.stage5 import Stage5
+from stages.stage6 import Stage6
 from systems.input_recorder import BASE_AWAKENING_SECONDS, MIN_AWAKENING_SECONDS
 
 Color = tuple[int, int, int]
@@ -53,7 +54,7 @@ class Hud:
     def status(cls, stage_number: int, stage: Stage1 | Stage2) -> HudStatus:
         title = f"STAGE {stage_number}"
         if stage.is_complete:
-            hint = "Esc 키로 게임을 종료할 수 있습니다" if stage_number == 5 else (
+            hint = "연구소 탈출 성공  ·  Esc 종료" if isinstance(stage, Stage6) else (
                 f"스테이지 {stage_number + 1}로 이동합니다"
             )
             return HudStatus(f"{title} CLEAR", hint, cls.CLEAR_COLOR)
@@ -90,6 +91,15 @@ class Hud:
         else:
             hint = "분신들이 길을 열면 열쇠를 챙겨 출구로 이동하세요"
             label = f"재생 {count}/{stage.MAX_CLONES}"
+        if isinstance(stage, Stage6) and stage.has_key:
+            if stage.echo_disarmed:
+                return HudStatus(f"{title}  ·  출구 개방", "남은 분신을 피해 출구로 이동하세요",
+                                 cls.CLEAR_COLOR)
+            if not stage.clones:
+                return HudStatus(f"{title}  ·  출구 잠김", "R로 재시작해 각성 분신을 유인하세요",
+                                 cls.WARNING_COLOR)
+            hint = "열쇠가 장벽을 열어 둡니다. 가시를 우회해 각성 분신을 유인하세요"
+            label = "함정 유도"
         if any(clone.clone_state is CloneState.CHASE for clone in stage.clones):
             return HudStatus(f"{title}  ·  추격 중", hint, cls.WARNING_COLOR)
         if not stage.clones or (stage.can_record and isinstance(stage, Stage5)):

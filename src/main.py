@@ -21,6 +21,7 @@ from stages.stage2 import Stage2
 from stages.stage3 import Stage3
 from stages.stage4 import Stage4
 from stages.stage5 import Stage5
+from stages.stage6 import Stage6
 from stages.tile_map import TileMap
 from systems.collision import AABB
 from systems.input_recorder import LOGIC_FPS
@@ -41,6 +42,7 @@ STAGES = {
     3: (Stage3, "stage3_map.txt", (234, 249, 255)),
     4: (Stage4, "stage4_map.txt", (247, 247, 226)),
     5: (Stage5, "stage5_map.txt", (245, 231, 213)),
+    6: (Stage6, "stage6_map.txt", (231, 238, 255)),
 }
 WARNING_SOUND_PATH = STAGES_PATH.parents[1] / "assets" / "awakening_warning.wav"
 warning_sound: pico2d.Wav | None = None
