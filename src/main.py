@@ -178,6 +178,7 @@ def update(delta_time: float) -> None:
     if fade_remaining is not None:
         if title_screen is None and stage.is_complete:
             stage_map.update_exit(True, delta_time)
+            _focus_exit(delta_time)
         fade_remaining -= delta_time
         if fade_remaining <= 1e-9:
             if fade_target is not None:
@@ -190,6 +191,7 @@ def update(delta_time: float) -> None:
         return
     if stage.is_complete:
         stage_map.update_exit(True, delta_time)
+        _focus_exit(delta_time)
         _begin_next_stage_when_exit_opens()
         return
     if isinstance(stage, (Stage3, Stage4)) and stage.failure_reason is not None:
@@ -197,6 +199,8 @@ def update(delta_time: float) -> None:
         stage.update(player, delta_time)
         if stage.restart_ready:
             restart_stage()
+        else:
+            camera.track(player.x, player.y, delta_time, look_ahead=False)
         return
 
     previous_position = player.x, player.y
@@ -217,8 +221,16 @@ def update(delta_time: float) -> None:
     if any(clone.clone_state is CloneState.WARNING and clone.remaining_awakening_seconds == 1
            for clone in awakening_clones):
         play_awakening_warning()
-    camera.follow(player.x, player.y)
+    if stage.is_complete:
+        _focus_exit(delta_time)
+    else:
+        camera.track(player.x, player.y, delta_time)
     _begin_next_stage_when_exit_opens()
+
+
+def _focus_exit(delta_time: float) -> None:
+    x, y = stage_map.position_for_tile(stage_map.exit_position)
+    camera.track(x, y + TILE_SIZE * 0.45, delta_time, look_ahead=False)
 
 
 def _begin_next_stage_when_exit_opens() -> None:

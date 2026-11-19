@@ -34,6 +34,32 @@ class CameraTests(unittest.TestCase):
         camera.follow(640, 960)
         self.assertEqual(camera.world_to_screen(640, 960)[1], camera.playfield_height)
 
+    def test_tracking_leads_motion_reverses_and_recenters_when_stopped(self) -> None:
+        camera = Camera(800, 600, 2400, 960)
+        camera.follow(1000, 480)
+        camera.track(1004, 480, 1 / 60)
+        self.assertGreater(camera.x, 600)
+        self.assertLess(camera.x, 608)
+        for x in range(1008, 1121, 4):
+            camera.track(x, 480, 1 / 60)
+        self.assertGreater(camera.x, 1120 - 400 + 45)
+
+        for x in range(1116, 999, -4):
+            camera.track(x, 480, 1 / 60)
+        self.assertLess(camera.x, 1000 - 400 - 35)
+        for _ in range(90):
+            camera.track(1000, 480, 1 / 60)
+        self.assertEqual(camera.x, 600)
+
+    def test_teleport_resets_look_ahead_and_clamps_to_the_edge(self) -> None:
+        self.camera.follow(640, 480)
+        self.camera.track(644, 480, 1 / 60)
+        self.camera.track(20, 20, 1 / 60)
+        self.assertEqual((self.camera.x, self.camera.y), (0, 0))
+        for _ in range(20):
+            self.camera.track(20, 20, 1 / 60)
+        self.assertEqual((self.camera.x, self.camera.y), (0, 0))
+
     def test_logical_viewport_matches_display_aspect_ratio(self) -> None:
         self.assertEqual(logical_viewport_for_display(1920, 1080), (1067, 600))
         self.assertEqual(logical_viewport_for_display(2560, 1440), (1067, 600))
