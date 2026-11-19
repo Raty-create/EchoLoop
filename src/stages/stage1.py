@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from camera import Camera
+from entities.door_motion import DoorMotion
 from entities.player import Player
+from player_vision import PlayerVision
 from stages.tile_map import TileMap
+from systems.collision import AABB
 from world_layer import WorldLayer
 
 
@@ -16,6 +19,37 @@ class Stage1:
         self.tile_map.update_exit(False)
         self.has_key = False
         self.is_complete = False
+        self.door_open = False
+        self._door_motion: DoorMotion | None = None
+        self.vision_enabled = True
+        self.reset_vision()
+
+    def reset_vision(self) -> None:
+        self.vision = PlayerVision(self.tile_map)
+
+    def _vision_barriers(self) -> tuple[AABB, ...] | None:
+        return None
+
+    def observe_player(self, player: Player, delta_time: float = 0.0) -> None:
+        if self.vision_enabled:
+            see_through = (
+                self.door_open and self._door_motion is not None and self._door_motion.open_fraction >= 0.7
+            )
+            self.vision.update(player.x, player.y + player.SPRITE_FOOT_OFFSET, see_through,
+                               delta_time, barriers=self._vision_barriers())
+
+    def draw_visibility(self, camera: Camera) -> None:
+        if self.vision_enabled:
+            self.vision.draw(camera)
+            self.vision.draw_remembered_controls(camera)
+
+    def _draw_echo(self, echo: Player, camera: Camera | None, layer: WorldLayer | None) -> None:
+        if self.vision_enabled and not self.vision.is_visible(echo.x, echo.y + echo.SPRITE_FOOT_OFFSET):
+            return
+        if layer is None:
+            echo.draw(camera)
+        else:
+            layer.actor(echo, camera)
 
     def update(self, player: Player, delta_time: float = 1.0 / 60.0) -> None:
         """Collect the key and complete the stage at the unlocked exit."""

@@ -86,6 +86,9 @@ class Stage4(Stage1):
             bounds, self.door_open
         )
 
+    def _vision_barriers(self) -> tuple[AABB, ...]:
+        return tuple(wall.bounds for wall in self.walls if not wall.is_open)
+
     def update(self, player: Player, delta_time: float = 1.0 / LOGIC_FPS) -> None:
         if self.failure_reason is not None:
             self._failure_frames_remaining = max(0, self._failure_frames_remaining - 1)
@@ -138,7 +141,4 @@ class Stage4(Stage1):
     def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
         self._draw_map(camera, layer)
         for clone in self.clones:
-            if layer is None:
-                clone.draw(camera)
-            else:
-                layer.actor(clone, camera)
+            self._draw_echo(clone, camera, layer)

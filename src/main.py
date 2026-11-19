@@ -77,6 +77,7 @@ def spawn_player() -> Player:
 
 
 player = spawn_player()
+stage.observe_player(player)
 camera = Camera(
     VIRTUAL_WIDTH,
     VIRTUAL_HEIGHT,
@@ -97,9 +98,12 @@ def load_stage(number: int) -> None:
     stage_map.wall_landmarks = WALL_LANDMARKS[number]
     stage_map.zone_style = number - 1
     stage_lighting = StageLighting(number, stage_map)
+    vision_enabled = stage.vision_enabled
     stage = stage_type(stage_map)
+    stage.vision_enabled = vision_enabled
     stage_number = number
     player = spawn_player()
+    stage.observe_player(player)
     camera.world_width = stage_map.width * TILE_SIZE
     camera.world_height = stage_map.height * TILE_SIZE
     camera.follow(player.x, player.y)
@@ -111,8 +115,11 @@ def load_stage(number: int) -> None:
 def restart_stage() -> None:
     """Restart the active stage from its first round."""
     global player, stage
+    vision_enabled = stage.vision_enabled
     stage = type(stage)(stage_map)
+    stage.vision_enabled = vision_enabled
     player = spawn_player()
+    stage.observe_player(player)
     camera.follow(player.x, player.y)
 
 
@@ -123,6 +130,7 @@ def finish_recording() -> bool:
     if not stage.finish_recording(player):
         return False
     player.move_to(*stage_map.player_start_position())
+    stage.observe_player(player)
     camera.follow(player.x, player.y)
     return True
 
@@ -161,6 +169,9 @@ def handle_events() -> bool:
         if key_down:
             if event.key == pico2d.SDLK_F3:
                 show_hitboxes = not show_hitboxes
+            elif event.key == pico2d.SDLK_q:
+                stage.vision_enabled = not stage.vision_enabled
+                stage.observe_player(player)
             elif event.key == pico2d.SDLK_r:
                 restart_stage()
             elif event.key in (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER):
@@ -212,6 +223,7 @@ def update(delta_time: float) -> None:
             moved=(player.x, player.y) != previous_position,
         )
     stage.update(player, delta_time)
+    stage.observe_player(player, delta_time)
     if isinstance(stage, Stage4) and stage.failure_reason is None:
         awakening_clones = stage.clones
     elif isinstance(stage, Stage3) and stage.failure_reason is None and stage.clone is not None:
@@ -278,8 +290,7 @@ def render() -> None:
                 camera, key_visible=not stage.has_key,
                 active_switches=active_switches,
             )
-            if isinstance(stage, Stage3):
-                stage.draw_visibility(camera)
+            stage.draw_visibility(camera)
             if show_hitboxes:
                 draw_hitboxes(stage, player, camera)
         finally:

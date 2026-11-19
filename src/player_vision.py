@@ -1,4 +1,4 @@
-"""Wall-occluded player sight and remembered terrain for the coolant plant."""
+"""Wall-occluded player sight and remembered terrain."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import pico2d.pico2d as sdl
 from camera import Camera
 from light_texture import make_light_texture
 from point_light import Occluder, projected_shadow, rasterize_polygon
+from systems.collision import AABB
 
 if TYPE_CHECKING:
     from stages.tile_map import TileMap
@@ -36,12 +37,19 @@ class PlayerVision:
         doors = [tile_map.bounds_for_tile(tile) for tile in tile_map._find_tiles(tile_map.DOOR)]
         self._walls = self._wall_casters(tile_map)
         self._closed = self._walls + tuple(Occluder(bounds, 63) for bounds in doors)
+        self._closed_barriers = tuple(
+            tile_map.bounds_for_tile(tile) for tile in tile_map._find_tiles(tile_map.SLIDING_WALL)
+        )
+        self._controls = tuple(
+            tile for marker in (tile_map.SWITCH, tile_map.DOOR, tile_map.SLIDING_WALL)
+            for tile in tile_map._find_tiles(marker)
+        )
         self._wall_rows = self._solid_rows(self._walls)
         self._closed_rows = self._solid_rows(self._closed)
         self._visible = [0] * self._height
         self._seen = [0] * self._height
         self._shade_layers: tuple[tuple[int, list[int]], ...] = ()
-        self._origin: tuple[int, int, bool] | None = None
+        self._origin: tuple[int, int, bool, tuple[AABB, ...]] | None = None
         self._pixels = bytearray((*self.FOG_COLOR, 255)) * (self._width * self._height)
         self._buffer = (ctypes.c_ubyte * len(self._pixels)).from_buffer(self._pixels)
         self._fading: dict[int, int] = {}
@@ -90,12 +98,16 @@ class PlayerVision:
         return (0 <= column < self._width and 0 <= row < self._height
                 and bool(self._seen[row] & (1 << column)))
 
-    def update(self, x: float, y: float, door_open: bool, delta_time: float = 0.0) -> None:
+    def update(
+        self, x: float, y: float, door_open: bool, delta_time: float = 0.0, *,
+        barriers: tuple[AABB, ...] | None = None,
+    ) -> None:
         column, row = self._cell(x, y)
-        origin = column, row, door_open
+        bounds = self._closed_barriers if barriers is None else barriers
+        origin = column, row, door_open, bounds
         if origin != self._origin:
             self._origin = origin
-            self._update_mask(column, row, door_open)
+            self._update_mask(column, row, door_open, bounds)
 
         step = 255 if delta_time == 0 else max(1, round(255 * delta_time / self.FADE_SECONDS))
         for index, target in tuple(self._fading.items()):
@@ -105,14 +117,15 @@ class PlayerVision:
                 del self._fading[index]
             self._dirty = True
 
-    def _update_mask(self, column: int, row: int, door_open: bool) -> None:
+    def _update_mask(self, column: int, row: int, door_open: bool, barriers: tuple[AABB, ...]) -> None:
         x, y = (column + 0.5) / self._sx, self._world_height - (row + 0.5) / self._sy
         reach = self.RANGE
         radius_x, radius_y = math.floor(reach * self._sx), math.floor(reach * self._sy)
         top, bottom = max(0, row - radius_y), min(self._height, row + radius_y + 1)
         start, stop = max(0, column - radius_x), min(self._width, column + radius_x + 1)
         blocked = [0] * (bottom - top)
-        for caster in self._walls if door_open else self._closed:
+        moving = tuple(Occluder(bounds, 63) for bounds in barriers)
+        for caster in (self._walls if door_open else self._closed) + moving:
             left, right, lower, upper = caster.bounds
             dx, dy = max(0, left - x, x - right), max(0, lower - y, y - upper)
             if dx * dx + dy * dy <= reach * reach:
@@ -132,6 +145,8 @@ class PlayerVision:
 
         # Reveal the face of a blocking wall, while keeping the space beyond occluded.
         wall_rows = self._wall_rows if door_open else self._closed_rows
+        if moving:
+            wall_rows = [fixed | movable for fixed, movable in zip(wall_rows, self._solid_rows(moving))]
         for _ in range(round(self.WALL_FACE_WIDTH * self._sx)):
             previous = visible
             visible = []
@@ -194,8 +209,8 @@ class PlayerVision:
         x, y = camera.world_to_screen(self._world_width / 2, self._world_height / 2)
         self._texture.draw(x, y, self._world_width, self._world_height)
 
-    def draw_remembered_controls(self, camera: Camera, tiles: tuple[tuple[int, int], ...]) -> None:
-        for tile in tiles:
+    def draw_remembered_controls(self, camera: Camera) -> None:
+        for tile in self._controls:
             x, y = self._map.position_for_tile(tile)
             if self.is_visible(x, y) or not self.is_explored(x, y):
                 continue

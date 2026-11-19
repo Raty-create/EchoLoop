@@ -8,6 +8,7 @@ from camera import Camera
 from entities.clone import Clone
 from entities.door_motion import DoorMotion
 from entities.player import Player
+from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 from world_layer import WorldLayer
 from systems.collision import AABB
@@ -21,16 +22,13 @@ class Stage2Phase(Enum):
     REPLAY = auto()
 
 
-class Stage2:
+class Stage2(Stage1):
     """Manage the key, switch, door, and echo rounds for stage 2."""
 
     MAX_CLONES = 1
 
     def __init__(self, tile_map: TileMap) -> None:
-        self.tile_map = tile_map
-        self.tile_map.update_exit(False)
-        self.has_key = False
-        self.is_complete = False
+        super().__init__(tile_map)
         switches = tile_map._find_tiles(tile_map.SWITCH)
         doors = tile_map._find_tiles(tile_map.DOOR)
         if len(switches) != 1 or len(doors) != 1:
@@ -98,6 +96,7 @@ class Stage2:
         self._door_motion.reset()
         self.tile_map.update_exit(False)
         self.is_complete = False
+        self.reset_vision()
 
     def update(self, player: Player, delta_time: float = 1.0 / 60.0) -> None:
         """Advance echoes and update the switch, door, key, and exit."""
@@ -138,7 +137,4 @@ class Stage2:
             layer=layer,
         )
         for clone in self.clones:
-            if layer is None:
-                clone.draw(camera)
-            else:
-                layer.actor(clone, camera)
+            self._draw_echo(clone, camera, layer)

@@ -191,6 +191,29 @@ class GameFlowTests(unittest.TestCase):
             self.assertEqual(main.show_hitboxes, original)
             self.assertIs(main.stage, current_stage)
 
+    def test_q_toggles_vision_for_all_stages_and_preserves_debug_mode(self) -> None:
+        self.addCleanup(lambda: setattr(main.stage, "vision_enabled", True))
+        for number in range(1, 7):
+            with self.subTest(stage=number):
+                main.load_stage(number)
+                stage = main.stage
+                self.assertTrue(stage.vision_enabled)
+                feet = main.player.x, main.player.y + main.player.SPRITE_FOOT_OFFSET
+                self.assertTrue(stage.vision.is_visible(*feet))
+                self._key(pico2d.SDLK_q)
+                self.assertFalse(stage.vision_enabled)
+                self._key(pico2d.SDLK_q, pico2d.SDL_KEYUP)
+                self.assertFalse(stage.vision_enabled)
+                self.assertIs(main.stage, stage)
+                self._key(pico2d.SDLK_r)
+                self.assertFalse(main.stage.vision_enabled)
+                main.load_stage(number)
+                self.assertFalse(main.stage.vision_enabled)
+                self.assertFalse(main.stage.vision.is_explored(*feet))
+                self._key(pico2d.SDLK_q)
+                self.assertTrue(main.stage.vision_enabled)
+                self.assertTrue(main.stage.vision.is_visible(*feet))
+
     def test_releasing_the_switch_cannot_close_a_door_on_the_player(self) -> None:
         for number in (2, 3):
             with self.subTest(stage=number):

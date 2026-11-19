@@ -47,3 +47,22 @@ class PlayerVisionTests(unittest.TestCase):
         shades = set(self.vision._pixels[3::4])
         self.assertIn(0, shades)
         self.assertGreaterEqual(len(shades - {0, 255}), 3)
+
+    def test_retracting_wall_reveals_passage_without_moving_the_player(self) -> None:
+        tile_map = TileMap([
+            "#########",
+            "#...#..E#",
+            "#.P.M.K.#",
+            "#...#...#",
+            "#########",
+        ], 40)
+        vision = PlayerVision(tile_map)
+        player = tile_map.position_for_tile((2, 2))
+        key = tile_map.position_for_tile(tile_map.key_position)
+        vision.update(*player, False)
+        self.assertFalse(vision.is_visible(*key))
+        vision.update(*player, False, barriers=())
+        self.assertTrue(vision.is_visible(*key))
+        vision.update(*player, False, barriers=(tile_map.bounds_for_tile((4, 2)),))
+        self.assertFalse(vision.is_visible(*key))
+        self.assertTrue(vision.is_explored(*key))
