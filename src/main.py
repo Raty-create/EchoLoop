@@ -32,19 +32,20 @@ STAGE_FADE_IN_SECONDS = 0.40
 
 STAGES_PATH = Path(__file__).parent / "stages"
 STAGES = {
-    1: (Stage1, "test_map.txt", TileMap.STAGE_TILESET_PATH),
-    2: (Stage2, "stage2_map.txt", TileMap.STAGE2_TILESET_PATH),
-    3: (Stage3, "stage3_map.txt", Stage3.TILESET_PATH),
+    1: (Stage1, "test_map.txt", (200, 230, 255)),
+    2: (Stage2, "stage2_map.txt", (247, 226, 202)),
+    3: (Stage3, "stage3_map.txt", (250, 233, 255)),
 }
 WARNING_SOUND_PATH = STAGES_PATH.parents[1] / "assets" / "awakening_warning.wav"
 warning_sound: pico2d.Wav | None = None
-stage_map = TileMap.from_file(STAGES_PATH / "test_map.txt", TILE_SIZE)
+stage_map = TileMap.from_file(STAGES_PATH / "test_map.txt", TILE_SIZE, TileMap.LAB_TILESET_PATH)
+stage_map.environment_tint = STAGES[1][2]
 stage: Stage1 | Stage2 = Stage1(stage_map)
 stage_number = 1
 title_screen: TitleScreen | None = None
 fade_remaining: float | None = None
 fade_target: int | None = None
-show_hitboxes = True
+show_hitboxes = False
 
 
 def intersects_solid(bounds: AABB) -> bool:
@@ -76,8 +77,9 @@ hud = Hud()
 def load_stage(number: int) -> None:
     """Load a fresh stage and size the camera to its world."""
     global player, stage, stage_map, stage_number, title_screen, fade_remaining, fade_target
-    stage_type, map_name, tileset = STAGES[number]
-    stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE, tileset)
+    stage_type, map_name, tint = STAGES[number]
+    stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE, TileMap.LAB_TILESET_PATH)
+    stage_map.environment_tint = tint
     stage = stage_type(stage_map)
     stage_number = number
     player = spawn_player()

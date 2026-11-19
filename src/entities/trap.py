@@ -6,7 +6,7 @@ import pico2d
 
 from camera import Camera
 from entities.player import Player
-from stages.tile_map import TileMap
+from lab_art import LAB_OBJECTS_PATH, draw_lab_object
 from systems.collision import centered_bounds
 
 
@@ -30,10 +30,6 @@ class Trap:
 
     def draw(self, camera: Camera | None = None) -> None:
         if self._sprite is None:
-            self._sprite = pico2d.load_image(str(TileMap.OBJECT_TILESET_PATH))
+            self._sprite = pico2d.load_image(str(LAB_OBJECTS_PATH))
         x, y = camera.world_to_screen(self.x, self.y) if camera else (self.x, self.y)
-        source_size = TileMap.TILESET_TILE_SIZE
-        self._sprite.clip_draw(
-            self.OBJECT_TILE * source_size, 0, source_size, source_size,
-            x, y, self.tile_size, self.tile_size,
-        )
+        draw_lab_object(self._sprite, self.OBJECT_TILE, x, y, self.tile_size)

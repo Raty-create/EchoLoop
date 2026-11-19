@@ -39,10 +39,8 @@ python src/main.py
 `test_map.txt`, `stage2_map.txt`, `stage3_map.txt`에 있습니다.
 스테이지 1에서는 노란색 열쇠를 획득한 뒤 초록색 출구로 이동하면 클리어됩니다.
 테스트 맵은 32×24 타일로 확장되었으며, 플레이어가 이동하면 카메라가 플레이어를 따라갑니다. 전체화면의 가로세로 비율에 맞춰 논리 화면 폭을 자동 조정해 좌우 여백을 줄입니다.
-스테이지 1 맵 타일은 [`assets/stage1_tileset.png`](assets/stage1_tileset.png)에서,
-스테이지 2 맵 타일은 [`assets/stage2_tileset.png`](assets/stage2_tileset.png)에서
-불러올 수 있습니다. 스위치·열쇠·출구 같은 오브젝트는
-[`assets/object.png`](assets/object.png)에서 불러오며, 열쇠는 3개 프레임을 순환합니다.
+스테이지 1~3은 연구소 벽·바닥 타일, 벽 설비, 인터랙션 오브젝트를 스프라이트 시트에서 불러옵니다.
+이미지와 생성 프롬프트는 [환경 아트 문서](docs/lab-art.md)에 정리되어 있습니다.
 
 ### 스테이지 2 플레이 방법
 

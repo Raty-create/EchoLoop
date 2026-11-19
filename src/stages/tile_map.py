@@ -6,8 +6,10 @@ import math
 from pathlib import Path
 
 import pico2d
+import pico2d.pico2d as sdl
 
 from camera import Camera
+from lab_art import LAB_FIXTURES_PATH, LAB_OBJECTS_PATH, draw_lab_fixture, draw_lab_object
 from systems.collision import AABB, centered_bounds
 
 
@@ -23,10 +25,10 @@ class TileMap:
     DOOR = "D"
     STAGE_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage1_tileset.png"
     STAGE2_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage2_tileset.png"
-    OBJECT_TILESET_PATH = Path(__file__).parents[2] / "assets" / "object.png"
+    LAB_TILESET_PATH = STAGE_TILESET_PATH.with_name("lab_environment.png")
+    OBJECT_TILESET_PATH = LAB_OBJECTS_PATH
     TILESET_PATH = STAGE_TILESET_PATH
     TILESET_COLUMNS = 6
-    OBJECT_TILESET_COLUMNS = 11
     TILESET_TILE_SIZE = 32
     FLOOR_TILES = (0, 1, 2)
     FLOOR_SHADOW = 3
@@ -79,8 +81,10 @@ class TileMap:
         self.key_bounds = self.interaction_bounds(self.key_position)
         self.exit_bounds = self.interaction_bounds(self.exit_position)
         self.stage_tileset_path = stage_tileset_path or self.STAGE_TILESET_PATH
+        self.environment_tint = (255, 255, 255)
         self._stage_tileset: pico2d.Image | None = None
         self._object_tileset: pico2d.Image | None = None
+        self._lab_fixtures: pico2d.Image | None = None
         self._key_animation_elapsed = 0.0
         self._key_frame = 0
 
@@ -177,12 +181,26 @@ class TileMap:
         """Draw floor and stage objects."""
         if self._stage_tileset is None:
             self._stage_tileset = pico2d.load_image(str(self.stage_tileset_path))
+            if self.stage_tileset_path == self.LAB_TILESET_PATH:
+                sdl.SDL_SetTextureColorMod(self._stage_tileset.texture, *self.environment_tint)
+                self._lab_fixtures = pico2d.load_image(str(LAB_FIXTURES_PATH))
         if self._object_tileset is None:
             self._object_tileset = pico2d.load_image(str(self.OBJECT_TILESET_PATH))
 
-        for row, tiles in enumerate(self.rows):
+        first_col, last_col = 0, self.width
+        first_row, last_row = 0, self.height
+        if camera is not None:
+            first_col = max(0, math.floor(camera.x / self.tile_size))
+            last_col = min(self.width, math.ceil((camera.x + camera.viewport_width) / self.tile_size))
+            first_row = max(0, self.height - math.ceil(
+                (camera.y + camera.playfield_height) / self.tile_size
+            ))
+            last_row = min(self.height, self.height - math.floor(camera.y / self.tile_size))
+
+        for row in range(first_row, last_row):
             y = (self.height - row - 0.5) * self.tile_size
-            for column, tile in enumerate(tiles):
+            for column in range(first_col, last_col):
+                tile = self.rows[row][column]
                 x = (column + 0.5) * self.tile_size
                 tile_index = self._tile_index(
                     column,
@@ -202,7 +220,7 @@ class TileMap:
                 )
                 if uses_object_tile:
                     self._draw_tile(
-                        self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)],
+                        self._floor_tile_index(column, row),
                         screen_x,
                         screen_y,
                     )
@@ -210,6 +228,12 @@ class TileMap:
                     self._draw_object_tile(tile_index, screen_x, screen_y)
                 else:
                     self._draw_tile(tile_index, screen_x, screen_y)
+                    if self._lab_fixtures is not None and tile_index == self.WALL_TOP:
+                        fixture = ((column * 19349663) ^ (row * 73856093)) % 29
+                        if fixture < 3:
+                            draw_lab_fixture(
+                                self._lab_fixtures, fixture, screen_x, screen_y, self.tile_size
+                            )
 
     def _uses_object_tile(
         self, tile: str, door_open: bool, key_collected: bool = False
@@ -221,6 +245,14 @@ class TileMap:
         )
 
     def _draw_tile(self, tile_index: int, x: float, y: float) -> None:
+        if self.stage_tileset_path == self.LAB_TILESET_PATH:
+            cell = self._stage_tileset.w // 3
+            row, column = divmod(tile_index, 3)
+            self._stage_tileset.clip_draw(
+                column * cell, self._stage_tileset.h - (row + 1) * cell, cell, cell,
+                x, y, self.tile_size, self.tile_size,
+            )
+            return
         self._stage_tileset.clip_draw(
             tile_index * self.TILESET_TILE_SIZE,
             0,
@@ -233,16 +265,7 @@ class TileMap:
         )
 
     def _draw_object_tile(self, tile_index: int, x: float, y: float) -> None:
-        self._object_tileset.clip_draw(
-            tile_index * self.TILESET_TILE_SIZE,
-            0,
-            self.TILESET_TILE_SIZE,
-            self.TILESET_TILE_SIZE,
-            x,
-            y,
-            self.tile_size,
-            self.tile_size,
-        )
+        draw_lab_object(self._object_tileset, tile_index, x, y, self.tile_size)
 
     def _tile_index(
         self,
@@ -256,9 +279,7 @@ class TileMap:
     ) -> int:
         """Select a tileset cell from tile type, state, and neighbors."""
         if tile == self.FLOOR:
-            if self._is_wall_tile(column, row - 1):
-                return self.FLOOR_SHADOW
-            return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
+            return self._floor_tile_index(column, row)
         if tile == self.WALL:
             return self._wall_tile_index(column, row)
         if tile == self.DOOR:
@@ -275,7 +296,7 @@ class TileMap:
             )
         if tile == self.KEY:
             return (
-                self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
+                self._floor_tile_index(column, row)
                 if key_collected
                 else self.KEY_FRAMES[self._key_frame]
             )
@@ -283,7 +304,7 @@ class TileMap:
             return self.SWITCH_ON if switch_active else self.SWITCH_OFF
         if tile == self.EXIT:
             return self.EXIT_ON if exit_unlocked else self.EXIT_OFF
-        return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
+        return self._floor_tile_index(column, row)
 
     def _is_wall_tile(self, column: int, row: int) -> bool:
         """Return whether a tile is wall-like for stable neighbor rendering.
@@ -295,6 +316,16 @@ class TileMap:
             return True
         tile = self.rows[row][column]
         return tile == self.WALL or tile == self.DOOR
+
+    def _floor_tile_index(self, column: int, row: int) -> int:
+        """Select a floor tile, shadowed where a wall is directly above."""
+        if self._is_wall_tile(column, row - 1):
+            return self.FLOOR_SHADOW
+        if self.stage_tileset_path == self.LAB_TILESET_PATH:
+            # Scatter scuffs and vents without a repeating diagonal stripe.
+            variation = ((column * 73856093) ^ (row * 19349663)) % 23
+            return 2 if variation == 0 else int(variation < 6)
+        return self.FLOOR_TILES[(column + row) % len(self.FLOOR_TILES)]
 
     def _wall_tile_index(self, column: int, row: int) -> int:
         """Select a wall surface for the low top-down view.
