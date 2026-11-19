@@ -6,6 +6,7 @@ from enum import Enum, auto
 
 from camera import Camera
 from entities.clone import Clone
+from entities.door_motion import DoorMotion
 from entities.player import Player
 from stages.tile_map import TileMap
 from world_layer import WorldLayer
@@ -36,7 +37,7 @@ class Stage2:
         self.switch_position = switches[0]
         self.switch_bounds = tile_map.interaction_bounds(self.switch_position)
         self.door_position = doors[0]
-        self._door_bounds = tile_map.bounds_for_tile(self.door_position)
+        self._door_motion = DoorMotion(tile_map.bounds_for_tile(self.door_position))
         self.switch_active = False
         self.door_open = False
 
@@ -80,6 +81,7 @@ class Stage2:
         self.has_key = False
         self.switch_active = False
         self.door_open = False
+        self._door_motion.reset()
         return True
 
     def reset(self) -> None:
@@ -91,6 +93,7 @@ class Stage2:
         self.has_key = False
         self.switch_active = False
         self.door_open = False
+        self._door_motion.reset()
         self.is_complete = False
 
     def update(self, player: Player, delta_time: float = 1.0 / 60.0) -> None:
@@ -101,8 +104,8 @@ class Stage2:
 
         actors = (player, *self.clones)
         self.switch_active = any(self.switch_active_for(actor) for actor in actors)
-        self.door_open = self.switch_active or (
-            self.door_open and any(actor.overlaps(self._door_bounds) for actor in actors)
+        self.door_open = self._door_motion.update(
+            delta_time, self.switch_active, self.door_open, actors,
         )
 
         if not self.has_key and player.overlaps(self.tile_map.key_bounds):
@@ -125,6 +128,7 @@ class Stage2:
             key_collected=self.has_key,
             exit_unlocked=self.has_key,
             door_open=self.door_open,
+            door_fraction=self._door_motion.open_fraction,
             switch_active=self.switch_active,
             camera=camera,
             layer=layer,

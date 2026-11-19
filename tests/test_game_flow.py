@@ -157,9 +157,34 @@ class GameFlowTests(unittest.TestCase):
                 self._step(1)
                 self.assertFalse(main.stage.switch_active)
                 self.assertTrue(main.stage.door_open)
+                self.assertEqual(main.stage._door_motion.open_fraction, 1.0)
                 self._step(10, pico2d.SDLK_RIGHT)
                 self.assertFalse(main.player.overlaps(tile_map.bounds_for_tile(door)))
                 self.assertFalse(main.stage.door_open)
+
+    def test_switches_animate_doors_and_reverse_from_the_current_position(self) -> None:
+        for number in range(2, 7):
+            with self.subTest(stage=number):
+                main.load_stage(number)
+                switch = main.stage_map._find_tiles(main.stage_map.SWITCH)
+                switch_x, switch_y = main.stage_map.position_for_tile(max(switch))
+                main.player.move_to(switch_x, switch_y - main.player.SPRITE_FOOT_OFFSET)
+                motion = main.stage._door_motion
+                self._step(4, pico2d.SDLK_SPACE)
+                self.assertTrue(main.stage.door_open)
+                opening_position = motion.open_fraction
+                self.assertTrue(0 < opening_position < 1)
+
+                self._step(1)
+                self.assertFalse(main.stage.door_open)
+                self.assertTrue(0 < motion.open_fraction < opening_position)
+                self._step(1, pico2d.SDLK_SPACE)
+                self.assertAlmostEqual(motion.open_fraction, opening_position)
+
+                self._step(15, pico2d.SDLK_SPACE)
+                self.assertEqual(motion.open_fraction, 1)
+                self._step(15)
+                self.assertEqual(motion.open_fraction, 0)
 
     @patch.object(main, "play_awakening_warning")
     def test_continuous_play_from_stage1_to_stage6_clear(self, play_warning) -> None:

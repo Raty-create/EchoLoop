@@ -196,6 +196,7 @@ class TileMap:
         camera: Camera | None = None,
         *,
         active_switches: frozenset[tuple[int, int]] | None = None,
+        door_fraction: float | None = None,
         layer: WorldLayer | None = None,
     ) -> None:
         """Draw floor and stage objects."""
@@ -241,12 +242,8 @@ class TileMap:
                     continue
                 if tile == self.DOOR:
                     self._draw_tile(self._floor_tile_index(column, row), screen_x, screen_y)
-                    if self._door_art is None:
-                        self._door_art = DoorArt(size)
-                    self._door_art.draw(
-                        screen_x, screen_y, y, horizontal=self._door_is_horizontal(column, row),
-                        opened=door_open, layer=layer,
-                    )
+                    fraction = float(door_open) if door_fraction is None else door_fraction
+                    self.draw_gate((column, row), fraction, camera, layer)
                     continue
                 tile_index = self._tile_index(
                     column,
@@ -284,15 +281,19 @@ class TileMap:
                 else:
                     layer.add(y - size / 2, draw_lab_landmark, *args)
 
-    def draw_wall_panel(
-        self, x: float, y: float, camera: Camera | None = None, layer: WorldLayer | None = None,
+    def draw_gate(
+        self, tile: tuple[int, int], open_fraction: float,
+        camera: Camera | None = None, layer: WorldLayer | None = None,
     ) -> None:
-        """Draw a movable panel after the base map has been rendered."""
+        """Draw moving doors and walls in their original doorway."""
+        if self._door_art is None:
+            self._door_art = DoorArt(self.tile_size)
+        x, y = self.position_for_tile(tile)
         screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
-        if self.stage_tileset_path != self.LAB_TILESET_PATH:
-            self._draw_tile(self.WALL_TOP, screen_x, screen_y)
-            return
-        self._queue_wall(True, None, screen_x, screen_y, y, layer)
+        self._door_art.draw(
+            screen_x, screen_y, y, horizontal=self._door_is_horizontal(*tile),
+            open_fraction=open_fraction, layer=layer,
+        )
 
     def _queue_wall(
         self, front: bool, fixture: int | None, x: float, y: float,

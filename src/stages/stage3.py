@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from camera import Camera
 from entities.clone import Clone, CloneState
+from entities.door_motion import DoorMotion
 from entities.player import Player
 from entities.trap import Trap
 from stages.stage1 import Stage1
@@ -29,7 +30,7 @@ class Stage3(Stage1):
         self.trap = Trap(*tile_map.position_for_tile(traps[0]), tile_map.tile_size)
         self.switch_position = switches[0]
         self.switch_bounds = tile_map.interaction_bounds(self.switch_position)
-        self._door_bounds = tile_map.bounds_for_tile(doors[0])
+        self._door_motion = DoorMotion(tile_map.bounds_for_tile(doors[0]))
         self.switch_active = False
         self.door_open = False
         self.echo_disarmed = False
@@ -71,6 +72,7 @@ class Stage3(Stage1):
         )
         self.switch_active = False
         self.door_open = False
+        self._door_motion.reset()
         self.has_key = False
         return True
 
@@ -103,8 +105,8 @@ class Stage3(Stage1):
         actors = (player, self.clone) if self.clone is not None else (player,)
         self.switch_active = any(self._holds_switch(actor) for actor in actors)
         super().update(player, delta_time)
-        self.door_open = self.switch_active or self.has_key or (
-            self.door_open and any(actor.overlaps(self._door_bounds) for actor in actors)
+        self.door_open = self._door_motion.update(
+            delta_time, self.switch_active or self.has_key, self.door_open, actors,
         )
 
     def _holds_switch(self, actor: Player) -> bool:
@@ -123,6 +125,7 @@ class Stage3(Stage1):
             key_collected=self.has_key,
             exit_unlocked=self.exit_unlocked,
             door_open=self.door_open,
+            door_fraction=self._door_motion.open_fraction,
             switch_active=self.switch_active,
             camera=camera,
             layer=layer,

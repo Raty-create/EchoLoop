@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from camera import Camera
 from entities.clone import Clone, CloneState
+from entities.door_motion import DoorMotion
 from entities.player import Player
 from entities.sliding_wall import SlidingWall
 from stages.stage1 import Stage1
@@ -28,8 +29,8 @@ class Stage4(Stage1):
             raise ValueError("Each switch must control one barrier, with the last controlling the door.")
         self.switch_positions = tuple(switches)
         self.switch_bounds = tuple(tile_map.interaction_bounds(tile) for tile in switches)
-        self._wall_positions = tuple(tile_map.position_for_tile(tile) for tile in walls)
-        self._door_bounds = tile_map.bounds_for_tile(doors[0])
+        self._wall_tiles = tuple(walls)
+        self._door_motion = DoorMotion(tile_map.bounds_for_tile(doors[0]))
         self.walls = self._closed_walls()
         self.active_switches: frozenset[tuple[int, int]] = frozenset()
         self.door_open = False
@@ -43,7 +44,10 @@ class Stage4(Stage1):
         return self.walls[0]
 
     def _closed_walls(self) -> tuple[SlidingWall, ...]:
-        return tuple(SlidingWall(x, y, self.tile_map.tile_size) for x, y in self._wall_positions)
+        return tuple(
+            SlidingWall(*self.tile_map.position_for_tile(tile), self.tile_map.tile_size)
+            for tile in self._wall_tiles
+        )
 
     @property
     def can_record(self) -> bool:
@@ -72,6 +76,7 @@ class Stage4(Stage1):
         self.walls = self._closed_walls()
         self.active_switches = frozenset()
         self.door_open = False
+        self._door_motion.reset()
         self.has_key = False
         return True
 
@@ -103,8 +108,8 @@ class Stage4(Stage1):
         for wall_switch, wall in zip(self.switch_positions, self.walls):
             wall.update(delta_time, latched or wall_switch in self.active_switches, actors)
         door_switch = self.switch_positions[-1]
-        self.door_open = latched or door_switch in self.active_switches or (
-            self.door_open and any(actor.overlaps(self._door_bounds) for actor in actors)
+        self.door_open = self._door_motion.update(
+            delta_time, latched or door_switch in self.active_switches, self.door_open, actors,
         )
         super().update(player, delta_time)
 
@@ -121,12 +126,13 @@ class Stage4(Stage1):
             key_collected=self.has_key,
             exit_unlocked=self.exit_unlocked,
             door_open=self.door_open,
+            door_fraction=self._door_motion.open_fraction,
             active_switches=self.active_switches,
             camera=camera,
             layer=layer,
         )
-        for wall in self.walls:
-            self.tile_map.draw_wall_panel(wall.x, wall.y, camera, layer)
+        for tile, wall in zip(self._wall_tiles, self.walls):
+            self.tile_map.draw_gate(tile, wall.open_fraction, camera, layer)
 
     def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
         self._draw_map(camera, layer)

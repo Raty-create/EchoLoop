@@ -26,6 +26,10 @@ class SlidingWall:
     def is_open(self) -> bool:
         return self.y == self._open_y
 
+    @property
+    def open_fraction(self) -> float:
+        return (self.y - self._closed_y) / (self._open_y - self._closed_y)
+
     def update(self, delta_time: float, active: bool, actors: Iterable[Player]) -> None:
         if active:
             self.y = min(self._open_y, self.y + self.SPEED * delta_time)
