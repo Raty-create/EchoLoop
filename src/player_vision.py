@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import math
+import re
 from typing import TYPE_CHECKING
 
 import pico2d
@@ -18,9 +19,10 @@ if TYPE_CHECKING:
 
 
 class PlayerVision:
-    SAMPLE_SIZE = 8
+    SAMPLE_SIZE = 4
     RANGE = 290
     MEMORY_ALPHA = 158
+    WALL_FACE_WIDTH = 24
     FADE_SECONDS = 0.23
     FOG_COLOR = (8, 14, 23)
 
@@ -31,20 +33,38 @@ class PlayerVision:
         self._width = math.ceil(self._world_width / self.SAMPLE_SIZE)
         self._height = math.ceil(self._world_height / self.SAMPLE_SIZE)
         self._sx, self._sy = self._width / self._world_width, self._height / self._world_height
-        walls = [tile_map.bounds_for_tile(tile) for tile in tile_map._find_tiles(tile_map.WALL)]
         doors = [tile_map.bounds_for_tile(tile) for tile in tile_map._find_tiles(tile_map.DOOR)]
-        self._walls = tuple(Occluder(bounds, 63) for bounds in walls)
+        self._walls = self._wall_casters(tile_map)
         self._closed = self._walls + tuple(Occluder(bounds, 63) for bounds in doors)
         self._wall_rows = self._solid_rows(self._walls)
         self._closed_rows = self._solid_rows(self._closed)
         self._visible = [0] * self._height
         self._seen = [0] * self._height
+        self._shade_layers: tuple[tuple[int, list[int]], ...] = ()
         self._origin: tuple[int, int, bool] | None = None
         self._pixels = bytearray((*self.FOG_COLOR, 255)) * (self._width * self._height)
         self._buffer = (ctypes.c_ubyte * len(self._pixels)).from_buffer(self._pixels)
         self._fading: dict[int, int] = {}
         self._texture: pico2d.Image | None = None
         self._dirty = True
+
+    @staticmethod
+    def _wall_casters(tile_map: TileMap) -> tuple[Occluder, ...]:
+        """Merge continuous sections before projecting their visibility shadows."""
+        spans: dict[tuple[int, int], list[tuple[int, int]]] = {}
+        for row, tiles in enumerate(tile_map.rows):
+            for wall in re.finditer(r"#+", tiles):
+                runs = spans.setdefault(wall.span(), [])
+                if runs and runs[-1][1] == row:
+                    runs[-1] = runs[-1][0], row + 1
+                else:
+                    runs.append((row, row + 1))
+        size = tile_map.tile_size
+        return tuple(
+            Occluder((left * size, right * size, (tile_map.height - end) * size,
+                      (tile_map.height - start) * size), 63)
+            for (left, right), runs in spans.items() for start, end in runs
+        )
 
     def _solid_rows(self, casters: tuple[Occluder, ...]) -> list[int]:
         rows = [0] * self._height
@@ -87,25 +107,32 @@ class PlayerVision:
 
     def _update_mask(self, column: int, row: int, door_open: bool) -> None:
         x, y = (column + 0.5) / self._sx, self._world_height - (row + 0.5) / self._sy
-        blocked = [0] * self._height
         reach = self.RANGE
+        radius_x, radius_y = math.floor(reach * self._sx), math.floor(reach * self._sy)
+        top, bottom = max(0, row - radius_y), min(self._height, row + radius_y + 1)
+        start, stop = max(0, column - radius_x), min(self._width, column + radius_x + 1)
+        blocked = [0] * (bottom - top)
         for caster in self._walls if door_open else self._closed:
-            left, right, bottom, top = caster.bounds
-            if left <= x + reach and x - reach <= right and bottom <= y + reach and y - reach <= top:
-                self._mark_polygon(projected_shadow(x, y, 64, caster), blocked)
+            left, right, lower, upper = caster.bounds
+            dx, dy = max(0, left - x, x - right), max(0, lower - y, y - upper)
+            if dx * dx + dy * dy <= reach * reach:
+                polygon = projected_shadow(x, y, 64, caster)
+                local = tuple((px * self._sx - start, (self._world_height - py) * self._sy - top)
+                              for px, py in polygon)
+                rasterize_polygon(local, blocked, stop - start)
 
         visible = [0] * self._height
-        radius_y = math.floor(reach * self._sy)
-        for sample_row in range(max(0, row - radius_y), min(self._height, row + radius_y + 1)):
+        for sample_row in range(top, bottom):
             dy = (sample_row - row) / self._sy
             span = math.floor(math.sqrt(max(0, reach * reach - dy * dy)) * self._sx)
             left, right = max(0, column - span), min(self._width - 1, column + span)
             if left <= right:
-                visible[sample_row] = (((1 << (right - left + 1)) - 1) << left) & ~blocked[sample_row]
+                radius_bits = ((1 << (right - left + 1)) - 1) << left
+                visible[sample_row] = radius_bits & ~(blocked[sample_row - top] << start)
 
         # Reveal the face of a blocking wall, while keeping the space beyond occluded.
         wall_rows = self._wall_rows if door_open else self._closed_rows
-        for _ in range(3):
+        for _ in range(round(self.WALL_FACE_WIDTH * self._sx)):
             previous = visible
             visible = []
             for sample_row, bits in enumerate(previous):
@@ -113,15 +140,48 @@ class PlayerVision:
                 if sample_row + 1 < self._height:
                     adjacent |= previous[sample_row + 1]
                 visible.append(bits | (wall_rows[sample_row] & (adjacent | bits << 1 | bits >> 1)))
-        for sample_row, bits in enumerate(visible):
-            self._seen[sample_row] |= bits
-            changed = bits ^ self._visible[sample_row]
+        self._seen = [seen | current for seen, current in zip(self._seen, visible)]
+        self._visible = visible
+        self._update_shading()
+
+    @staticmethod
+    def _inset(rows: list[int]) -> list[int]:
+        """Move the display edge inwards by one cell, including at diagonals."""
+        horizontal = [row & (row << 1) & (row >> 1) for row in rows]
+        return [0] + [
+            previous & current & next_row
+            for previous, current, next_row in zip(horizontal, horizontal[1:], horizontal[2:])
+        ] + [0]
+
+    def _update_shading(self) -> None:
+        # Feather inward so unobserved pixels never become visible through a wall.
+        memory_inner = self._inset(self._seen)
+        visible_inner = self._inset(self._visible)
+        visible_middle = self._inset(visible_inner)
+        layers = (
+            (218, self._seen),
+            (184, memory_inner),
+            (self.MEMORY_ALPHA, self._inset(memory_inner)),
+            (172, [visible & ~inner for visible, inner in zip(self._visible, memory_inner)]),
+            (124, [visible & inner for visible, inner in zip(self._visible, memory_inner)]),
+            (78, visible_inner),
+            (31, visible_middle),
+            (0, self._inset(visible_middle)),
+        )
+        previous = self._shade_layers or tuple((alpha, [0] * self._height) for alpha, _ in layers)
+        for row in range(self._height):
+            changed = 0
+            for (_, old), (_, new) in zip(previous, layers):
+                changed |= old[row] ^ new[row]
             while changed:
                 bit = changed & -changed
-                index = (sample_row * self._width + bit.bit_length() - 1) * 4 + 3
-                self._fading[index] = 0 if bits & bit else self.MEMORY_ALPHA
+                index = (row * self._width + bit.bit_length() - 1) * 4 + 3
+                for alpha, mask in reversed(layers):
+                    if mask[row] & bit:
+                        self._fading[index] = alpha
+                        break
                 changed ^= bit
-        self._visible = visible
+        self._shade_layers = layers
 
     def draw(self, camera: Camera) -> None:
         if self._texture is None:

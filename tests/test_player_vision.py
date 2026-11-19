@@ -38,3 +38,12 @@ class PlayerVisionTests(unittest.TestCase):
         behind_wall = self.tile_map.position_for_tile((6, 1))
         self.vision.update(*same_row, True)
         self.assertFalse(self.vision.is_visible(*behind_wall))
+
+    def test_feather_adds_intermediate_shades_without_exposing_unseen_tiles(self) -> None:
+        self.vision.update(*self.player, False)
+        column, row = self.vision._cell(*self.key)
+        index = (row * self.vision._width + column) * 4 + 3
+        self.assertEqual(self.vision._pixels[index], 255)
+        shades = set(self.vision._pixels[3::4])
+        self.assertIn(0, shades)
+        self.assertGreaterEqual(len(shades - {0, 255}), 3)
