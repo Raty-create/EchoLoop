@@ -182,6 +182,8 @@ class TileMap:
         door_open: bool = False,
         switch_active: bool = False,
         camera: Camera | None = None,
+        *,
+        active_switches: frozenset[tuple[int, int]] | None = None,
     ) -> None:
         """Draw floor and stage objects."""
         if self._stage_tileset is None:
@@ -217,7 +219,7 @@ class TileMap:
                     key_collected,
                     exit_unlocked,
                     door_open,
-                    switch_active,
+                    switch_active if active_switches is None else (column, row) in active_switches,
                 )
                 if camera is None:
                     screen_x, screen_y = x, y
@@ -249,6 +251,12 @@ class TileMap:
                 if camera is not None:
                     x, y = camera.world_to_screen(x, y)
                 draw_lab_landmark(self._lab_landmarks, index, x, y, self.tile_size)
+
+    def draw_wall_panel(self, x: float, y: float, camera: Camera | None = None) -> None:
+        """Draw a movable panel after the base map has been rendered."""
+        if camera is not None:
+            x, y = camera.world_to_screen(x, y)
+        self._draw_tile(self.WALL_TOP, x, y)
 
     def _uses_object_tile(
         self, tile: str, door_open: bool, key_collected: bool = False
