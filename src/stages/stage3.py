@@ -7,6 +7,7 @@ from entities.clone import Clone, CloneState
 from entities.door_motion import DoorMotion
 from entities.player import Player
 from entities.trap import Trap
+from player_vision import PlayerVision
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 from systems.collision import AABB
@@ -29,6 +30,7 @@ class Stage3(Stage1):
             raise ValueError("Stage 3 must contain exactly one trap, switch, and door.")
         self.trap = Trap(*tile_map.position_for_tile(traps[0]), tile_map.tile_size)
         self.switch_position = switches[0]
+        self._remembered_controls = (self.switch_position, doors[0])
         self.switch_bounds = tile_map.interaction_bounds(self.switch_position)
         self._door_motion = DoorMotion(tile_map.bounds_for_tile(doors[0]))
         self.switch_active = False
@@ -38,6 +40,9 @@ class Stage3(Stage1):
         self.clone: Clone | None = None
         self.failure_reason: str | None = None
         self._failure_frames_remaining = 0
+        self.vision = PlayerVision(tile_map)
+        x, y = tile_map.player_start_position()
+        self.vision.update(x, y + Player.SPRITE_FOOT_OFFSET, False)
 
     @property
     def restart_ready(self) -> bool:
@@ -75,6 +80,8 @@ class Stage3(Stage1):
         self._door_motion.reset()
         self.has_key = False
         self.tile_map.update_exit(False)
+        x, y = self.tile_map.player_start_position()
+        self.vision.update(x, y + Player.SPRITE_FOOT_OFFSET, False)
         return True
 
     def update(self, player: Player, delta_time: float = 1.0 / LOGIC_FPS) -> None:
@@ -109,6 +116,8 @@ class Stage3(Stage1):
         self.door_open = self._door_motion.update(
             delta_time, self.switch_active or self.has_key, self.door_open, actors,
         )
+        see_through_door = self.door_open and self._door_motion.open_fraction >= 0.7
+        self.vision.update(player.x, player.y + player.SPRITE_FOOT_OFFSET, see_through_door, delta_time)
 
     def _holds_switch(self, actor: Player) -> bool:
         return actor.is_interacting and actor.overlaps(self.switch_bounds)
@@ -132,8 +141,14 @@ class Stage3(Stage1):
             layer=layer,
         )
         self.trap.draw(camera)
-        if self.clone is not None:
+        if self.clone is not None and self.vision.is_visible(
+            self.clone.x, self.clone.y + self.clone.SPRITE_FOOT_OFFSET,
+        ):
             if layer is None:
                 self.clone.draw(camera)
             else:
                 layer.actor(self.clone, camera)
+
+    def draw_visibility(self, camera: Camera) -> None:
+        self.vision.draw(camera)
+        self.vision.draw_remembered_controls(camera, self._remembered_controls)

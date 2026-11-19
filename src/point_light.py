@@ -60,7 +60,7 @@ def _hull_half(points: Iterable[Point]) -> list[Point]:
     return half
 
 
-def _rasterize_shadow(points: tuple[Point, ...], rows: list[int], width: int) -> None:
+def rasterize_polygon(points: tuple[Point, ...], rows: list[int], width: int) -> None:
     """Mark covered pixel centers as contiguous bits on each scanline."""
     edges = []
     for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]):
@@ -127,7 +127,7 @@ class PointLight:
             for caster in casters:
                 for polygon in caster.shadow_polygons(origin_x, origin_y, self._height):
                     vertices = tuple(((x - left) * sx, (top - y) * sy) for x, y in polygon)
-                    _rasterize_shadow(vertices, rows, self.WIDTH)
+                    rasterize_polygon(vertices, rows, self.WIDTH)
             masks.append(rows)
         return tuple(masks)
 

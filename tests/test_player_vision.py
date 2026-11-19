@@ -1,0 +1,40 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
+
+from player_vision import PlayerVision
+from stages.tile_map import TileMap
+
+
+class PlayerVisionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tile_map = TileMap([
+            "#########",
+            "#...#..E#",
+            "#.P.D.K.#",
+            "#...#...#",
+            "#########",
+        ], 40)
+        self.vision = PlayerVision(self.tile_map)
+        self.player = self.tile_map.position_for_tile((2, 2))
+        self.key = self.tile_map.position_for_tile((6, 2))
+
+    def test_closed_door_blocks_sight_and_remembers_the_revealed_room(self) -> None:
+        self.vision.update(*self.player, False)
+        self.assertTrue(self.vision.is_visible(*self.player))
+        self.assertFalse(self.vision.is_visible(*self.key))
+        self.assertFalse(self.vision.is_explored(*self.key))
+        self.vision.update(*self.player, True)
+        self.assertTrue(self.vision.is_visible(*self.key))
+        self.assertTrue(self.vision.is_explored(*self.key))
+        self.vision.update(*self.player, False)
+        self.assertFalse(self.vision.is_visible(*self.key))
+        self.assertTrue(self.vision.is_explored(*self.key))
+
+    def test_solid_wall_cuts_off_sight_with_the_door_open(self) -> None:
+        same_row = self.tile_map.position_for_tile((2, 1))
+        behind_wall = self.tile_map.position_for_tile((6, 1))
+        self.vision.update(*same_row, True)
+        self.assertFalse(self.vision.is_visible(*behind_wall))

@@ -278,6 +278,8 @@ def render() -> None:
                 camera, key_visible=not stage.has_key,
                 active_switches=active_switches,
             )
+            if isinstance(stage, Stage3):
+                stage.draw_visibility(camera)
             if show_hitboxes:
                 draw_hitboxes(stage, player, camera)
         finally:

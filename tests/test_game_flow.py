@@ -15,6 +15,7 @@ from hud import Hud
 from systems.input_recorder import InputFrame, Recording
 from title_screen import TitleScreen
 from wall_lanterns import LANTERN_TILES, mounted_lantern_tiles
+from world_layer import WorldLayer
 
 
 class GameFlowTests(unittest.TestCase):
@@ -139,6 +140,26 @@ class GameFlowTests(unittest.TestCase):
                 mounts = mounted_lantern_tiles(stage_number, main.stage_map)
                 self.assertTrue(mounts)
                 self.assertEqual(mounts, LANTERN_TILES[stage_number])
+
+    def test_stage3_remembers_exploration_across_recordings_and_hides_occluded_echoes(self) -> None:
+        main.load_stage(3)
+        stage = main.stage
+        m = main.stage_map
+        switch = m.position_for_tile(stage.switch_position)
+        self.assertFalse(stage.vision.is_explored(*switch))
+        main.player.move_to(switch[0], switch[1] - main.player.SPRITE_FOOT_OFFSET)
+        self._step(1)
+        self.assertTrue(stage.vision.is_visible(*switch))
+        self._key(pico2d.SDLK_RETURN)
+        self.assertTrue(stage.vision.is_explored(*switch))
+        self.assertFalse(stage.vision.is_visible(*switch))
+        stage.clone.move_to(switch[0], switch[1] - stage.clone.SPRITE_FOOT_OFFSET)
+        layer = WorldLayer()
+        with patch.object(m, "draw"), patch.object(stage.trap, "draw"):
+            stage.draw(main.camera, layer)
+        self.assertEqual(layer.actors, [])
+        self._key(pico2d.SDLK_r)
+        self.assertFalse(main.stage.vision.is_explored(*switch))
 
     def test_enter_creates_echo_from_a_route_that_ends_away_from_the_switch(self) -> None:
         for number in (2, 3):
