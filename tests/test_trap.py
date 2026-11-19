@@ -27,5 +27,5 @@ class TrapTests(unittest.TestCase):
 
         load_image.assert_called_once_with(str(TileMap.OBJECT_TILESET_PATH))
         load_image.return_value.clip_draw.assert_called_once_with(
-            1172, 88, 191, 188, 100, 140, 30, 30
+            1144, 68, 246, 244, 100, 140, 30, 30
         )

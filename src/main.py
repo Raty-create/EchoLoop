@@ -14,6 +14,8 @@ from entities.clone import CloneState
 from entities.player import Player
 from hitbox_overlay import draw_hitboxes
 from hud import Hud
+from lab_art import WALL_LANDMARKS
+from stage_lighting import StageLighting
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
 from stages.stage3 import Stage3
@@ -32,14 +34,16 @@ STAGE_FADE_IN_SECONDS = 0.40
 
 STAGES_PATH = Path(__file__).parent / "stages"
 STAGES = {
-    1: (Stage1, "test_map.txt", (200, 230, 255)),
-    2: (Stage2, "stage2_map.txt", (247, 226, 202)),
-    3: (Stage3, "stage3_map.txt", (250, 233, 255)),
+    1: (Stage1, "test_map.txt", (255, 255, 255)),
+    2: (Stage2, "stage2_map.txt", (255, 247, 224)),
+    3: (Stage3, "stage3_map.txt", (234, 249, 255)),
 }
 WARNING_SOUND_PATH = STAGES_PATH.parents[1] / "assets" / "awakening_warning.wav"
 warning_sound: pico2d.Wav | None = None
 stage_map = TileMap.from_file(STAGES_PATH / "test_map.txt", TILE_SIZE, TileMap.LAB_TILESET_PATH)
 stage_map.environment_tint = STAGES[1][2]
+stage_map.wall_landmarks = WALL_LANDMARKS[1]
+stage_lighting = StageLighting(1, stage_map)
 stage: Stage1 | Stage2 = Stage1(stage_map)
 stage_number = 1
 title_screen: TitleScreen | None = None
@@ -76,10 +80,12 @@ hud = Hud()
 
 def load_stage(number: int) -> None:
     """Load a fresh stage and size the camera to its world."""
-    global player, stage, stage_map, stage_number, title_screen, fade_remaining, fade_target
+    global player, stage, stage_map, stage_lighting, stage_number, title_screen, fade_remaining, fade_target
     stage_type, map_name, tint = STAGES[number]
     stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE, TileMap.LAB_TILESET_PATH)
     stage_map.environment_tint = tint
+    stage_map.wall_landmarks = WALL_LANDMARKS[number]
+    stage_lighting = StageLighting(number, stage_map)
     stage = stage_type(stage_map)
     stage_number = number
     player = spawn_player()
@@ -227,6 +233,11 @@ def render() -> None:
             )
             stage.draw(camera=camera)
             player.draw(camera)
+            stage_lighting.draw(
+                camera, key_visible=not stage.has_key,
+                exit_unlocked=stage.has_key if isinstance(stage, Stage2) else stage.exit_unlocked,
+                switch_active=getattr(stage, "switch_active", False),
+            )
             if show_hitboxes:
                 draw_hitboxes(stage, player, camera)
         finally:

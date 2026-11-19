@@ -1,5 +1,24 @@
 # EchoLoop 환경 아트
 
+## 지하 연구소 개편
+
+Graytail의 원근과 조명에서 공간감을 만드는 방식을 살펴봤습니다. EchoLoop는 2D 맵에 월드 좌표 기준 조명을 합성하고, 각 구역의 벽에 관측 장비·배전반·시간 동기화 코일을 배치합니다. [Graytail Steam](https://store.steampowered.com/app/2888960/Graytail/) · [Concode 개발 업데이트](https://steamcommunity.com/app/2888960/allnews/)
+
+내장 ImageGen으로 생성한 [콘크리트 벽과 바닥](../assets/lab_bunker.png), [퍼즐 오브젝트](../assets/lab_bunker_objects.png), [벽 장비](../assets/lab_bunker_landmarks.png)를 스테이지 1~3에 사용합니다.
+
+<details>
+<summary>지하 연구소 생성 프롬프트</summary>
+
+> Use case: stylized-concept. Create an original production environment atlas for EchoLoop, a low-top-down 2D industrial time research station built into a subterranean concrete bunker. Landscape 3:2, exact 3 columns by 2 rows, six equal square cells completely filling the image, no gutters or borders between cells. Readable at 40px each; hand-painted pixel clusters with selective, nonuniform detail, restrained desaturated mineral teal and graphite, muted chalk green and worn pale limestone for surfaces. Top row all three variants of the SAME seamless continuous dark petrol-gray cast-concrete walkway: plain subtly mottled aggregate; same material with faint irregular hairline cracks and some scratches; same floor with a SMALL flush brass drainage grate off-center. MATCH ALL FOUR EDGE COLORS between each floor tile using identical dark teal gray at the edges so a room looks like a continuous floor, no square grid outline, no bevel on floors. Bottom row: same floor with a soft architectural contact shadow falling from the north edge, a mass of pale moss-gray slab concrete capping a thick wall with worn chipped edges, and matching wall piece with a pale top occupying upper 58 percent and a dark SOUTH-facing deep side with mineral streaks and inset narrow copper conduit in lower 42 percent. Wall tiles fill the entire cell; solid masonry architectural depth, sober cinematic material lighting, original visual identity. Uniform orthographic square tile grid. No lettering, glow, character, diagonal isometric tile, margins or extra elements.
+
+> Use case: stylized-concept. Original tightly art-directed EchoLoop game sprite atlas for a subterranean time research bunker. Transparent RGBA, exact four-column by three-row equal square grid; one isolated centered prop per cell, wide transparent gutters, no dividers. Low top-down orthographic with visible south-facing relief, richly hand-rendered HD pixel art, worn olive-gray concrete housings and graphite enamel, brass and oxidized copper trim, a small crisp screen or practical indicator where relevant. Legible at 40px. Row 1: numbered by position only, horizontal closed amber-striped blast gate; exact matching horizontal open gate with only side jambs and lintel and a transparent opening; vertical closed north-south brass-ribbed armored gate; matching vertical open gate with end jambs and transparent passage. Row 2: three nearly identical horizontal golden ward keys for a gentle float animation; a compact unlit bronze pressure plate. Row 3: same pressed pressure plate with a clear turquoise light; closed circular vault hatch on a graphite square base; same exit hatch with a clear luminous mint core; a compact square trench of four steel spikes with restrained copper-red edges. Strong state silhouettes, subtly weathered industrial surfaces, no extra prop, no writing, no scene or floor, true transparent background.
+
+> Use case: stylized-concept. Original transparent three-sprite atlas for an atmospheric low-top-down 2D pixel-art game named EchoLoop, inside a subterranean time research bunker. Exact 3-column one-row layout, one fully isolated horizontal wall-mounted landmark per square cell, generous transparent gutter. All assets are wide and shallow, orthographic top surfaces with front bevels, roughly 3:1 silhouettes. Left: observation station with long worn olive steel chassis and three lit warm amber instrument windows. Middle: heavy power distribution station with weathered brass cable bundles, chipped slate housing, little turquoise control lights. Right: unusual original time-synchronization array, a row of four flattened chunky steel coils in a warm copper cage, dim blue glow at its center. HD pixel art selective detail and hand painted materials, worn concrete and metal, desaturated heritage industrial color palette. Designed to be placed on top of an already solid two or three tile wall strip, so every object fits its clear wide silhouette. No floors, no characters, no labels, numbers, writing, scenery, or backgrounds. Genuine transparent RGBA.
+
+</details>
+
+## 초기 연구소 아틀라스
+
 EchoLoop용 원본 아틀라스 세 장을 내장 ImageGen으로 생성했습니다.
 
 - [벽과 바닥](../assets/lab_environment.png). 금속 바닥, 접촉 그림자, 벽 상판과 남쪽 벽면.

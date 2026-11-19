@@ -9,7 +9,10 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from camera import Camera
-from lab_art import LAB_FIXTURES_PATH, LAB_OBJECTS_PATH, draw_lab_fixture, draw_lab_object
+from lab_art import (
+    LAB_FIXTURES_PATH, LAB_LANDMARKS_PATH, LAB_OBJECTS_PATH,
+    draw_lab_fixture, draw_lab_landmark, draw_lab_object,
+)
 from systems.collision import AABB, centered_bounds
 
 
@@ -25,7 +28,7 @@ class TileMap:
     DOOR = "D"
     STAGE_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage1_tileset.png"
     STAGE2_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage2_tileset.png"
-    LAB_TILESET_PATH = STAGE_TILESET_PATH.with_name("lab_environment.png")
+    LAB_TILESET_PATH = STAGE_TILESET_PATH.with_name("lab_bunker.png")
     OBJECT_TILESET_PATH = LAB_OBJECTS_PATH
     TILESET_PATH = STAGE_TILESET_PATH
     TILESET_COLUMNS = 6
@@ -82,9 +85,11 @@ class TileMap:
         self.exit_bounds = self.interaction_bounds(self.exit_position)
         self.stage_tileset_path = stage_tileset_path or self.STAGE_TILESET_PATH
         self.environment_tint = (255, 255, 255)
+        self.wall_landmarks: tuple[tuple[int, int, int], ...] = ()
         self._stage_tileset: pico2d.Image | None = None
         self._object_tileset: pico2d.Image | None = None
         self._lab_fixtures: pico2d.Image | None = None
+        self._lab_landmarks: pico2d.Image | None = None
         self._key_animation_elapsed = 0.0
         self._key_frame = 0
 
@@ -184,6 +189,9 @@ class TileMap:
             if self.stage_tileset_path == self.LAB_TILESET_PATH:
                 sdl.SDL_SetTextureColorMod(self._stage_tileset.texture, *self.environment_tint)
                 self._lab_fixtures = pico2d.load_image(str(LAB_FIXTURES_PATH))
+                sdl.SDL_SetTextureColorMod(self._lab_fixtures.texture, 210, 240, 188)
+                if self.wall_landmarks:
+                    self._lab_landmarks = pico2d.load_image(str(LAB_LANDMARKS_PATH))
         if self._object_tileset is None:
             self._object_tileset = pico2d.load_image(str(self.OBJECT_TILESET_PATH))
 
@@ -235,6 +243,13 @@ class TileMap:
                                 self._lab_fixtures, fixture, screen_x, screen_y, self.tile_size
                             )
 
+        if self._lab_landmarks is not None:
+            for column, row, index in self.wall_landmarks:
+                x, y = self.position_for_tile((column, row))
+                if camera is not None:
+                    x, y = camera.world_to_screen(x, y)
+                draw_lab_landmark(self._lab_landmarks, index, x, y, self.tile_size)
+
     def _uses_object_tile(
         self, tile: str, door_open: bool, key_collected: bool = False
     ) -> bool:
@@ -248,8 +263,10 @@ class TileMap:
         if self.stage_tileset_path == self.LAB_TILESET_PATH:
             cell = self._stage_tileset.w // 3
             row, column = divmod(tile_index, 3)
+            source_height = 300 if tile_index == self.WALL_TOP else cell
             self._stage_tileset.clip_draw(
-                column * cell, self._stage_tileset.h - (row + 1) * cell, cell, cell,
+                column * cell, self._stage_tileset.h - row * cell - source_height,
+                cell, source_height,
                 x, y, self.tile_size, self.tile_size,
             )
             return

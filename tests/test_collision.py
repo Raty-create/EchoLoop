@@ -24,7 +24,7 @@ class CollisionTests(unittest.TestCase):
         self.assertEqual(self.stage.player_start_position(), (380.0, 480.0))
         self.assertEqual(self.stage.TILESET_PATH.name, "stage1_tileset.png")
         self.assertEqual(self.stage.STAGE2_TILESET_PATH.name, "stage2_tileset.png")
-        self.assertEqual(self.stage.OBJECT_TILESET_PATH.name, "lab_objects.png")
+        self.assertEqual(self.stage.OBJECT_TILESET_PATH.name, "lab_bunker_objects.png")
         self.assertEqual(self.stage.TILESET_COLUMNS, 6)
         self.assertEqual(self.stage.KEY_FRAMES, (4, 5, 6))
         self.assertEqual(self.stage.SWITCH_OFF, 7)
