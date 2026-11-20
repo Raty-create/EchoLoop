@@ -414,7 +414,6 @@ class GameFlowTests(unittest.TestCase):
         self._step(30, pico2d.SDLK_UP)
         self._step(120, pico2d.SDLK_RIGHT)
         self.assertTrue(main.stage.is_complete)
-        self.assertGreater(main.stage.remaining_seconds, 0)
         self.assertEqual(Hud.status(5, main.stage).title, "STAGE 5 CLEAR")
         self._verify_stage_transition(6)
 
@@ -463,7 +462,6 @@ class GameFlowTests(unittest.TestCase):
         self._step(30, pico2d.SDLK_DOWN)
         self._step(20, pico2d.SDLK_RIGHT)
         self.assertTrue(main.stage.is_complete)
-        self.assertGreater(main.stage.remaining_seconds, 0)
         self.assertEqual(Hud.status(6, main.stage).title, "STAGE 6 CLEAR")
         self.assertIn("연구소 탈출 성공", Hud.status(6, main.stage).hint)
         self.assertIsNone(main.fade_remaining)
@@ -537,7 +535,7 @@ class GameFlowTests(unittest.TestCase):
         self._key(pico2d.SDLK_RETURN)
         self.assertEqual(len(main.stage.clones), 1)
 
-    def test_stage6_trap_kills_the_player_and_resets_the_timer(self) -> None:
+    def test_stage6_trap_kills_the_player_and_restarts_the_stage(self) -> None:
         main.load_stage(6)
         trap = main.stage.trap
         main.player.move_to(trap.x - 40, trap.y - main.player.SPRITE_FOOT_OFFSET)
@@ -550,23 +548,18 @@ class GameFlowTests(unittest.TestCase):
             if main.stage is not failed_stage:
                 break
         self.assertEqual(main.stage_number, 6)
-        self.assertEqual(main.stage.remaining_seconds, 42)
         self.assertFalse(main.stage.echo_disarmed)
 
-    def test_stage5_time_limit_restarts_from_the_first_round(self) -> None:
-        main.load_stage(5)
-        self._step(28 * 60 - 1)
-        self.assertAlmostEqual(main.stage.remaining_seconds, 1 / 60)
-        self.assertIsNone(main.stage.failure_reason)
-        self._step(1)
-        self.assertEqual(main.stage.remaining_seconds, 0)
-        self.assertIn("제한 시간", main.stage.failure_reason)
-        self.assertEqual(main.player.state, PlayerState.DEAD)
-        self._step(main.stage.FAILURE_DISPLAY_FRAMES)
-        self.assertEqual(main.stage_number, 5)
-        self.assertEqual(main.stage.remaining_seconds, 28)
-        self.assertEqual(main.stage.clones, [])
-        self.assertIsNone(main.stage.failure_reason)
+    def test_late_stages_allow_unlimited_time_without_active_echoes(self) -> None:
+        for number in (5, 6):
+            with self.subTest(stage=number):
+                main.load_stage(number)
+                stage = main.stage
+                for _ in range(45 * 60):
+                    stage.update(main.player)
+                self.assertIsNone(stage.failure_reason)
+                self.assertFalse(stage.is_complete)
+                self.assertEqual(stage.clones, [])
 
     def test_stage5_sequence_wrong_input_resets_and_held_space_does_not_advance(self) -> None:
         main.load_stage(5)

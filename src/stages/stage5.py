@@ -1,4 +1,4 @@
-"""A stage-wide time limit across three echo recordings and the escape."""
+"""A player-only sequence puzzle leading into an echo relay."""
 
 from __future__ import annotations
 
@@ -8,13 +8,11 @@ from entities.sequence_switch import SequenceSwitch
 from stages.stage4 import Stage4
 from stages.tile_map import TileMap
 from switch_art import SwitchMark, draw_sequence_clue
-from systems.input_recorder import LOGIC_FPS
 from world_layer import WorldLayer
 
 
 class Stage5(Stage4):
     MAX_CLONES = 3
-    TIME_LIMIT_SECONDS = 28
     SEQUENCE_MARKS = (SwitchMark.DIAMOND, SwitchMark.TRIANGLE, SwitchMark.SQUARE)
 
     def __init__(self, tile_map: TileMap) -> None:
@@ -36,7 +34,6 @@ class Stage5(Stage4):
                 if len(locations) != 1:
                     raise ValueError("Each sequence clue needs one map location.")
                 self._sequence_clues.append((locations[0], before, after))
-        self._remaining_frames = round(self.TIME_LIMIT_SECONDS * LOGIC_FPS)
 
     def finish_recording(self, player: Player) -> bool:
         first_wall = self.wall
@@ -65,22 +62,9 @@ class Stage5(Stage4):
             return self.sequence.is_complete
         return super()._barrier_power(index)
 
-    @property
-    def remaining_seconds(self) -> float:
-        return self._remaining_frames / LOGIC_FPS
-
     def _draw_map(self, camera: Camera | None, layer: WorldLayer | None) -> None:
         super()._draw_map(camera, layer)
         for tile, before, after in self._sequence_clues:
             x, y = self.tile_map.position_for_tile(tile)
             screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
             draw_sequence_clue(screen_x, screen_y, self.tile_map.tile_size / 40, before, after)
-
-    def update(self, player: Player, delta_time: float = 1.0 / LOGIC_FPS) -> None:
-        if self.failure_reason is not None or self.is_complete:
-            super().update(player, delta_time)
-            return
-        self._remaining_frames -= 1
-        super().update(player, delta_time)
-        if self._remaining_frames == 0 and not self.is_complete and self.failure_reason is None:
-            self._fail(player, "제한 시간이 지났습니다")

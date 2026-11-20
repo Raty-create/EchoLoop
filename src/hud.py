@@ -204,15 +204,6 @@ class Hud:
         self._draw_label(key, key_left, top_line)
 
         title_right = key_left - self.PADDING
-        if isinstance(stage, Stage5) and not stage.is_complete and stage.failure_reason is None:
-            seconds = stage.remaining_seconds
-            color = self.WARNING_COLOR if seconds <= 5 else self.KEY_COLOR
-            clock_left = title_right - self.TIMER_WIDTH
-            clock = self._label("clock", f"제한 시간 {seconds:.1f}초", color)
-            self._draw_label(clock, clock_left, top_line, self.TIMER_WIDTH)
-            self._draw_gauge(clock_left, base + 28, self.TIMER_WIDTH,
-                             seconds / stage.TIME_LIMIT_SECONDS, color)
-            title_right = clock_left - self.PADDING
         if status.timer is not None:
             label, seconds = status.timer
             color = self._awakening_color(seconds)

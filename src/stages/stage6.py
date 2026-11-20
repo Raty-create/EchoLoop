@@ -14,7 +14,6 @@ from world_layer import WorldLayer
 
 
 class Stage6(Stage5):
-    TIME_LIMIT_SECONDS = 42
     LATCH_BARRIERS_WITH_KEY = True
 
     def __init__(self, tile_map: TileMap) -> None:
