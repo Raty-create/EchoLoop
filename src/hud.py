@@ -122,10 +122,14 @@ class Hud:
                                      cls.WARNING_COLOR)
                 hint = "열쇠가 장벽을 열어 둡니다. 가시를 우회해 각성 분신을 유인하세요"
                 label = "함정 유도"
+            elif stage.route_transferred:
+                hint = "전원 전환 완료  ·  C로 마지막 문을 열 수 있습니다"
+            elif stage.router_feedback is not None:
+                hint = stage.router_feedback
             elif stage.linked_pressure_count < len(stage.linked_plates):
                 hint = f"연동 압력판 {stage.linked_pressure_count}/2  ·  A와 B에서 동시에 Space"
             else:
-                hint = "연동 2/2  ·  열린 장벽 너머 압력판이 마지막 문을 엽니다"
+                hint = "연동 2/2  ·  장벽 너머 책상에서 전원 전환 절차를 확인하세요"
         if any(clone.clone_state is CloneState.CHASE for clone in stage.clones):
             return HudStatus(f"{title}  ·  추격 중", hint, cls.WARNING_COLOR)
         if not stage.clones or (stage.can_record and isinstance(stage, Stage5)):

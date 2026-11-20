@@ -283,6 +283,8 @@ class GameFlowTests(unittest.TestCase):
         for number in range(2, 7):
             with self.subTest(stage=number):
                 main.load_stage(number)
+                if number == 6:
+                    main.stage.route_transferred = True
                 switch = main.stage_map._find_tiles(main.stage_map.SWITCH)
                 switch_x, switch_y = main.stage_map.position_for_tile(max(switch))
                 main.player.move_to(switch_x, switch_y - main.player.SPRITE_FOOT_OFFSET)
@@ -431,14 +433,21 @@ class GameFlowTests(unittest.TestCase):
             self._step(21, pico2d.SDLK_UP)
             self._step(120, pico2d.SDLK_RIGHT)
             self._step(40, pico2d.SDLK_DOWN)
-            self._step(80, pico2d.SDLK_RIGHT)
+            self._step(70, pico2d.SDLK_RIGHT)
+            if not recording:
+                self.assertNotIn(main.stage.switch_positions[-1], main.stage.active_switches)
+                self._step(1, pico2d.SDLK_SPACE)
+                self.assertTrue(main.stage.route_transferred)
+            self._step(10, pico2d.SDLK_RIGHT)
             self._step(20, pico2d.SDLK_UP)
+            self._step(60)
             if recording:
                 self._save_switch_recording()
 
         self.assertEqual(len(main.stage.clones), 3)
         self.assertEqual(main.stage.linked_pressure_count, 2)
         self.assertTrue(main.stage.walls[1].is_open)
+        self.assertTrue(main.stage.door_open)
         final_echo = main.stage.clones[-1]
         self._step(70, pico2d.SDLK_RIGHT)
         self.assertTrue(main.stage.has_key)
@@ -519,6 +528,40 @@ class GameFlowTests(unittest.TestCase):
         self.assertEqual(stage.active_switches, {first})
         self.assertTrue(stage.wall.is_open)
         self.assertFalse(stage.walls[1].is_open)
+
+    def test_stage6_router_requires_a_and_b_held_before_c(self) -> None:
+        main.load_stage(6)
+        stage = main.stage
+        x, y = main.stage_map.position_for_tile(stage.router_tile)
+        main.player.move_to(x, y - main.player.SPRITE_FOOT_OFFSET)
+        self._step(1, pico2d.SDLK_SPACE)
+        self.assertIn("A와 B", stage.router_feedback)
+        self.assertFalse(stage.route_transferred)
+        self._step(1)
+
+        def place_echo(tile: tuple[int, int]) -> Clone:
+            x, y = main.stage_map.position_for_tile(tile)
+            echo = Clone(Recording((InputFrame(frozenset(), True),)),
+                         x, y - Clone.SPRITE_FOOT_OFFSET, main.camera.world_width,
+                         main.camera.world_height, stage.intersects_solid)
+            stage.clones.append(echo)
+            return echo
+
+        first, second, third = (place_echo(tile) for tile in stage.switch_positions)
+        self._step(1, pico2d.SDLK_SPACE)
+        self.assertIn("C가 눌리기 전에", stage.router_feedback)
+        self.assertFalse(stage.door_open)
+        third.remove()
+        self._step(1)
+        self._step(1, pico2d.SDLK_SPACE)
+        self.assertTrue(stage.route_transferred)
+        self.assertFalse(stage.door_open)
+        first.remove()
+        second.remove()
+        place_echo(stage.switch_positions[-1])
+        self._step(20)
+        self.assertTrue(stage.door_open)
+        self.assertTrue(all(wall.is_open for wall in stage.walls))
 
     def test_stage6_trap_returns_a_replaying_echo_slot_without_unlocking_exit(self) -> None:
         main.load_stage(6)

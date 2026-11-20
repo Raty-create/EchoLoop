@@ -15,7 +15,9 @@ class SwitchMark(Enum):
     SEQUENCE_GATE = auto()
     LINKED_A = auto()
     LINKED_B = auto()
+    LINKED_C = auto()
     LINKED_GATE = auto()
+    ROUTER = auto()
 
 
 _SEQUENCE = (222, 176, 255)
@@ -39,9 +41,12 @@ _MARKS = {
                                    (-1, 0, 1, 0))),
     SwitchMark.LINKED_B: (_LINKED, ((-2, -3, -2, 3), (-1, 3, 1, 3), (2, 1, 2, 2),
                                    (-1, 0, 1, 0), (2, -2, 2, -1), (-1, -3, 1, -3))),
+    SwitchMark.LINKED_C: (_LINKED, ((-2, -2, -2, 2), (-1, 3, 2, 3), (-1, -3, 2, -3))),
     SwitchMark.LINKED_GATE: (_LINKED, ((-4, -2, -4, 2), (-3, -2, -2, -2), (-3, 2, -2, 2),
                                       (-1, -2, -1, 2), (1, -2, 1, 2), (2, -2, 3, -2),
                                       (2, 2, 3, 2), (4, -2, 4, 2), (-2, 0, 2, 0))),
+    SwitchMark.ROUTER: ((251, 196, 114), ((0, -3, 0, 0), (-1, 1, -1, 1),
+                                         (1, 1, 1, 1), (-3, 2, -2, 2), (2, 2, 3, 2))),
 }
 
 
