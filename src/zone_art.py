@@ -9,7 +9,7 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from lab_art import LAB_LANDMARKS_PATH, draw_lab_landmark
-from lab_depth import LabDepthRoom, draw_workbench
+from lab_depth import LabDepthRoom, draw_facility_prop, draw_workbench
 from perspective import PerspectiveView
 from surface_geometry import draw_surface
 
@@ -183,6 +183,14 @@ class ZoneArt:
         self._shadow.clip_draw(654, 259, 863, 208, x + 5 * scale, y - 12 * scale,
                                47 * scale, 20 * scale)
         draw_workbench(x, y, scale, view)
+
+    def draw_lab_prop(
+        self, x: float, y: float, equipment: bool, elapsed: float, phase: float, view: PerspectiveView,
+    ) -> None:
+        scale = self._scale
+        self._shadow.clip_draw(654, 259, 863, 208, x + 4 * scale, y - 12 * scale,
+                               45 * scale, 18 * scale)
+        draw_facility_prop(x, y, scale, equipment, elapsed, phase, view)
 
     def _draw_activity(self, x: float, y: float, time: float) -> None:
         s = self._scale

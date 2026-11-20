@@ -188,6 +188,14 @@ class GameFlowTests(unittest.TestCase):
         self._step(16)
         self.assertEqual(depth.wall_opacity[foreground], 1.0)
 
+        outer_wall = (21, 19)
+        x, y = tile_map.position_for_tile(outer_wall)
+        main.player.move_to(x, y + 28 - main.player.SPRITE_FOOT_OFFSET)
+        self._step(16)
+        self.assertAlmostEqual(depth.opacity_at(*outer_wall, True), depth.MIN_OPACITY)
+        self.assertIsNone(depth.opacity_at(*outer_wall, False))
+        self.assertTrue(main.intersects_solid(tile_map.bounds_for_tile(outer_wall)))
+
     def test_all_exits_have_a_wall_backing_and_reset_the_light(self) -> None:
         for stage_number in range(1, 7):
             with self.subTest(stage=stage_number):

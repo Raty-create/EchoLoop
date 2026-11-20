@@ -15,7 +15,7 @@ from lab_art import (
     LAB_FIXTURES_PATH, LAB_LANDMARKS_PATH, LAB_OBJECTS_PATH,
     draw_lab_fixture, draw_lab_landmark, draw_lab_object,
 )
-from lab_depth import LabDepthRoom
+from lab_depth import LabDepthRoom, draw_exit_surround
 from perspective import PerspectiveView
 from point_light import Occluder
 from switch_art import SwitchMark, draw_switch_mark
@@ -300,6 +300,12 @@ class TileMap:
                         continue
                     args = (screen_x, screen_y, tile == self.EQUIPMENT,
                             self._environment_elapsed, (column * 3 + row * 5) % 7 / 7)
+                    if lab_depth is not None and perspective is not None:
+                        if layer is None:
+                            self._zone_art.draw_lab_prop(*args, perspective)
+                        else:
+                            layer.add(y - size / 2, self._zone_art.draw_lab_prop, *args, perspective)
+                        continue
                     if layer is None:
                         self._zone_art.draw_prop(*args)
                     else:
@@ -313,7 +319,7 @@ class TileMap:
                         column + 1 == self.width or self.rows[row][column + 1] != self.WALL,
                     )
                     if lab_depth is not None and self._zone_art is not None:
-                        opacity = lab_depth.wall_opacity.get((column, row))
+                        opacity = lab_depth.opacity_at(column, row, perspective is not None)
                         if opacity is not None:
                             args = (screen_x, screen_y, column, row, edges, opacity, perspective)
                             if layer is None:
@@ -335,6 +341,12 @@ class TileMap:
                     elapsed = self._exit_elapsed if exit_unlocked else 0.0
                     fraction = min(1.0, elapsed / self.EXIT_OPEN_SECONDS)
                     args = (screen_x, screen_y + rise, fraction, elapsed)
+                    if lab_depth is not None and perspective is not None:
+                        frame = (screen_x, screen_y + rise, size / 40, perspective)
+                        if layer is None:
+                            draw_exit_surround(*frame)
+                        else:
+                            layer.add(y + rise, draw_exit_surround, *frame)
                     if layer is None:
                         self._exit_art.draw(*args)
                     else:
