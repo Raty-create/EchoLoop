@@ -98,9 +98,20 @@ class Hud:
                 hint = "분신이 길을 열면 열쇠와 출구로  ·  Enter로 추가 기록"
         if isinstance(stage, Stage5) and stage.sequence is not None:
             if not stage.sequence.is_complete:
-                hint = f"순서 스위치 {stage.sequence.progress}/2  ·  1 → 2 순서로 Space"
+                if stage.sequence.rejected:
+                    hint = "순서가 틀려 초기화됐습니다  ·  바닥의 화살표 단서를 확인하세요"
+                else:
+                    entered = len(stage.sequence.entered)
+                    total = len(stage.sequence_tiles)
+                    hint = (f"발판 입력 {entered}/{total}  ·  바닥 단서를 찾아 "
+                            "플레이어가 직접 Space")
             elif not count:
-                hint = "순서 입력 완료  ·  Enter로 입력 동선을 기록하세요"
+                hint = "장벽 개방  ·  건너편 압력판에서 Space를 누른 채 Enter"
+            elif count == 1:
+                hint = "남은 압력판에서 Space를 누른 채 Enter"
+            else:
+                label = f"재생 {count}"
+                hint = "분신이 연 통로로 이동해 열쇠와 출구를 찾으세요"
         if isinstance(stage, Stage6):
             if stage.has_key:
                 if stage.echo_disarmed:

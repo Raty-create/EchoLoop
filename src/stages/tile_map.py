@@ -32,7 +32,7 @@ class TileMap:
     EXIT = "E"
     SWITCH = "S"
     TOGGLE_SWITCH = "B"
-    SEQUENCE_SWITCHES = ("1", "2")
+    SEQUENCE_SWITCHES = ("X", "Y", "Z")
     SWITCH_TILES = (SWITCH, TOGGLE_SWITCH, *SEQUENCE_SWITCHES)
     DOOR = "D"
     SLIDING_WALL = "M"
