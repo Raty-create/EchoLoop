@@ -65,27 +65,32 @@ class PerspectiveView(Camera):
         self.projection = PerspectiveProjection(camera.viewport_width, camera.playfield_height)
         screen_width, screen_height = camera.viewport_width, camera.playfield_height
         left, far = self.projection.unproject_ground(0, screen_height)
-        right, _ = self.projection.unproject_ground(screen_width, screen_height)
         _, near = self.projection.unproject_ground(0, 0)
-        x = self._framed_origin(camera.x, -left, self.world_width - right)
         y = self._framed_origin(camera.y, -near, self.world_height - far)
-        if focus is not None:
-            x, y = self._frame_player(x, y, focus, screen_width, screen_height)
+        if focus is None:
+            right, _ = self.projection.unproject_ground(screen_width, screen_height)
+            x = self._framed_origin(camera.x, -left, self.world_width - right)
+        else:
+            x, y = self._frame_player(camera.tracked_x, y, focus, screen_width, screen_height)
         self.x, self.y = x - pad_x, y - pad_y
 
     def _frame_player(
-        self, x: int, y: int, focus: Point, width: int, height: int,
+        self, tracked_x: float, y: int, focus: Point, width: int, height: int,
     ) -> tuple[int, int]:
         focus_x, focus_y = focus
-        # Let the view pan past the world boundary to keep the player within
-        # the inner frame, while preserving the usual follow position inside it.
         _, near = self.projection.unproject_ground(width / 2, min(24, height / 4))
         _, far = self.projection.unproject_ground(width / 2, height - min(60, height / 4))
         y = self._framed_origin(y, focus_y - far, focus_y - near)
-        depth = focus_y - y
-        focus_half_width = width * (0.5 - self.PLAYER_SIDE_INSET) / self.projection.scale_at(depth)
+        scale = self.projection.scale_at(focus_y - y)
+        # Use the same pan across the map, including where a world-bound
+        # camera would stop. The player travels through the inner screen area.
+        span = min(width * (1 - 2 * self.PLAYER_SIDE_INSET), self.world_width * scale * 0.9)
+        screen_offset = (tracked_x / self.world_width - 0.5) * span
+        origin = tracked_x - width / 2 - screen_offset / scale
+        # Leave room for the sprite during an abrupt change in the tracked target.
+        focus_half_width = (width / 2 - min(34, width / 4)) / scale
         center = focus_x - width / 2
-        x = self._framed_origin(x, center - focus_half_width, center + focus_half_width)
+        x = self._framed_origin(origin, center - focus_half_width, center + focus_half_width)
         return x, y
 
     @staticmethod

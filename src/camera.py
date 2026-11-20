@@ -31,6 +31,7 @@ class Camera:
         self.top_inset = top_inset
         self.x = 0.0
         self.y = 0.0
+        self.tracked_x = 0.0
         self._target: tuple[float, float] | None = None
         self._lead_x = 0.0
         self._lead_y = 0.0
@@ -39,6 +40,7 @@ class Camera:
         """Recenter immediately when starting or resetting a scene."""
         self._target = target_x, target_y
         self._lead_x = self._lead_y = 0.0
+        self.tracked_x = target_x
         self.x, self.y = self._origin(target_x, target_y)
 
     def track(self, target_x: float, target_y: float, delta_time: float, *, look_ahead: bool = True) -> None:
@@ -63,7 +65,9 @@ class Camera:
         self._lead_x = self._ease(self._lead_x, lead_x, rate, delta_time)
         self._lead_y = self._ease(self._lead_y, lead_y, rate, delta_time)
 
-        goal_x, goal_y = self._origin(target_x + self._lead_x, target_y + self._lead_y)
+        lead_target_x = target_x + self._lead_x
+        self.tracked_x = self._ease(self.tracked_x, lead_target_x, self.FOLLOW_RATE, delta_time)
+        goal_x, goal_y = self._origin(lead_target_x, target_y + self._lead_y)
         self.x = self._ease(self.x, goal_x, self.FOLLOW_RATE, delta_time)
         self.y = self._ease(self.y, goal_y, self.FOLLOW_RATE, delta_time)
 

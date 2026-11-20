@@ -122,6 +122,24 @@ class CameraTests(unittest.TestCase):
         view = PerspectiveView(self.camera, 128, 120, (640, 480))
         self.assertEqual((view.x + 128, view.y + 120), (self.camera.x, self.camera.y))
 
+    def test_perspective_tracking_pans_continuously_across_the_stage(self) -> None:
+        camera = Camera(1067, 600, 1280, 960, top_inset=62)
+        path = range(56, 1225, 4)
+        for direction in (1, -1):
+            with self.subTest(direction=direction):
+                frames = path[::direction]
+                camera.follow(frames[0], 480)
+                pan = []
+                for x in frames:
+                    camera.track(x, 480, 1 / 60)
+                    view = PerspectiveView(camera, 171, 108, (x, 456))
+                    pan.append(view.x)
+                steady_pan = pan[36:-12]
+                advances = [direction * (end - start)
+                            for start, end in zip(steady_pan, steady_pan[6:])]
+                self.assertGreaterEqual(min(advances), 6)
+                self.assertLessEqual(max(advances), 24)
+
 
 if __name__ == "__main__":
     unittest.main()
