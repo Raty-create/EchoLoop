@@ -30,6 +30,7 @@ class TileMap:
     KEY = "K"
     EXIT = "E"
     SWITCH = "S"
+    TOGGLE_SWITCH = "B"
     DOOR = "D"
     SLIDING_WALL = "M"
     EQUIPMENT = "O"
@@ -402,7 +403,7 @@ class TileMap:
         self, tile: str, door_open: bool, key_collected: bool = False
     ) -> bool:
         return (
-            tile in (self.SWITCH, self.EXIT)
+            tile in (self.SWITCH, self.TOGGLE_SWITCH, self.EXIT)
             or tile == self.KEY
             and not key_collected
         )
@@ -482,7 +483,7 @@ class TileMap:
                 if key_collected
                 else self.KEY_FRAMES[self._key_frame]
             )
-        if tile == self.SWITCH:
+        if tile in (self.SWITCH, self.TOGGLE_SWITCH):
             return self.SWITCH_ON if switch_active else self.SWITCH_OFF
         if tile == self.EXIT:
             return self.EXIT_ON if exit_unlocked else self.EXIT_OFF

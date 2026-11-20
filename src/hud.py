@@ -91,6 +91,11 @@ class Hud:
         else:
             hint = "분신들이 길을 열면 열쇠를 챙겨 출구로 이동하세요"
             label = f"재생 {count}/{stage.MAX_CLONES}"
+        if stage.toggle_switches:
+            if not count:
+                hint = "토글은 Space 한 번  ·  압력판은 Space를 누른 채 Enter로 기록"
+            elif stage.can_record:
+                hint = "분신이 길을 열면 열쇠와 출구로  ·  Enter로 추가 기록"
         if isinstance(stage, Stage6) and stage.has_key:
             if stage.echo_disarmed:
                 return HudStatus(f"{title}  ·  출구 개방", "남은 분신을 피해 출구로 이동하세요",

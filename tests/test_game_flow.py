@@ -426,6 +426,31 @@ class GameFlowTests(unittest.TestCase):
         self.assertIn("연구소 탈출 성공", Hud.status(6, main.stage).hint)
         self.assertIsNone(main.fade_remaining)
 
+    def test_stage4_one_echo_replays_the_toggle_then_holds_the_pressure_plate(self) -> None:
+        main.load_stage(4)
+        self._step(1, pico2d.SDLK_UP)
+        self._step(20, pico2d.SDLK_RIGHT)
+        self._step(20, pico2d.SDLK_DOWN)
+        self._step(1, pico2d.SDLK_SPACE)
+        self._step(20, pico2d.SDLK_UP)
+        self._step(90, pico2d.SDLK_RIGHT)
+        self._step(20, pico2d.SDLK_DOWN)
+        self.assertTrue(main.stage.wall.is_open)
+        self.assertFalse(main.stage.door_open)
+        self._save_switch_recording()
+        self.assertEqual(len(main.stage.clones), 1)
+        self.assertFalse(main.stage.active_switches)
+        self.assertFalse(main.stage.wall.is_open)
+
+        self._step(1, pico2d.SDLK_UP)
+        self._step(110, pico2d.SDLK_RIGHT)
+        self.assertTrue(main.stage.wall.is_open)
+        self.assertFalse(main.stage.door_open)
+        self._step(155, pico2d.SDLK_RIGHT)
+        self.assertTrue(main.stage.door_open)
+        self.assertTrue(main.stage.is_complete)
+        self.assertTrue(main.stage.clones[0].replay_finished)
+
     def test_stage6_trap_returns_a_replaying_echo_slot_without_unlocking_exit(self) -> None:
         main.load_stage(6)
         self._step(1)

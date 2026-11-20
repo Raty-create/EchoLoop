@@ -41,7 +41,9 @@ class PlayerVision:
             tile_map.bounds_for_tile(tile) for tile in tile_map._find_tiles(tile_map.SLIDING_WALL)
         )
         self._controls = tuple(
-            tile for marker in (tile_map.SWITCH, tile_map.DOOR, tile_map.SLIDING_WALL)
+            tile for marker in (
+                tile_map.SWITCH, tile_map.TOGGLE_SWITCH, tile_map.DOOR, tile_map.SLIDING_WALL,
+            )
             for tile in tile_map._find_tiles(marker)
         )
         self._wall_rows = self._solid_rows(self._walls)

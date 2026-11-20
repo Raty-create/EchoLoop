@@ -1,4 +1,4 @@
-"""Two echo recordings operate separate barriers."""
+"""Echo recordings operate linked switches and barriers."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from entities.clone import Clone, CloneState
 from entities.door_motion import DoorMotion
 from entities.player import Player
 from entities.sliding_wall import SlidingWall
+from entities.toggle_switch import ToggleSwitch
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 from systems.collision import AABB
@@ -22,13 +23,17 @@ class Stage4(Stage1):
 
     def __init__(self, tile_map: TileMap) -> None:
         super().__init__(tile_map)
-        switches = sorted(tile_map._find_tiles(tile_map.SWITCH), key=lambda tile: tile[0])
+        toggles = tile_map._find_tiles(tile_map.TOGGLE_SWITCH)
+        switches = sorted(tile_map._find_tiles(tile_map.SWITCH) + toggles, key=lambda tile: tile[0])
         walls = sorted(tile_map._find_tiles(self.WALL_TILE), key=lambda tile: tile[0])
         doors = tile_map._find_tiles(tile_map.DOOR)
         if len(switches) != self.MAX_CLONES or len(walls) != len(switches) - 1 or len(doors) != 1:
             raise ValueError("Each switch must control one barrier, with the last controlling the door.")
         self.switch_positions = tuple(switches)
         self.switch_bounds = tuple(tile_map.interaction_bounds(tile) for tile in switches)
+        self.toggle_switches = {
+            tile: ToggleSwitch(tile_map.interaction_bounds(tile)) for tile in toggles
+        }
         self._wall_tiles = tuple(walls)
         self._door_motion = DoorMotion(tile_map.bounds_for_tile(doors[0]))
         self.walls = self._closed_walls()
@@ -75,6 +80,8 @@ class Stage4(Stage1):
         ]
         self.walls = self._closed_walls()
         self.active_switches = frozenset()
+        for switch in self.toggle_switches.values():
+            switch.reset()
         self.door_open = False
         self._door_motion.reset()
         self.has_key = False
@@ -104,10 +111,16 @@ class Stage4(Stage1):
                 return
 
         actors = (player, *self.clones)
-        self.active_switches = frozenset(
-            tile for tile, bounds in zip(self.switch_positions, self.switch_bounds)
-            if any(actor.is_interacting and actor.overlaps(bounds) for actor in actors)
-        )
+        active_switches = set()
+        for tile, bounds in zip(self.switch_positions, self.switch_bounds):
+            toggle = self.toggle_switches.get(tile)
+            if toggle is not None:
+                active = toggle.update(actors)
+            else:
+                active = any(actor.is_interacting and actor.overlaps(bounds) for actor in actors)
+            if active:
+                active_switches.add(tile)
+        self.active_switches = frozenset(active_switches)
         latched = self.LATCH_BARRIERS_WITH_KEY and self.has_key
         for wall_switch, wall in zip(self.switch_positions, self.walls):
             wall.update(delta_time, latched or wall_switch in self.active_switches, actors)

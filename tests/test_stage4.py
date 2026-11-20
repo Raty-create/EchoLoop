@@ -38,6 +38,34 @@ class Stage4Tests(unittest.TestCase):
         self.assertLess(self.player.x, self.stage.wall.x)
         self.assertFalse(self.stage.wall.is_open)
 
+    def test_toggle_flips_only_on_a_fresh_press_on_the_switch(self) -> None:
+        tile = self.stage.switch_positions[0]
+        x, y = self.stage.tile_map.position_for_tile(tile)
+        self.player.is_interacting = True
+        self.stage.update(self.player)
+        self.player.move_to(x, y - self.player.SPRITE_FOOT_OFFSET)
+        self.stage.update(self.player)
+        self.assertNotIn(tile, self.stage.active_switches)
+
+        self.player.is_interacting = False
+        self.stage.update(self.player)
+        self.player.is_interacting = True
+        for _ in range(240):
+            self.stage.update(self.player)
+        self.assertIn(tile, self.stage.active_switches)
+        self.assertTrue(self.stage.wall.is_open)
+
+        self.player.is_interacting = False
+        self.player.move_to(*self.spawn)
+        self.stage.update(self.player)
+        self.assertIn(tile, self.stage.active_switches)
+        self.player.move_to(x, y - self.player.SPRITE_FOOT_OFFSET)
+        self.player.is_interacting = True
+        for _ in range(20):
+            self.stage.update(self.player)
+        self.assertNotIn(tile, self.stage.active_switches)
+        self.assertFalse(self.stage.wall.is_open)
+
     def test_two_recordings_replay_in_sync_and_open_separate_barriers(self) -> None:
         self.assertFalse(self.stage.finish_recording(self.player))
         self._walk(1, pico2d.SDLK_UP)
