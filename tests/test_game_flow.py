@@ -33,6 +33,9 @@ class GameFlowTests(unittest.TestCase):
         self.assertAlmostEqual(title.elapsed, 0.25)
         self.assertIs(main.player, original_player)
         self.assertFalse(main.player.pressed_keys)
+        self._key(pico2d.SDLK_c)
+        self._key(pico2d.SDLK_b)
+        self.assertIsNone(main.fade_target)
 
         events = [
             SimpleNamespace(type=pico2d.SDL_KEYDOWN, key=pico2d.SDLK_RETURN),
@@ -75,14 +78,13 @@ class GameFlowTests(unittest.TestCase):
             self._key(key, pico2d.SDL_KEYUP)
 
     def _verify_stage_transition(self, next_stage: int) -> None:
-        cleared_stage = main.stage
-        self.assertTrue(cleared_stage.is_complete)
+        outgoing_stage = main.stage
         self.assertEqual(main.fade_target, next_stage)
 
         self._key(pico2d.SDLK_r)
         for _ in range(20):
             main.update(1 / 60)
-        self.assertIs(main.stage, cleared_stage)
+        self.assertIs(main.stage, outgoing_stage)
 
         main.update(1 / 60)
         self.assertEqual(main.stage_number, next_stage)
@@ -98,6 +100,34 @@ class GameFlowTests(unittest.TestCase):
         self._key(pico2d.SDLK_SPACE)
         self._key(pico2d.SDLK_RETURN)
         self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
+
+    def test_debug_stage_navigation_uses_fades_and_respects_bounds(self) -> None:
+        self._key(pico2d.SDLK_b)
+        self.assertIsNone(main.fade_target)
+
+        main.load_stage(4)
+        previous = main.stage
+        vision_enabled = previous.vision_enabled
+        self._step(1, pico2d.SDLK_RIGHT)
+        self._key(pico2d.SDLK_RETURN)
+        self.assertEqual(len(previous.clones), 1)
+        self._key(pico2d.SDLK_c, pico2d.SDL_KEYUP)
+        self.assertIsNone(main.fade_target)
+
+        self._key(pico2d.SDLK_c)
+        self._key(pico2d.SDLK_b)
+        self._verify_stage_transition(5)
+        self.assertEqual(main.stage.vision_enabled, vision_enabled)
+
+        self._key(pico2d.SDLK_b)
+        self._verify_stage_transition(4)
+        self.assertIsNot(main.stage, previous)
+        self.assertEqual(main.stage.clones, [])
+        self.assertEqual(main.stage.vision_enabled, vision_enabled)
+
+        main.load_stage(max(main.STAGES))
+        self._key(pico2d.SDLK_c)
+        self.assertIsNone(main.fade_target)
 
     def test_exit_finishes_opening_before_the_stage_fades(self) -> None:
         main.load_stage(1)

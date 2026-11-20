@@ -160,11 +160,18 @@ def handle_events() -> bool:
         key_down = event.type == pico2d.SDL_KEYDOWN
         if key_down and event.key == pico2d.SDLK_ESCAPE:
             return False
-        if fade_remaining is not None or (stage.is_complete and stage_number + 1 in STAGES):
+        if fade_remaining is not None:
             continue
         if title_screen is not None:
             if key_down and event.key in (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER):
                 begin_stage_fade(1)
+            continue
+        if key_down and event.key in (pico2d.SDLK_c, pico2d.SDLK_b):
+            target = stage_number + (1 if event.key == pico2d.SDLK_c else -1)
+            if target in STAGES:
+                begin_stage_fade(target)
+            continue
+        if stage.is_complete and stage_number + 1 in STAGES:
             continue
         if key_down:
             if event.key == pico2d.SDLK_F3:
