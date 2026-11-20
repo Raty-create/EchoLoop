@@ -52,6 +52,10 @@ class PerspectiveProjection:
         return (self.center_x + (x - self.center_x) * scale,
                 self._eye_y + (y - self._eye_y) * scale)
 
+    @property
+    def ground_eye(self) -> Point:
+        return self.center_x, self._eye_y
+
 
 class PerspectiveView(Camera):
     """An expanded 2D view used to compose the world before projection."""
@@ -110,6 +114,11 @@ class PerspectiveView(Camera):
     def scale_on_plane(self, y: float) -> float:
         return self.projection.scale_at(y - self._pad_y)
 
+    @property
+    def eye_on_plane(self) -> Point:
+        x, y = self.projection.ground_eye
+        return x + self._pad_x, y + self._pad_y
+
     def world_clip(self) -> sdl.SDL_Rect:
         left = max(0, -self.x)
         top = max(0, self.viewport_height - (self.world_height - self.y))
@@ -141,6 +150,7 @@ class PerspectiveRenderer:
     """Warp the world, lighting, visibility and debug geometry in one pass."""
 
     STRIP_HEIGHT = 12
+    CELL_WIDTH = 64
 
     def __init__(self) -> None:
         self._target = None
@@ -194,12 +204,16 @@ class PerspectiveRenderer:
         width, height = view.viewport_width, view.viewport_height
         tint = sdl.SDL_Color(255, 255, 255, 255)
         points, faces = [], []
-        for index, y in enumerate((*range(0, height, self.STRIP_HEIGHT), height)):
-            for x in (0, width):
+        columns = (*range(0, width, self.CELL_WIDTH), width)
+        stride = len(columns)
+        # Keep affine interpolation local so long vertical hardware edges do
+        # not bend at the diagonal of each perspective mesh cell.
+        for row, y in enumerate((*range(0, height, self.STRIP_HEIGHT), height)):
+            for column, x in enumerate(columns):
                 sx, sy = view.projection.project(x - pad_x, y - pad_y)
                 points.append(sdl.SDL_Vertex(sdl.SDL_FPoint(sx, sdl.canvas_height - sy), tint,
                                              sdl.SDL_FPoint(x / width, 1 - y / height)))
-            if index:
-                a = (index - 1) * 2
-                faces.extend((a, a + 1, a + 3, a, a + 3, a + 2))
+                if row and column:
+                    a = (row - 1) * stride + column - 1
+                    faces.extend((a, a + 1, a + stride + 1, a, a + stride + 1, a + stride))
         return (sdl.SDL_Vertex * len(points))(*points), (c_int * len(faces))(*faces)

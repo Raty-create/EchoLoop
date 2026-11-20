@@ -15,7 +15,7 @@ from lab_art import (
     LAB_FIXTURES_PATH, LAB_LANDMARKS_PATH, LAB_OBJECTS_PATH,
     draw_lab_fixture, draw_lab_landmark, draw_lab_object,
 )
-from lab_depth import LabDepthRoom, draw_exit_surround
+from lab_depth import RAISED_LANDMARKS, LabDepthRoom, draw_mounted_equipment
 from perspective import PerspectiveView
 from point_light import Occluder
 from switch_art import SwitchMark, draw_switch_mark
@@ -337,16 +337,14 @@ class TileMap:
                     elapsed = self._exit_elapsed if exit_unlocked else 0.0
                     fraction = min(1.0, elapsed / self.EXIT_OPEN_SECONDS)
                     args = (screen_x, screen_y + rise, fraction, elapsed)
+                    draw = self._exit_art.draw
                     if lab_depth is not None and perspective is not None:
-                        frame = (screen_x, screen_y + rise, size / 40, perspective)
-                        if layer is None:
-                            draw_exit_surround(*frame)
-                        else:
-                            layer.add(y + rise, draw_exit_surround, *frame)
+                        draw = self._exit_art.draw_raised
+                        args = (*args, perspective)
                     if layer is None:
-                        self._exit_art.draw(*args)
+                        draw(*args)
                     else:
-                        layer.add(y + rise, self._exit_art.draw, *args)
+                        layer.add(y + rise, draw, *args)
                     continue
                 tile_index = self._tile_index(
                     column,
@@ -389,10 +387,14 @@ class TileMap:
                 x, y = self.position_for_tile((column, row))
                 screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
                 args = (self._lab_landmarks, index, screen_x, screen_y, size)
+                draw = draw_lab_landmark
+                if lab_depth is not None and perspective is not None and index in RAISED_LANDMARKS:
+                    draw = draw_mounted_equipment
+                    args = (index, screen_x, screen_y, size / 40, perspective)
                 if layer is None:
-                    draw_lab_landmark(*args)
+                    draw(*args)
                 else:
-                    layer.add(y - size / 2, draw_lab_landmark, *args)
+                    layer.add(y - size / 2, draw, *args)
 
     def draw_gate(
         self, tile: tuple[int, int], open_fraction: float,

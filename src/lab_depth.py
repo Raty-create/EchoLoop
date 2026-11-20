@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import cos, pi, sin
 from typing import TYPE_CHECKING
 
 from perspective import PerspectiveView
@@ -143,7 +144,7 @@ class LabDepthRoom:
             self.wall_opacity[tile] = current + max(-step, min(step, target - current))
 
 
-class _LabModel:
+class LabModel:
     def __init__(self, x: float, y: float, scale: float, view: PerspectiveView | None) -> None:
         self.x, self.y, self.scale, self.view = x, y, scale, view
         self._show_east = view is not None and x < view.viewport_width / 2
@@ -155,7 +156,8 @@ class _LabModel:
                                           height * scale * LabDepthRoom.Z_SCALE)
         return self.x + (dx + height * 0.21) * scale, self.y + (dy + height) * scale
 
-    def block(self,
+    def block(
+        self,
         left: float, front: float, right: float, back: float, bottom: float, top: float,
         surface: Color, face: Color, side: Color,
     ) -> None:
@@ -171,17 +173,45 @@ class _LabModel:
         draw_surface((lf, rf, rt, lt), face)
         draw_surface((lt, rt, rbt, lbt), surface)
 
-    def panel(self,
+    def front_face(
+        self, left: float, right: float, low: float, high: float, front: float,
+    ) -> Quad:
+        point = self.point
+        return (point(left, front, low), point(right, front, low),
+                point(right, front, high), point(left, front, high))
+
+    def panel(
+        self,
         left: float, right: float, low: float, high: float, front: float, color: Color,
     ) -> None:
-        point = self.point
-        draw_surface((point(left, front, low), point(right, front, low),
-                      point(right, front, high), point(left, front, high)), color)
+        draw_surface(self.front_face(left, right, low, high, front), color)
+
+    def octagonal_column(
+        self, radius_x: float, radius_y: float, bottom: float, top: float,
+        wall: Color, lid: Color,
+    ) -> None:
+        eye_x, eye_y = self.view.eye_on_plane
+        eye_x, eye_y = (eye_x - self.x) / self.scale, (eye_y - self.y) / self.scale
+        rim = tuple((radius_x * cos(pi / 8 + i * pi / 4),
+                     radius_y * sin(pi / 8 + i * pi / 4)) for i in range(8))
+        upper = tuple(self.point(x, y, top) for x, y in rim)
+        for index, (x, y) in enumerate(rim):
+            next_index = (index + 1) % len(rim)
+            nx, ny = rim[next_index]
+            dx, dy = nx - x, ny - y
+            if dx * (eye_y - y) - dy * (eye_x - x) >= 0:
+                continue
+            light = 0.78 + 0.19 * cos(index * pi / 4)
+            shadow = tuple(round(channel * light) for channel in wall)
+            draw_surface((self.point(x, y, bottom), self.point(nx, ny, bottom),
+                          upper[next_index], upper[index]), shadow)
+        for i in (1, 3, 5):
+            draw_surface((upper[0], upper[i], upper[i + 1], upper[i + 2]), lid)
 
 
 def draw_workbench(x: float, y: float, scale: float, view: PerspectiveView | None = None) -> None:
     """Build a steel lab bench with raised cabinetry and a terminal."""
-    model = _LabModel(x, y, scale, view)
+    model = LabModel(x, y, scale, view)
     block, panel = model.block, model.panel
     block(-17, -17, 17, 13, 0, 3, (52, 63, 64), (30, 41, 46), (38, 51, 53))
     block(-16, -15, 16, 12, 3, 22, (115, 132, 130), (65, 82, 86), (85, 102, 102))
@@ -205,7 +235,7 @@ def draw_facility_prop(
     view: PerspectiveView,
 ) -> None:
     """Build power units and service carts with distinct footprints and heights."""
-    model = _LabModel(x, y, scale, view)
+    model = LabModel(x, y, scale, view)
     block, panel = model.block, model.panel
     block(-17, -16, 17, 13, 0, 4, (75, 84, 81), (36, 46, 47), (53, 64, 65))
     if equipment:
@@ -234,10 +264,47 @@ def draw_facility_prop(
             panel(left + 1, left + 6, 20, 22, -9, (160, 171, 150))
 
 
-def draw_exit_surround(x: float, threshold: float, scale: float, view: PerspectiveView) -> None:
-    """Give the animated exit a recessed frame with raised steel supports."""
-    model = _LabModel(x, threshold, scale, view)
-    steel = (117, 143, 136), (60, 82, 83), (84, 109, 104)
-    for left, right in ((-31, -24), (24, 31)):
-        model.block(left, 0, right, 15, 0, 49, *steel)
-    model.block(-31, 0, 31, 15, 49, 55, *steel)
+RAISED_LANDMARKS = (0, 1, 2)
+
+
+def draw_mounted_equipment(
+    index: int, x: float, y: float, scale: float, view: PerspectiveView,
+) -> None:
+    """Model the control rack, transformer and coolant capsule on the wall cap."""
+    model = LabModel(x, y, scale, view)
+    block, panel = model.block, model.panel
+    deck = round(40 * scale * LabDepthRoom.HEIGHT) / scale
+    base = deck + 4
+    frame = (107, 117, 108), (65, 76, 75), (77, 91, 87)
+    copper = (177, 130, 72), (127, 81, 48), (154, 106, 61)
+    block(-19, -12, 19, 12, deck, base, *frame)
+    if index == 0:
+        block(-13, -10, 13, 9, base, base + 37, *frame)
+        panel(-9, 9, base + 3, base + 31, -10, (32, 41, 44))
+        for low in (base + 6, base + 15, base + 24):
+            block(-8, -12, 8, -7, low, low + 5, *copper)
+            panel(-6, -1, low + 1, low + 3, -12, (216, 181, 112))
+        block(-15, -11, 15, 10, base + 36, base + 40, *frame)
+    elif index == 1:
+        block(-16, -9, 16, 9, base, base + 25, *frame)
+        panel(-12, 12, base + 3, base + 21, -9, (36, 45, 47))
+        for left in (-11, -7, -3, 1, 5, 9):
+            block(left, -12, left + 2, -7, base + 4, base + 20,
+                  (145, 162, 147), (103, 121, 120), (74, 91, 93))
+        for left in (-19, 14):
+            block(left, -7, left + 5, 8, base + 3, base + 23, *copper)
+        block(-17, -10, 17, 10, base + 24, base + 29, *copper)
+        for left in (-9, 5):
+            block(left, -4, left + 4, 4, base + 29, base + 36, *frame)
+        block(-10, -4, 10, 3, base + 36, base + 39, *copper)
+        panel(5, 10, base + 25, base + 27, -10, (230, 186, 106))
+    else:
+        column = model.octagonal_column
+        column(15, 11, base, base + 9, (83, 98, 95), (122, 132, 116))
+        column(12, 8, base + 9, base + 43, (38, 132, 131), (75, 183, 166))
+        for low in (base + 12, base + 22, base + 32):
+            column(12.5, 8.5, low, low + 3, (103, 199, 183), (127, 220, 199))
+        for left in (-13, 10):
+            block(left, -5, left + 3, 3, base + 9, base + 43, *copper)
+        column(15, 11, base + 42, base + 48, (80, 104, 101), (114, 137, 129))
+        column(8, 6, base + 48, base + 50, (51, 105, 103), (104, 179, 163))

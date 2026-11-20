@@ -8,7 +8,10 @@ from pathlib import Path
 import pico2d
 import pico2d.pico2d as sdl
 
+from lab_depth import LabModel
 from light_texture import soft_glow_texture
+from perspective import PerspectiveView
+from surface_geometry import draw_surface
 
 
 EXIT_ATLAS_PATH = Path(__file__).parents[1] / "assets" / "lab_wall_exits.png"
@@ -41,7 +44,9 @@ class ExitArt:
         self._frame, self._aperture, height = EXIT_REGIONS[style]
         self._color = EXIT_COLORS[style]
         self._scale = height * tile_size / (40 * self._frame[3])
+        self._tile_scale = tile_size / 40
         self._glow: pico2d.Image | None = None
+        self._raised_glow: pico2d.Image | None = None
 
     def draw(
         self, x: float, threshold_y: float, open_fraction: float, elapsed: float,
@@ -67,6 +72,51 @@ class ExitArt:
         right_width = inner_width - middle - right_cut
         self._draw_leaf(inner_x + middle, right_width,
                         left + (inner_width - right_width) * scale, bottom)
+
+    def draw_raised(
+        self, x: float, threshold_y: float, open_fraction: float, elapsed: float,
+        view: PerspectiveView,
+    ) -> None:
+        """Draw the frame, recess and moving leaves as separate solid volumes."""
+        model = LabModel(x, threshold_y, self._tile_scale, view)
+        block, panel = model.block, model.panel
+        outer = (157, 179, 160), (112, 134, 128), (84, 105, 105)
+        trim = (198, 211, 187), (142, 164, 151), (101, 126, 121)
+        block(-29, -5, 29, 17, 0, 3, *trim)
+        panel(-19, 19, 3, 49, 17, (16, 26, 32))
+        glow_strength = exit_light_strength(elapsed)
+        if glow_strength:
+            if self._raised_glow is None:
+                self._raised_glow = soft_glow_texture(falloff=1.7)
+            glow = self._raised_glow
+            pulse = 0.76 + 0.12 * sin(elapsed * 3.1)
+            center = 1.3 * sin(elapsed * 2.2)
+            draw_surface(model.front_face(center - 16, center + 16, 4, 46, 16), self._color,
+                         round(255 * glow_strength * pulse), glow, (0, 0, glow.w, glow.h))
+
+        source_x, source_y, source_width, source_height = self._aperture
+        left_width = source_width // 2
+        right_width = source_width - left_width
+        eased = 1 - (1 - open_fraction) ** 2
+        for left_leaf, width in ((True, left_width), (False, right_width)):
+            exposed = width - round(width * eased)
+            if exposed == 0:
+                continue
+            span = 17 * exposed / width
+            left, right = (-17, -17 + span) if left_leaf else (17 - span, 17)
+            inset = width - exposed if left_leaf else left_width
+            block(left, 7, right, 11, 3, 46, *outer)
+            draw_surface(model.front_face(left, right, 3, 46, 7), (238, 249, 232),
+                         image=self._atlas, region=(source_x + inset, source_y, exposed, source_height))
+
+        for left, right in ((-29, -17), (17, 29)):
+            block(left, 0, right, 17, 3, 47, *outer)
+            block(left + 1, -2, right - 1, 3, 3, 47, *trim)
+        block(-29, 0, 29, 17, 46, 54, *outer)
+        block(-28, -2, 28, 4, 50, 54, *trim)
+        panel(-8, 8, 48, 50, 0, (72, 97, 87))
+        indicator = (129, 224, 177) if open_fraction else (218, 171, 88)
+        panel(-4, 4, 48, 50, 0, indicator)
 
     def _draw_interior(self, left: float, bottom: float, width: float, height: float, elapsed: float) -> None:
         x0, x1 = round(left), round(left + width) - 1
