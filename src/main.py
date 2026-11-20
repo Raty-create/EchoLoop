@@ -327,7 +327,9 @@ def render() -> None:
         nearby_desk = (stage.nearby_desk(player)
                        if isinstance(stage, Stage5) and fade_remaining is None else None)
         projected = (stage_number == 1 and stage1_perspective_enabled
-                     and perspective_renderer.draw(camera, _draw_playfield))
+                     and perspective_renderer.draw(
+                         camera, _draw_playfield, focus=(player.x, player.y + player.SPRITE_FOOT_OFFSET),
+                     ))
         if not projected:
             _draw_playfield(camera, nearby_desk[0] if nearby_desk is not None else None)
         width, height = camera.viewport_width, camera.viewport_height

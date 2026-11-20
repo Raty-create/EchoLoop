@@ -56,7 +56,7 @@ class PerspectiveProjection:
 class PerspectiveView(Camera):
     """An expanded 2D view used to compose the world before projection."""
 
-    def __init__(self, camera: Camera, pad_x: int, pad_y: int) -> None:
+    def __init__(self, camera: Camera, pad_x: int, pad_y: int, focus: Point | None = None) -> None:
         super().__init__(camera.viewport_width + 2 * pad_x, camera.playfield_height + 2 * pad_y,
                          camera.world_width, camera.world_height)
         self._pad_x, self._pad_y = pad_x, pad_y
@@ -65,8 +65,27 @@ class PerspectiveView(Camera):
         left, far = self.projection.unproject_ground(0, screen_height)
         right, _ = self.projection.unproject_ground(screen_width, screen_height)
         _, near = self.projection.unproject_ground(0, 0)
-        self.x = self._framed_origin(camera.x, -left, self.world_width - right) - pad_x
-        self.y = self._framed_origin(camera.y, -near, self.world_height - far) - pad_y
+        x = self._framed_origin(camera.x, -left, self.world_width - right)
+        y = self._framed_origin(camera.y, -near, self.world_height - far)
+        if focus is not None:
+            x, y = self._keep_focus_visible(x, y, focus, screen_width, screen_height)
+        self.x, self.y = x - pad_x, y - pad_y
+
+    def _keep_focus_visible(
+        self, x: int, y: int, focus: Point, width: int, height: int,
+    ) -> tuple[int, int]:
+        focus_x, focus_y = focus
+        # Near the screen edge, keeping the entire sprite visible takes priority
+        # over filling that edge with floor tiles.
+        _, near = self.projection.unproject_ground(width / 2, min(24, height / 4))
+        _, far = self.projection.unproject_ground(width / 2, height - min(60, height / 4))
+        y = self._framed_origin(y, focus_y - far, focus_y - near)
+        depth = focus_y - y
+        margin = min(34, width / 4)
+        visible_half_width = (width / 2 - margin) / self.projection.scale_at(depth)
+        center = focus_x - width / 2
+        x = self._framed_origin(x, center - visible_half_width, center + visible_half_width)
+        return x, y
 
     @staticmethod
     def _framed_origin(position: float, minimum: float, maximum: float) -> int:
@@ -121,13 +140,13 @@ class PerspectiveRenderer:
             sdl.SDL_DestroyTexture(self._target)
         self._target = self._mesh = self._size = None
 
-    def draw(self, camera: Camera, draw_world: Callable[[Camera], None]) -> bool:
+    def draw(self, camera: Camera, draw_world: Callable[[Camera], None], *, focus: Point) -> bool:
         renderer = sdl.renderer
         if not sdl.SDL_RenderTargetSupported(renderer):
             return False
         pad_x = ceil(camera.viewport_width * 0.16)
         pad_y = ceil(camera.playfield_height * 0.20)
-        view = PerspectiveView(camera, pad_x, pad_y)
+        view = PerspectiveView(camera, pad_x, pad_y, focus)
         size = (view.viewport_width, view.viewport_height, sdl.canvas_height)
         if size != self._size:
             self.close()
