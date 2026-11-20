@@ -272,17 +272,17 @@ class CollisionTests(unittest.TestCase):
             Player.STATE_FRAME_COUNTS[PlayerState.DEAD] - 1,
         )
 
-    def test_sprite_crops_select_the_new_sheet_quadrants(self) -> None:
+    def test_sprite_crops_select_each_block_of_the_aligned_atlas(self) -> None:
         player = Player(*self.stage.player_start_position(), 800, 600)
         player.direction = PlayerDirection.RIGHT
-        self.assertEqual(Player.SPRITE_SHEET_PATH.name, "character_sprite_sheet.png")
+        self.assertEqual(Player.SPRITE_SHEET_PATH.name, "echoloop_technician_sheet.png")
         self.assertTrue(Player.SPRITE_SHEET_PATH.is_file())
 
         for state, expected_first, expected_last in (
-            (PlayerState.IDLE, (19, 1029, 75, 78), (19, 1029, 75, 78)),
-            (PlayerState.MOVE, (642, 1029, 79, 78), (1168, 1029, 80, 78)),
-            (PlayerState.INTERACT, (19, 391, 75, 77), (542, 391, 75, 77)),
-            (PlayerState.DEAD, (642, 391, 79, 77), (1168, 391, 80, 77)),
+            (PlayerState.IDLE, (0, 1856, 64, 64), (0, 1856, 64, 64)),
+            (PlayerState.MOVE, (0, 1344, 64, 64), (448, 1344, 64, 64)),
+            (PlayerState.INTERACT, (0, 832, 64, 64), (448, 832, 64, 64)),
+            (PlayerState.DEAD, (0, 320, 64, 64), (448, 320, 64, 64)),
         ):
             with self.subTest(state=state):
                 player.state = state
@@ -313,13 +313,13 @@ class CollisionTests(unittest.TestCase):
         ground = player._screen_ground(None)
         self.assertEqual(ground, (100, 176))
 
-        for state, frame, anchor_x, anchor_y in (
-            (PlayerState.IDLE, 0, 40, 6),
-            (PlayerState.MOVE, 0, 47, 6),
-            (PlayerState.MOVE, 6, 43, 9),
-            (PlayerState.MOVE, 7, 42.5, 6),
-            (PlayerState.INTERACT, 4, 41.5, 7),
-            (PlayerState.DEAD, 7, 37, 6),
+        for state, frame in (
+            (PlayerState.IDLE, 0),
+            (PlayerState.MOVE, 0),
+            (PlayerState.MOVE, 6),
+            (PlayerState.MOVE, 7),
+            (PlayerState.INTERACT, 4),
+            (PlayerState.DEAD, 7),
         ):
             with self.subTest(state=state, frame=frame):
                 player.state = state
@@ -328,15 +328,15 @@ class CollisionTests(unittest.TestCase):
                 x, y, scaled_width, scaled_height = player._sprite_destination_rect(
                     ground, width, height,
                 )
-                scale = Player.RENDER_SIZE / 70
-                self.assertEqual(scaled_width, round(width * scale))
-                self.assertEqual(scaled_height, round(height * scale))
-                self.assertEqual(
-                    x - scaled_width / 2 + round(anchor_x * scaled_width / width), ground[0]
-                )
-                self.assertEqual(
-                    y - scaled_height / 2 + round(anchor_y * scaled_height / height), ground[1]
-                )
+                self.assertEqual((scaled_width, scaled_height), (64, 64))
+                self.assertEqual(x - scaled_width / 2 + 32, ground[0])
+                self.assertEqual(y - scaled_height / 2 + 6, ground[1])
+
+    def test_blocked_movement_keeps_the_player_in_a_standing_pose(self) -> None:
+        player = Player(100, 200, 800, 600, lambda _: True)
+        player.apply_input({pico2d.SDLK_RIGHT}, False, 1 / 60)
+        self.assertEqual(player.direction, PlayerDirection.RIGHT)
+        self.assertEqual(player.state, PlayerState.IDLE)
 
 
 if __name__ == "__main__":

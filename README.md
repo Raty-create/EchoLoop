@@ -97,10 +97,9 @@ python src/main.py
 
 ## 플레이어 스프라이트
 
-플레이어는 [`assets/character_sprite_sheet.png`](assets/character_sprite_sheet.png)를 사용합니다.
-왼쪽 위부터 시계 방향으로 `IDLE`, `MOVE`, `DEAD`, `INTERACT`에 해당합니다.
-각 구역은 방향별로 8행이며, `IDLE`은 첫 프레임을 사용합니다. `MOVE`와 `INTERACT`는
-8프레임을 순환하고, `DEAD`는 한 번 재생합니다. 네 상태는 같은 배율과 발 기준선으로 그립니다.
+플레이어는 ImageGen으로 만든 [`assets/echoloop_technician_sheet.png`](assets/echoloop_technician_sheet.png)를 사용합니다.
+시트는 64×64 셀로 구성되며 위쪽부터 `IDLE`, `MOVE`, `INTERACT`, `DEAD` 순으로 각 상태에 여덟 방향을 담았습니다.
+걷기는 초당 16프레임으로 재생하고, 벽에 막혀 좌표가 움직이지 않으면 정지 자세를 그립니다. 각 프레임은 발 기준점에 맞췄습니다.
 
 ### 캐릭터 바닥 그림자
 

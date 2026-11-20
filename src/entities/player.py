@@ -45,7 +45,7 @@ class Player:
     RENDER_SIZE = 48
     SPRITE_FOOT_OFFSET = -RENDER_SIZE / 2
     SPEED = 240.0
-    ANIMATION_FPS = 8.0
+    ANIMATION_FPS = 16.0
     DIRECTION_ROWS = {
         PlayerDirection.UP: 0,
         PlayerDirection.UP_RIGHT: 1,
@@ -56,66 +56,14 @@ class Player:
         PlayerDirection.LEFT: 6,
         PlayerDirection.UP_LEFT: 7,
     }
-    # Pixel boundaries measured between the frames in each sheet quadrant.
-    SPRITE_LEFT_COLUMNS = (19, 94, 170, 244, 320, 394, 468, 542, 617)
-    SPRITE_RIGHT_COLUMNS = (642, 721, 794, 870, 945, 1019, 1094, 1168, 1248)
-    SPRITE_TOP_ROWS = (14, 96, 171, 249, 325, 405, 480, 558, 637)
-    SPRITE_BOTTOM_ROWS = (651, 735, 810, 887, 965, 1041, 1116, 1191, 1261)
-    # Each frame stores its center and floor line inside the source cell.
-    # The center follows the head for upright poses and the body for falls.
-    SPRITE_LAYOUTS = {
-        PlayerState.IDLE: (
-            SPRITE_LEFT_COLUMNS, SPRITE_TOP_ROWS,
-            (
-                ((40, 6),),
-                ((39.5, 5),),
-                ((40, 6),),
-                ((38, 5),),
-                ((39.5, 7),),
-                ((38, 5),),
-                ((38, 6),),
-                ((38, 8),),
-            ),
-        ),
-        PlayerState.MOVE: (
-            SPRITE_RIGHT_COLUMNS, SPRITE_TOP_ROWS,
-            (
-                ((42.5, 5), (38, 1), (38.5, 4), (37, 2), (34.5, 2), (33.5, 3), (35, 2), (35, 5)),
-                ((45, 5), (41, 5), (43, 5), (42.5, 5), (39.5, 4), (40, 5), (40.5, 5), (39.5, 5)),
-                ((47, 6), (43.5, 6), (45.5, 6), (43.5, 6), (45, 7), (44.5, 7), (43, 9), (42.5, 6)),
-                ((41, 6), (38.5, 4), (38, 4), (34.5, 3), (34, 4), (34.5, 5), (34, 4), (35, 4)),
-                ((41.5, 6), (37, 5), (38.5, 5), (37, 5), (35, 5), (35.5, 6), (35, 5), (36, 5)),
-                ((41, 6), (33.5, 5), (35.5, 5), (32, 5), (31, 5), (31, 5), (30.5, 6), (30.5, 5)),
-                ((36, 6), (31.5, 6), (31.5, 8), (29, 5), (28.5, 8), (28.5, 8), (28.5, 6), (29, 5)),
-                ((38.5, 5), (34.5, 7), (34.5, 8), (30.5, 7), (27.5, 7), (31.5, 7), (31, 8), (30.5, 7)),
-            ),
-        ),
-        PlayerState.INTERACT: (
-            SPRITE_LEFT_COLUMNS, SPRITE_BOTTOM_ROWS,
-            (
-                ((37.5, 4), (37.5, 4), (35.5, 4), (35, 4), (32.5, 4), (33.5, 4), (33.5, 4), (32.5, 4)),
-                ((39.5, 5), (40.5, 5), (37, 5), (37, 5), (35, 5), (35, 5), (35.5, 5), (36, 5)),
-                ((40, 7), (41.5, 7), (39.5, 7), (43, 7), (41.5, 7), (38, 7), (38.5, 7), (38.5, 7)),
-                ((39.5, 5), (39.5, 5), (37, 5), (40, 5), (39, 5), (35.5, 5), (35.5, 5), (35.5, 5)),
-                ((38, 5), (37.5, 5), (35, 5), (40, 5), (38.5, 5), (34, 5), (34.5, 5), (35, 5)),
-                ((36.5, 5), (36.5, 5), (34.5, 6), (34, 5), (37.5, 5), (33, 5), (34.5, 5), (36, 6)),
-                ((34, 7), (36.5, 7), (35, 7), (34.5, 7), (32, 7), (33.5, 7), (34, 7), (35, 7)),
-                ((35.5, 4), (37, 6), (35, 6), (35, 6), (34, 7), (34, 7), (34.5, 7), (34.5, 7)),
-            ),
-        ),
-        PlayerState.DEAD: (
-            SPRITE_RIGHT_COLUMNS, SPRITE_BOTTOM_ROWS,
-            (
-                ((38.5, 4), (36.5, 7), (35.5, 7), (33.5, 6), (32.5, 5), (33.5, 5), (36, 6), (37, 6)),
-                ((39, 6), (36, 6), (37.5, 7), (37, 7), (38.5, 7), (38.5, 7), (38, 6), (38, 7)),
-                ((43, 7), (38, 8), (39.5, 9), (38.5, 9), (38, 8), (38.5, 8), (38, 7), (37, 6)),
-                ((40, 5), (36.5, 6), (37, 7), (37, 8), (37, 7), (36.5, 7), (36.5, 5), (37.5, 5)),
-                ((39, 6), (37, 7), (38, 8), (35, 9), (32, 6), (32, 5), (33.5, 5), (36.5, 5)),
-                ((39.5, 6), (37.5, 6), (43, 7), (41.5, 7), (40.5, 4), (42, 4), (40.5, 5), (39, 5)),
-                ((36.5, 5), (39, 6), (45, 5), (44.5, 5), (43.5, 3), (43, 3), (41, 3), (41, 3)),
-                ((36, 10), (35.5, 9), (38.5, 9), (38.5, 10), (38.5, 10), (39, 9), (38.5, 9), (39, 9)),
-            ),
-        ),
+    SPRITE_CELL = 64
+    SPRITE_GROUND = (32, 6)
+    SPRITE_ROWS = 32
+    SPRITE_STATE_ROWS = {
+        PlayerState.IDLE: 0,
+        PlayerState.MOVE: 8,
+        PlayerState.INTERACT: 16,
+        PlayerState.DEAD: 24,
     }
     STATE_FRAME_COUNTS = {
         PlayerState.IDLE: 1,
@@ -123,11 +71,7 @@ class Player:
         PlayerState.INTERACT: 8,
         PlayerState.DEAD: 8,
     }
-    SPRITE_SHEET_HEIGHT = 1278
-    SPRITE_REFERENCE_HEIGHT = 70
-    SPRITE_SHEET_PATH = (
-        Path(__file__).parents[2] / "assets" / "character_sprite_sheet.png"
-    )
+    SPRITE_SHEET_PATH = Path(__file__).parents[2] / "assets" / "echoloop_technician_sheet.png"
     SHADOW_PATH = SPRITE_SHEET_PATH.with_name("character_shadow.png")
     # Crop out the transparent padding in the generated PNG.
     SHADOW_CROP = (654, 259, 863, 208)
@@ -189,7 +133,7 @@ class Player:
         if self.state is not PlayerState.MOVE:
             return 0.0, 0.0
         frame = self._animation_frame + self._animation_time * self.ANIMATION_FPS
-        swing = math.sin(math.tau * frame / self.STATE_FRAME_COUNTS[PlayerState.MOVE])
+        swing = math.cos(math.tau * frame / self.STATE_FRAME_COUNTS[PlayerState.MOVE])
         angle = -math.pi / 2 - self.direction.value * math.tau / 8
         distance = swing * self.RENDER_SIZE / 10
         return distance * math.cos(angle), distance * math.sin(angle)
@@ -222,6 +166,7 @@ class Player:
         )
 
         is_moving = horizontal != 0 or vertical != 0
+        previous_position = self.x, self.y
         if is_moving:
             self._update_direction(horizontal, vertical)
 
@@ -231,7 +176,7 @@ class Player:
 
             self._move(movement_x, movement_y)
 
-        self._update_animation_state(is_moving, delta_time)
+        self._update_animation_state(previous_position != (self.x, self.y), delta_time)
 
     def _move(self, movement_x: float, movement_y: float) -> None:
         """Move with wall sliding and keep the collision bounds inside the map."""
@@ -328,12 +273,9 @@ class Player:
 
     def _sprite_source_rect(self) -> tuple[int, int, int, int]:
         """Return the current frame in pico2d's bottom-left texture coordinates."""
-        columns, rows, _ = self.SPRITE_LAYOUTS[self.state]
-        row = self.DIRECTION_ROWS[self.direction]
-        frame = self._animation_frame
-        left, right = columns[frame], columns[frame + 1]
-        top, bottom = rows[row], rows[row + 1]
-        return left, self.SPRITE_SHEET_HEIGHT - bottom, right - left, bottom - top
+        size = self.SPRITE_CELL
+        row = self.SPRITE_STATE_ROWS[self.state] + self.DIRECTION_ROWS[self.direction]
+        return self._animation_frame * size, (self.SPRITE_ROWS - row - 1) * size, size, size
 
     def _sprite_destination_rect(
         self,
@@ -342,11 +284,8 @@ class Player:
         source_height: int,
     ) -> tuple[float, float, float, float]:
         """Register this frame to the shared shadow anchor."""
-        _, _, anchors = self.SPRITE_LAYOUTS[self.state]
-        anchor = anchors[self.DIRECTION_ROWS[self.direction]][self._animation_frame]
-        scale = self.RENDER_SIZE / self.SPRITE_REFERENCE_HEIGHT
         return self._anchored_sprite_rect(
-            ground, (source_width, source_height), anchor, scale,
+            ground, (source_width, source_height), self.SPRITE_GROUND, 1.0,
         )
 
     @staticmethod
