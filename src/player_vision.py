@@ -42,7 +42,7 @@ class PlayerVision:
         )
         self._controls = tuple(
             tile for marker in (
-                tile_map.SWITCH, tile_map.TOGGLE_SWITCH, tile_map.DOOR, tile_map.SLIDING_WALL,
+                *tile_map.SWITCH_TILES, tile_map.DOOR, tile_map.SLIDING_WALL,
             )
             for tile in tile_map._find_tiles(marker)
         )

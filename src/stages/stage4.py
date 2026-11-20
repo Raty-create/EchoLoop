@@ -22,10 +22,13 @@ class Stage4(Stage1):
     FAILURE_DISPLAY_FRAMES = int(LOGIC_FPS)
     LATCH_BARRIERS_WITH_KEY = False
 
-    def __init__(self, tile_map: TileMap) -> None:
+    def __init__(
+        self, tile_map: TileMap, *, alternate_switches: tuple[tuple[int, int], ...] = (),
+    ) -> None:
         super().__init__(tile_map)
         toggles = tile_map._find_tiles(tile_map.TOGGLE_SWITCH)
-        switches = sorted(tile_map._find_tiles(tile_map.SWITCH) + toggles, key=lambda tile: tile[0])
+        switches = sorted((*tile_map._find_tiles(tile_map.SWITCH), *toggles, *alternate_switches),
+                          key=lambda tile: tile[0])
         walls = sorted(tile_map._find_tiles(self.WALL_TILE), key=lambda tile: tile[0])
         doors = tile_map._find_tiles(tile_map.DOOR)
         if len(switches) != self.MAX_CLONES or len(walls) != len(switches) - 1 or len(doors) != 1:
@@ -117,6 +120,16 @@ class Stage4(Stage1):
                 return
 
         actors = (player, *self.clones)
+        self.active_switches = self._update_switches(actors)
+        latched = self.LATCH_BARRIERS_WITH_KEY and self.has_key
+        for index, wall in enumerate(self.walls):
+            wall.update(delta_time, latched or self._barrier_power(index), actors)
+        self.door_open = self._door_motion.update(
+            delta_time, latched or self._barrier_power(len(self.walls)), self.door_open, actors,
+        )
+        super().update(player, delta_time)
+
+    def _update_switches(self, actors: tuple[Player, ...]) -> frozenset[tuple[int, int]]:
         active_switches = set()
         for tile, bounds in zip(self.switch_positions, self.switch_bounds):
             toggle = self.toggle_switches.get(tile)
@@ -126,15 +139,10 @@ class Stage4(Stage1):
                 active = any(actor.is_interacting and actor.overlaps(bounds) for actor in actors)
             if active:
                 active_switches.add(tile)
-        self.active_switches = frozenset(active_switches)
-        latched = self.LATCH_BARRIERS_WITH_KEY and self.has_key
-        for wall_switch, wall in zip(self.switch_positions, self.walls):
-            wall.update(delta_time, latched or wall_switch in self.active_switches, actors)
-        door_switch = self.switch_positions[-1]
-        self.door_open = self._door_motion.update(
-            delta_time, latched or door_switch in self.active_switches, self.door_open, actors,
-        )
-        super().update(player, delta_time)
+        return frozenset(active_switches)
+
+    def _barrier_power(self, index: int) -> bool:
+        return self.switch_positions[index] in self.active_switches
 
     def _update_clone(self, clone: Clone, player: Player, delta_time: float) -> None:
         clone.update(delta_time, player)
