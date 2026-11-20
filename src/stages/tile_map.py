@@ -15,6 +15,7 @@ from lab_art import (
     LAB_FIXTURES_PATH, LAB_LANDMARKS_PATH, LAB_OBJECTS_PATH,
     draw_lab_fixture, draw_lab_landmark, draw_lab_object,
 )
+from lab_depth import LabDepthRoom
 from point_light import Occluder
 from switch_art import SwitchMark, draw_switch_mark
 from systems.collision import AABB, centered_bounds
@@ -237,6 +238,7 @@ class TileMap:
         door_fraction: float | None = None,
         layer: WorldLayer | None = None,
         switch_marks: dict[tuple[int, int], SwitchMark] | None = None,
+        lab_depth: LabDepthRoom | None = None,
     ) -> None:
         """Draw floor and stage objects."""
         laboratory = self.stage_tileset_path == self.LAB_TILESET_PATH
@@ -287,6 +289,13 @@ class TileMap:
                     continue
                 if self._zone_art is not None and tile in (self.EQUIPMENT, self.SERVICE_PROP):
                     self._draw_tile(self.FLOOR_TILES[0], screen_x, screen_y, column, row)
+                    if lab_depth is not None and (column, row) == lab_depth.WORKBENCH:
+                        if layer is None:
+                            self._zone_art.draw_lab_workbench(screen_x, screen_y)
+                        else:
+                            layer.add(y - size / 2, self._zone_art.draw_lab_workbench,
+                                      screen_x, screen_y)
+                        continue
                     args = (screen_x, screen_y, tile == self.EQUIPMENT,
                             self._environment_elapsed, (column * 3 + row * 5) % 7 / 7)
                     if layer is None:
@@ -301,6 +310,15 @@ class TileMap:
                         column == 0 or self.rows[row][column - 1] != self.WALL,
                         column + 1 == self.width or self.rows[row][column + 1] != self.WALL,
                     )
+                    if lab_depth is not None and self._zone_art is not None:
+                        opacity = lab_depth.wall_opacity.get((column, row))
+                        if opacity is not None:
+                            args = (screen_x, screen_y, column, row, edges, opacity)
+                            if layer is None:
+                                self._zone_art.draw_lab_partition(*args)
+                            else:
+                                layer.add(y - size / 2, self._zone_art.draw_lab_partition, *args)
+                            continue
                     fixture = ((column * 19349663) ^ (row * 73856093)) % 29
                     self._queue_wall(edges, fixture, screen_x, screen_y, column, row, y, layer)
                     continue

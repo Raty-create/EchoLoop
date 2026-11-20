@@ -5,6 +5,7 @@ from __future__ import annotations
 from camera import Camera
 from entities.door_motion import DoorMotion
 from entities.player import Player
+from lab_depth import LabDepthRoom
 from player_vision import PlayerVision
 from stages.tile_map import TileMap
 from systems.collision import AABB
@@ -22,6 +23,7 @@ class Stage1:
         self.door_open = False
         self._door_motion: DoorMotion | None = None
         self.vision_enabled = True
+        self.lab_depth = LabDepthRoom(tile_map) if tile_map.zone_style == 0 else None
         self.reset_vision()
 
     def reset_vision(self) -> None:
@@ -31,6 +33,8 @@ class Stage1:
         return None
 
     def observe_player(self, player: Player, delta_time: float = 0.0) -> None:
+        if self.lab_depth is not None:
+            self.lab_depth.update(player.x, player.y + player.SPRITE_FOOT_OFFSET, delta_time)
         if self.vision_enabled:
             see_through = (
                 self.door_open and self._door_motion is not None and self._door_motion.open_fraction >= 0.7
@@ -72,4 +76,5 @@ class Stage1:
             exit_unlocked=self.exit_unlocked,
             camera=camera,
             layer=layer,
+            lab_depth=self.lab_depth,
         )

@@ -152,6 +152,31 @@ class GameFlowTests(unittest.TestCase):
         self.assertEqual(main.fade_target, 2)
         self.assertEqual(main.fade_remaining, main.SCENE_FADE_OUT_SECONDS)
 
+    def test_stage1_raised_room_fades_only_nearby_foreground_walls(self) -> None:
+        tile_map = main.stage_map
+        depth = main.stage.lab_depth
+        foreground = (9, 8)
+        far_wall = (13, 8)
+        x, y = tile_map.position_for_tile(foreground)
+        self.assertEqual(depth.wall_opacity[foreground], 1.0)
+        main.player.move_to(x, y + 28 - main.player.SPRITE_FOOT_OFFSET)
+        main.stage.vision_enabled = False
+        self.addCleanup(setattr, main.stage, "vision_enabled", True)
+        self._step(1)
+        self.assertGreater(depth.wall_opacity[foreground], depth.MIN_OPACITY)
+        self.assertLess(depth.wall_opacity[foreground], 1.0)
+        self._step(16)
+        self.assertAlmostEqual(depth.wall_opacity[foreground], depth.MIN_OPACITY)
+        self.assertEqual(depth.wall_opacity[far_wall], 1.0)
+        self.assertTrue(main.intersects_solid(tile_map.bounds_for_tile(foreground)))
+        self.assertTrue(main.intersects_solid(tile_map.bounds_for_tile(depth.WORKBENCH)))
+
+        main.player.move_to(x, y - 32 - main.player.SPRITE_FOOT_OFFSET)
+        self._step(1)
+        self.assertLess(depth.wall_opacity[foreground], 1.0)
+        self._step(16)
+        self.assertEqual(depth.wall_opacity[foreground], 1.0)
+
     def test_all_exits_have_a_wall_backing_and_reset_the_light(self) -> None:
         for stage_number in range(1, 7):
             with self.subTest(stage=stage_number):

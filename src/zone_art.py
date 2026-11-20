@@ -6,8 +6,10 @@ from math import sin, tau
 from pathlib import Path
 
 import pico2d
+import pico2d.pico2d as sdl
 
 from lab_art import LAB_LANDMARKS_PATH, draw_lab_landmark
+from lab_depth import LabDepthRoom, draw_surface, draw_workbench
 
 
 ASSETS = Path(__file__).parents[1] / "assets"
@@ -63,6 +65,9 @@ class ZoneArt:
         self._floor_regions = _surface_tiles(floor_region, 3, 3)
         self._wall_caps = pico2d.load_image(str(WALL_CAPS))
         self._wall_fronts = pico2d.load_image(str(WALL_FRONTS))
+        if style == 0:
+            for atlas in (self._wall_caps, self._wall_fronts):
+                sdl.SDL_SetTextureBlendMode(atlas.texture, pico2d.SDL_BLENDMODE_BLEND)
         self._cap_regions = _surface_tiles(_material_region(self._wall_caps, style), 2, 2)
         self._front_regions = _surface_tiles(_material_region(self._wall_fronts, style), 2, 1)[0]
         self._lit_edge = CAP_EDGE_COLORS[style]
@@ -125,6 +130,46 @@ class ZoneArt:
         self._equipment.clip_draw(*region, x, anchor + height / 2,
                                   height * region[2] / region[3], height)
         self._draw_activity(x, anchor, elapsed + phase)
+
+    def draw_lab_partition(
+        self, x: float, y: float, column: int, row: int,
+        edges: tuple[bool, bool, bool], opacity: float,
+    ) -> None:
+        front, west, east = edges
+        half = self._size / 2
+        left, right, bottom, top = x - half, x + half, y - half, y + half
+        shift = round(self._size * LabDepthRoom.TOP_SHIFT)
+        rise = round(self._size * LabDepthRoom.HEIGHT)
+        lx, rx, by, ty = left + shift, right + shift, bottom + rise, top + rise
+        alpha = round(255 * opacity)
+        face = self._front_regions[column % 2]
+        if alpha < 255:
+            sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, pico2d.SDL_BLENDMODE_BLEND)
+        try:
+            if west:
+                draw_surface(((left, top), (left, bottom), (lx, by), (lx, ty)),
+                             (155, 171, 171), alpha, self._wall_fronts, face)
+            if front:
+                draw_surface(((left, bottom), (right, bottom), (rx, by), (lx, by)),
+                             (242, 245, 236), alpha, self._wall_fronts, face)
+            draw_surface(((lx, by), (rx, by), (rx, ty), (lx, ty)), (255, 255, 255),
+                         alpha, self._wall_caps, self._cap_regions[row % 2][column % 2])
+            rim = max(1, round(self._scale))
+            if front:
+                draw_surface(((lx, by), (rx, by), (rx, by + rim), (lx, by + rim)),
+                             self._lit_edge, alpha)
+            if east:
+                draw_surface(((rx - rim, by), (rx, by), (rx, ty), (rx - rim, ty)),
+                             self._shaded_edge, alpha)
+        finally:
+            if alpha < 255:
+                sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, pico2d.SDL_BLENDMODE_NONE)
+
+    def draw_lab_workbench(self, x: float, y: float) -> None:
+        scale = self._scale
+        self._shadow.clip_draw(654, 259, 863, 208, x + 5 * scale, y - 12 * scale,
+                               47 * scale, 20 * scale)
+        draw_workbench(x, y, scale)
 
     def _draw_activity(self, x: float, y: float, time: float) -> None:
         s = self._scale
