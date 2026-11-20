@@ -9,7 +9,7 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from lab_art import LAB_LANDMARKS_PATH, draw_lab_landmark
-from lab_depth import LabDepthRoom, draw_facility_prop, draw_workbench
+from lab_depth import draw_facility_prop, draw_workbench, partition_faces
 from perspective import PerspectiveView
 from surface_geometry import draw_surface
 
@@ -137,42 +137,29 @@ class ZoneArt:
         self, x: float, y: float, column: int, row: int,
         edges: tuple[bool, bool, bool], opacity: float, view: PerspectiveView | None = None,
     ) -> None:
-        front, west, east = edges
-        half = self._size / 2
-        left, right, bottom, top = x - half, x + half, y - half, y + half
-        shift = round(self._size * LabDepthRoom.TOP_SHIFT)
-        rise = round(self._size * LabDepthRoom.HEIGHT)
         alpha = round(255 * opacity)
-        face = self._front_regions[column % 2]
-        rim = max(1, round(self._scale))
+        texture_region = self._front_regions[column % 2]
+        rim = max(1, round(self._scale)) / self._size
+        faces = partition_faces(x, y, self._size, edges, view)
+        fl, fr, br, bl = faces.top
 
-        def cap(px: float, py: float) -> tuple[float, float]:
-            if view is not None:
-                return view.raised_point(px, py, rise * LabDepthRoom.Z_SCALE)
-            return px + shift, py + rise
+        def inset(start: tuple[float, float], end: tuple[float, float]) -> tuple[float, float]:
+            return start[0] + (end[0] - start[0]) * rim, start[1] + (end[1] - start[1]) * rim
 
-        fl, fr = cap(left, bottom), cap(right, bottom)
-        bl, br = cap(left, top), cap(right, top)
-        eye_x = view.viewport_width / 2 if view is not None else left
         if alpha < 255:
             sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, pico2d.SDL_BLENDMODE_BLEND)
         try:
-            if west and eye_x <= left:
-                draw_surface(((left, top), (left, bottom), fl, bl),
-                             (155, 171, 171), alpha, self._wall_fronts, face)
-            if east and eye_x >= right:
-                draw_surface(((right, bottom), (right, top), br, fr),
-                             (155, 171, 171), alpha, self._wall_fronts, face)
-            if front:
-                draw_surface(((left, bottom), (right, bottom), fr, fl),
-                             (242, 245, 236), alpha, self._wall_fronts, face)
-            draw_surface((fl, fr, br, bl), (255, 255, 255),
+            if faces.side is not None:
+                draw_surface(faces.side, (155, 171, 171), alpha, self._wall_fronts, texture_region)
+            if faces.front is not None:
+                draw_surface(faces.front, (242, 245, 236), alpha, self._wall_fronts, texture_region)
+            draw_surface(faces.top, (255, 255, 255),
                          alpha, self._wall_caps, self._cap_regions[row % 2][column % 2])
-            if front:
-                draw_surface((fl, fr, cap(right, bottom + rim), cap(left, bottom + rim)),
+            if faces.front is not None:
+                draw_surface((fl, fr, inset(fr, br), inset(fl, bl)),
                              self._lit_edge, alpha)
-            if east:
-                draw_surface((cap(right - rim, bottom), fr, br, cap(right - rim, top)),
+            if edges[2]:
+                draw_surface((inset(fr, fl), fr, br, inset(br, bl)),
                              self._shaded_edge, alpha)
         finally:
             if alpha < 255:

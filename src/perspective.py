@@ -104,6 +104,12 @@ class PerspectiveView(Camera):
         plane_x, plane_y = self.projection.ground_intersection(x - self._pad_x, y - self._pad_y, height)
         return plane_x + self._pad_x, plane_y + self._pad_y
 
+    def project_plane(self, x: float, y: float) -> Point:
+        return self.projection.project(x - self._pad_x, y - self._pad_y)
+
+    def scale_on_plane(self, y: float) -> float:
+        return self.projection.scale_at(y - self._pad_y)
+
     def world_clip(self) -> sdl.SDL_Rect:
         left = max(0, -self.x)
         top = max(0, self.viewport_height - (self.world_height - self.y))
@@ -117,8 +123,8 @@ class PerspectiveView(Camera):
     ) -> None:
         """Keep a character upright and uniformly scaled around its ground pivot."""
         gx, gy = ground
-        screen_x, screen_y = self.projection.project(gx - self._pad_x, gy - self._pad_y)
-        scale = self.projection.scale_at(gy - self._pad_y)
+        screen_x, screen_y = self.project_plane(gx, gy)
+        scale = self.scale_on_plane(gy)
         x, y, width, height = destination
         left, right = x - width / 2, x + width / 2
         bottom, top = y - height / 2, y + height / 2

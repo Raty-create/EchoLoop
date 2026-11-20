@@ -313,11 +313,7 @@ class TileMap:
                     continue
                 if laboratory and tile == self.WALL:
                     self._draw_tile(self.FLOOR_TILES[0], screen_x, screen_y, column, row)
-                    edges = (
-                        row + 1 == self.height or self.rows[row + 1][column] != self.WALL,
-                        column == 0 or self.rows[row][column - 1] != self.WALL,
-                        column + 1 == self.width or self.rows[row][column + 1] != self.WALL,
-                    )
+                    edges = self.wall_edges(column, row)
                     if lab_depth is not None and self._zone_art is not None:
                         opacity = lab_depth.opacity_at(column, row, perspective is not None)
                         if opacity is not None:
@@ -428,6 +424,14 @@ class TileMap:
             self._draw_wall(edges, fixture, x, y, column, row)
         else:
             layer.add(world_y - self.tile_size / 2, self._draw_wall, edges, fixture, x, y, column, row)
+
+    def wall_edges(self, column: int, row: int) -> tuple[bool, bool, bool]:
+        """Return the exposed south, west and east edges of a wall tile."""
+        return (
+            row + 1 == self.height or self.rows[row + 1][column] != self.WALL,
+            column == 0 or self.rows[row][column - 1] != self.WALL,
+            column + 1 == self.width or self.rows[row][column + 1] != self.WALL,
+        )
 
     def _draw_wall(
         self, edges: tuple[bool, bool, bool], fixture: int, x: float, y: float, column: int, row: int,

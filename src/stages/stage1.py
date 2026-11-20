@@ -34,7 +34,7 @@ class Stage1:
 
     def observe_player(self, player: Player, delta_time: float = 0.0) -> None:
         if self.lab_depth is not None:
-            self.lab_depth.update(player.x, player.y + player.SPRITE_FOOT_OFFSET, delta_time)
+            self.lab_depth.observe(player, delta_time)
         if self.vision_enabled:
             see_through = (
                 self.door_open and self._door_motion is not None and self._door_motion.open_fraction >= 0.7
@@ -71,6 +71,8 @@ class Stage1:
 
     def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
         """Draw stage 1 with its current objective state."""
+        if self.lab_depth is not None:
+            self.lab_depth.prepare(camera)
         self.tile_map.draw(
             key_collected=self.has_key,
             exit_unlocked=self.exit_unlocked,

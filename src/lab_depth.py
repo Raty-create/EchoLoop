@@ -2,13 +2,78 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from perspective import PerspectiveView
 from surface_geometry import Color, Point, draw_surface
+from systems.collision import AABB
 
 if TYPE_CHECKING:
-    from perspective import PerspectiveView
+    from camera import Camera
+    from entities.player import Player
     from stages.tile_map import TileMap
+
+
+Quad = tuple[Point, Point, Point, Point]
+
+
+@dataclass(frozen=True)
+class PartitionFaces:
+    top: Quad
+    front: Quad | None
+    side: Quad | None
+
+
+def partition_faces(
+    x: float, y: float, size: int, edges: tuple[bool, bool, bool],
+    view: PerspectiveView | None = None,
+) -> PartitionFaces:
+    half = size / 2
+    left, right, bottom, top = x - half, x + half, y - half, y + half
+    shift = round(size * LabDepthRoom.TOP_SHIFT)
+    rise = round(size * LabDepthRoom.HEIGHT)
+
+    def cap(px: float, py: float) -> Point:
+        if view is not None:
+            return view.raised_point(px, py, rise * LabDepthRoom.Z_SCALE)
+        return px + shift, py + rise
+
+    fl, fr = cap(left, bottom), cap(right, bottom)
+    bl, br = cap(left, top), cap(right, top)
+    front, west, east = edges
+    eye_x = view.viewport_width / 2 if view is not None else left
+    side = None
+    if west and eye_x <= left:
+        side = ((left, top), (left, bottom), fl, bl)
+    elif east and eye_x >= right:
+        side = ((right, bottom), (right, top), br, fr)
+    face = ((left, bottom), (right, bottom), fr, fl) if front else None
+    return PartitionFaces((fl, fr, br, bl), face, side)
+
+
+def _overlap_area(face: Quad, bounds: AABB) -> float:
+    """Clip a visible face to the character's on-screen body."""
+    left, right, bottom, top = bounds
+    polygon = list(face)
+    for axis, edge, sign in ((0, left, 1), (0, right, -1), (1, bottom, 1), (1, top, -1)):
+        if not polygon:
+            return 0.0
+        clipped = []
+        previous = polygon[-1]
+        previous_distance = (previous[axis] - edge) * sign
+        for point in polygon:
+            distance = (point[axis] - edge) * sign
+            if (distance >= 0) != (previous_distance >= 0):
+                ratio = previous_distance / (previous_distance - distance)
+                clipped.append((previous[0] + (point[0] - previous[0]) * ratio,
+                                previous[1] + (point[1] - previous[1]) * ratio))
+            if distance >= 0:
+                clipped.append(point)
+            previous, previous_distance = point, distance
+        polygon = clipped
+    return abs(sum(ax * by - ay * bx
+                   for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1]))) / 2
 
 
 class LabDepthRoom:
@@ -20,34 +85,62 @@ class LabDepthRoom:
     Z_SCALE = 2.0
     MIN_OPACITY = 0.23
     FADE_PER_SECOND = 4.8
+    FADE_START_COVERAGE = 0.12
+    FULL_FADE_COVERAGE = 0.48
 
     def __init__(self, tile_map: TileMap) -> None:
         self._size = tile_map.tile_size
         self._wall_positions = {
-            tile: tile_map.position_for_tile(tile)
+            tile: (*tile_map.position_for_tile(tile), tile_map.wall_edges(*tile))
             for tile in tile_map._find_tiles(tile_map.WALL)
         }
         self.wall_opacity = dict.fromkeys(self._wall_positions, 1.0)
+        self._player: Player | None = None
+        self._elapsed = 0.0
 
     def opacity_at(self, column: int, row: int, whole_stage: bool) -> float | None:
         if whole_stage or (7 <= column <= 13 and 4 <= row <= 8):
             return self.wall_opacity.get((column, row))
         return None
 
-    def update(self, foot_x: float, foot_y: float, delta_time: float) -> None:
-        half = self._size / 2
-        step = delta_time * self.FADE_PER_SECOND
-        for tile, (x, y) in self._wall_positions.items():
-            lateral = (foot_x - x - self._size * self.TOP_SHIFT / 2) / self._size
-            depth_from_front = (foot_y - (y - half)) / self._size
-            horizontal = min(1.0, max(0.0, (1.22 - abs(lateral)) / 0.34))
-            depth = min(1.0, max(0.0, depth_from_front / 0.24),
-                        max(0.0, (1.1 + self.HEIGHT - depth_from_front) / 0.3))
-            target = 1.0 - (1.0 - self.MIN_OPACITY) * horizontal * depth
+    def observe(self, player: Player, delta_time: float) -> None:
+        self._player = player
+        self._elapsed += delta_time
+
+    def prepare(self, camera: Camera | None) -> None:
+        player = self._player
+        if player is None or self._elapsed <= 0:
+            return
+        perspective = camera if isinstance(camera, PerspectiveView) else None
+        foot_y = player.y + player.SPRITE_FOOT_OFFSET
+        gx, gy = camera.world_to_screen(player.x, foot_y) if camera else (player.x, foot_y)
+        foot_x_on_plane, foot_y_on_plane = round(gx), round(gy)
+        scale = perspective.scale_on_plane(foot_y_on_plane) if perspective is not None else 1.0
+        x, y = (perspective.project_plane(foot_x_on_plane, foot_y_on_plane)
+                if perspective is not None else (foot_x_on_plane, foot_y_on_plane))
+        size = player.RENDER_SIZE * scale
+        # Ignore hands, effects and transparent sprite padding around the main body.
+        body = (x - size * 0.25, x + size * 0.25, y + size * 0.08, y + size * 0.91)
+        body_area = (body[1] - body[0]) * (body[3] - body[2])
+        step = self._elapsed * self.FADE_PER_SECOND
+        self._elapsed = 0.0
+        for tile, (wall_x, wall_y, edges) in self._wall_positions.items():
             current = self.wall_opacity[tile]
-            self.wall_opacity[tile] = (
-                current + max(-step, min(step, target - current)) if step > 0 else target
+            coverage = 0.0
+            if (self.opacity_at(*tile, perspective is not None) is not None
+                    and wall_y - self._size / 2 < foot_y < wall_y + 3 * self._size):
+                px, py = camera.world_to_screen(wall_x, wall_y) if camera else (wall_x, wall_y)
+                faces = partition_faces(px, py, self._size, edges, perspective)
+                for face in (faces.top, faces.front, faces.side):
+                    if face is not None:
+                        polygon = (tuple(perspective.project_plane(*point) for point in face)
+                                   if perspective is not None else face)
+                        coverage += _overlap_area(polygon, body) / body_area
+            fraction = (coverage - self.FADE_START_COVERAGE) / (
+                self.FULL_FADE_COVERAGE - self.FADE_START_COVERAGE
             )
+            target = 1.0 - (1.0 - self.MIN_OPACITY) * max(0.0, min(1.0, fraction))
+            self.wall_opacity[tile] = current + max(-step, min(step, target - current))
 
 
 class _LabModel:

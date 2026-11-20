@@ -12,6 +12,7 @@ import main
 from entities.clone import Clone, CloneState
 from entities.player import PlayerState
 from hud import Hud
+from perspective import PerspectiveView
 from systems.input_recorder import InputFrame, Recording
 from title_screen import TitleScreen
 from wall_lanterns import LANTERN_TILES, mounted_lantern_tiles
@@ -168,31 +169,49 @@ class GameFlowTests(unittest.TestCase):
         depth = main.stage.lab_depth
         foreground = (9, 8)
         far_wall = (13, 8)
-        x, y = tile_map.position_for_tile(foreground)
-        self.assertEqual(depth.wall_opacity[foreground], 1.0)
-        main.player.move_to(x, y + 28 - main.player.SPRITE_FOOT_OFFSET)
         main.stage.vision_enabled = False
         self.addCleanup(setattr, main.stage, "vision_enabled", True)
-        self._step(1)
-        self.assertGreater(depth.wall_opacity[foreground], depth.MIN_OPACITY)
-        self.assertLess(depth.wall_opacity[foreground], 1.0)
-        self._step(16)
-        self.assertAlmostEqual(depth.wall_opacity[foreground], depth.MIN_OPACITY)
+
+        def move_to(x: float, foot_y: float) -> PerspectiveView:
+            main.player.move_to(x, foot_y - main.player.SPRITE_FOOT_OFFSET)
+            main.camera.follow(main.player.x, main.player.y)
+            return PerspectiveView(main.camera, 128, 108, (x, foot_y))
+
+        def advance(frames: int, view: PerspectiveView) -> None:
+            for _ in range(frames):
+                self._step(1)
+                depth.prepare(view)
+
+        x, y = tile_map.position_for_tile(foreground)
+        view = move_to(x, y + 28)
+        self.assertEqual(depth.wall_opacity[foreground], 1.0)
+        advance(1, view)
+        partial_fade = depth.wall_opacity[foreground]
+        self.assertGreater(partial_fade, depth.MIN_OPACITY)
+        self.assertLess(partial_fade, 1.0)
+        advance(16, view)
+        self.assertLess(depth.wall_opacity[foreground], partial_fade)
         self.assertEqual(depth.wall_opacity[far_wall], 1.0)
         self.assertTrue(main.intersects_solid(tile_map.bounds_for_tile(foreground)))
         self.assertTrue(main.intersects_solid(tile_map.bounds_for_tile(depth.WORKBENCH)))
 
-        main.player.move_to(x, y - 32 - main.player.SPRITE_FOOT_OFFSET)
-        self._step(1)
+        view = move_to(x, y - 32)
+        advance(1, view)
         self.assertLess(depth.wall_opacity[foreground], 1.0)
-        self._step(16)
+        advance(16, view)
         self.assertEqual(depth.wall_opacity[foreground], 1.0)
+
+        side_wall = (7, 7)
+        x, y = tile_map.position_for_tile(side_wall)
+        for offset in (-40, 40):
+            with self.subTest(offset=offset):
+                advance(16, move_to(x + offset, y))
+                self.assertEqual(depth.wall_opacity[side_wall], 1.0)
 
         outer_wall = (21, 19)
         x, y = tile_map.position_for_tile(outer_wall)
-        main.player.move_to(x, y + 28 - main.player.SPRITE_FOOT_OFFSET)
-        self._step(16)
-        self.assertAlmostEqual(depth.opacity_at(*outer_wall, True), depth.MIN_OPACITY)
+        advance(16, move_to(x, y + 28))
+        self.assertLess(depth.opacity_at(*outer_wall, True), 1.0)
         self.assertIsNone(depth.opacity_at(*outer_wall, False))
         self.assertTrue(main.intersects_solid(tile_map.bounds_for_tile(outer_wall)))
 
