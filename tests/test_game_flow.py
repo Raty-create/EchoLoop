@@ -23,6 +23,32 @@ class GameFlowTests(unittest.TestCase):
     def setUp(self) -> None:
         main.load_stage(1)
 
+    def test_render_deadlines_follow_logic_ticks_across_a_late_frame(self) -> None:
+        tick = 1 / main.LOGIC_FPS
+        now = 0.0
+        presented = []
+
+        def advance_clock(seconds):
+            nonlocal now
+            now += seconds
+
+        def draw():
+            presented.append(update.call_count)
+            advance_clock(2.25 * tick if len(presented) == 2 else tick / 4)
+
+        clock = SimpleNamespace(perf_counter=lambda: now, sleep=advance_clock)
+        with (
+            patch.object(main, "time", clock),
+            patch.object(main, "open_fullscreen_canvas", return_value=(800, 600)),
+            patch.object(main.pico2d, "close_canvas"),
+            patch.object(main, "handle_events", side_effect=lambda: len(presented) < 4),
+            patch.object(main, "update") as update,
+            patch.object(main, "render", side_effect=draw),
+        ):
+            main.run()
+        self.assertEqual(presented, [1, 2, 4, 5])
+        self.assertTrue(all(call.args == (tick,) for call in update.call_args_list))
+
     def test_enter_fades_from_the_title_into_a_fresh_stage(self) -> None:
         self.addCleanup(main.load_stage, 1)
         main.load_stage(2)

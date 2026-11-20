@@ -33,7 +33,6 @@ from world_layer import WorldLayer
 
 VIRTUAL_WIDTH = 800
 VIRTUAL_HEIGHT = 600
-RENDER_FPS_LIMIT = 144
 TILE_SIZE = 40
 SCENE_FADE_OUT_SECONDS = 0.35
 STAGE_FADE_IN_SECONDS = 0.40
@@ -398,10 +397,6 @@ def run() -> None:
     """Run the fixed-step game loop until the window is closed."""
     global title_screen, fade_remaining, fade_target
     logic_step = 1.0 / LOGIC_FPS
-    render_step = 1.0 / RENDER_FPS_LIMIT
-    accumulated_time = 0.0
-    previous_time = time.perf_counter()
-    running = True
 
     viewport_width, viewport_height = open_fullscreen_canvas()
     camera.set_viewport(viewport_width, viewport_height)
@@ -409,23 +404,20 @@ def run() -> None:
     title_screen = TitleScreen()
     fade_remaining = None
     fade_target = None
+    next_tick = time.perf_counter()
     try:
-        while running:
-            current_time = time.perf_counter()
-            elapsed_time = min(current_time - previous_time, 0.25)
-            previous_time = current_time
-            accumulated_time += elapsed_time
-
-            running = handle_events()
-            while accumulated_time >= logic_step:
+        while handle_events():
+            now = time.perf_counter()
+            if now < next_tick:
+                time.sleep(next_tick - now)
+                continue
+            # Keep presentation on the simulation clock. Carry late wakeups
+            # into the next deadline instead of drifting or drawing duplicates.
+            ticks = 1 + int((now - next_tick) / logic_step)
+            next_tick += ticks * logic_step
+            for _ in range(min(ticks, int(0.25 * LOGIC_FPS))):
                 update(logic_step)
-                accumulated_time -= logic_step
-
             render()
-
-            frame_time = time.perf_counter() - current_time
-            if frame_time < render_step:
-                pico2d.delay(render_step - frame_time)
     finally:
         title_screen = None
         fade_remaining = None
