@@ -56,6 +56,8 @@ class PerspectiveProjection:
 class PerspectiveView(Camera):
     """An expanded 2D view used to compose the world before projection."""
 
+    PLAYER_SIDE_INSET = 0.28
+
     def __init__(self, camera: Camera, pad_x: int, pad_y: int, focus: Point | None = None) -> None:
         super().__init__(camera.viewport_width + 2 * pad_x, camera.playfield_height + 2 * pad_y,
                          camera.world_width, camera.world_height)
@@ -68,23 +70,22 @@ class PerspectiveView(Camera):
         x = self._framed_origin(camera.x, -left, self.world_width - right)
         y = self._framed_origin(camera.y, -near, self.world_height - far)
         if focus is not None:
-            x, y = self._keep_focus_visible(x, y, focus, screen_width, screen_height)
+            x, y = self._frame_player(x, y, focus, screen_width, screen_height)
         self.x, self.y = x - pad_x, y - pad_y
 
-    def _keep_focus_visible(
+    def _frame_player(
         self, x: int, y: int, focus: Point, width: int, height: int,
     ) -> tuple[int, int]:
         focus_x, focus_y = focus
-        # Near the screen edge, keeping the entire sprite visible takes priority
-        # over filling that edge with floor tiles.
+        # Let the view pan past the world boundary to keep the player within
+        # the inner frame, while preserving the usual follow position inside it.
         _, near = self.projection.unproject_ground(width / 2, min(24, height / 4))
         _, far = self.projection.unproject_ground(width / 2, height - min(60, height / 4))
         y = self._framed_origin(y, focus_y - far, focus_y - near)
         depth = focus_y - y
-        margin = min(34, width / 4)
-        visible_half_width = (width / 2 - margin) / self.projection.scale_at(depth)
+        focus_half_width = width * (0.5 - self.PLAYER_SIDE_INSET) / self.projection.scale_at(depth)
         center = focus_x - width / 2
-        x = self._framed_origin(x, center - visible_half_width, center + visible_half_width)
+        x = self._framed_origin(x, center - focus_half_width, center + focus_half_width)
         return x, y
 
     @staticmethod

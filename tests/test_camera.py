@@ -98,7 +98,7 @@ class CameraTests(unittest.TestCase):
                 self.assertGreaterEqual(plane_y + view.y + pad_y, 0)
                 self.assertLessEqual(plane_y + view.y + pad_y, self.camera.world_height)
 
-    def test_perspective_view_keeps_the_actor_visible_at_both_sides(self) -> None:
+    def test_perspective_view_frames_the_actor_inside_both_sides(self) -> None:
         for width in (800, 1067, 1420):
             self.camera.set_viewport(width, 600)
             for x, y in ((54, 48), (1226, 48), (54, 920), (1226, 920)):
@@ -108,10 +108,19 @@ class CameraTests(unittest.TestCase):
                     view = PerspectiveView(self.camera, pad_x, pad_y, (x, y))
                     screen_x, screen_y = view.projection.project(x - view.x - pad_x,
                                                                 y - view.y - pad_y)
-                    self.assertGreaterEqual(screen_x, 34)
-                    self.assertLessEqual(screen_x, width - 34)
+                    self.assertGreaterEqual(screen_x, width * 0.28)
+                    self.assertLessEqual(screen_x, width * 0.72)
                     self.assertGreaterEqual(screen_y, 24)
                     self.assertLessEqual(screen_y, 540)
+                    if x < self.camera.world_width / 2:
+                        self.assertLess(view.x + pad_x, 0)
+                    else:
+                        self.assertGreater(view.x + pad_x + width, self.camera.world_width)
+
+    def test_perspective_view_preserves_normal_follow_in_the_inner_frame(self) -> None:
+        self.camera.follow(640, 480)
+        view = PerspectiveView(self.camera, 128, 120, (640, 480))
+        self.assertEqual((view.x + 128, view.y + 120), (self.camera.x, self.camera.y))
 
 
 if __name__ == "__main__":
