@@ -8,6 +8,7 @@ from entities.player import Player
 from entities.trap import Trap
 from stages.stage5 import Stage5
 from stages.tile_map import TileMap
+from switch_art import SwitchMark
 from systems.input_recorder import LOGIC_FPS
 from world_layer import WorldLayer
 
@@ -18,11 +19,25 @@ class Stage6(Stage5):
 
     def __init__(self, tile_map: TileMap) -> None:
         super().__init__(tile_map)
+        self.linked_plates = self.switch_positions[:2]
+        first, second = self.linked_plates
+        self._switch_marks[first] = self._switch_marks[self._wall_tiles[0]] = SwitchMark.LINKED_A
+        self._switch_marks[second] = SwitchMark.LINKED_B
+        self._switch_marks[self._wall_tiles[1]] = SwitchMark.LINKED_GATE
         traps = tile_map._find_tiles(Trap.TILE)
         if len(traps) != 1:
             raise ValueError("Stage 6 requires one spike trap.")
         self.trap = Trap(*tile_map.position_for_tile(traps[0]), tile_map.tile_size)
         self.echo_disarmed = False
+
+    @property
+    def linked_pressure_count(self) -> int:
+        return sum(tile in self.active_switches for tile in self.linked_plates)
+
+    def _barrier_power(self, index: int) -> bool:
+        if index == 1:
+            return self.linked_pressure_count == len(self.linked_plates)
+        return super()._barrier_power(index)
 
     @property
     def can_record(self) -> bool:

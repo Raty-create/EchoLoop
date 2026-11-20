@@ -397,6 +397,8 @@ class GameFlowTests(unittest.TestCase):
         self._step(21, pico2d.SDLK_UP)
         self._step(120, pico2d.SDLK_RIGHT)
         self._step(50, pico2d.SDLK_DOWN)
+        self.assertEqual(main.stage.linked_pressure_count, 1)
+        self.assertFalse(main.stage.walls[1].is_open)
         self._save_switch_recording()
         for recording in (True, False):
             self._step(21, pico2d.SDLK_UP)
@@ -408,6 +410,8 @@ class GameFlowTests(unittest.TestCase):
                 self._save_switch_recording()
 
         self.assertEqual(len(main.stage.clones), 3)
+        self.assertEqual(main.stage.linked_pressure_count, 2)
+        self.assertTrue(main.stage.walls[1].is_open)
         final_echo = main.stage.clones[-1]
         self._step(70, pico2d.SDLK_RIGHT)
         self.assertTrue(main.stage.has_key)
@@ -461,6 +465,34 @@ class GameFlowTests(unittest.TestCase):
         self.assertTrue(main.stage.door_open)
         self.assertTrue(main.stage.is_complete)
         self.assertTrue(main.stage.clones[0].replay_finished)
+
+    def test_stage6_linked_wall_requires_both_plates_and_closes_on_release(self) -> None:
+        main.load_stage(6)
+        stage = main.stage
+        first, second = stage.linked_plates
+        x, y = main.stage_map.position_for_tile(second)
+        main.player.move_to(x, y - main.player.SPRITE_FOOT_OFFSET)
+        self._key(pico2d.SDLK_SPACE)
+        self._step(20)
+        self.assertEqual(stage.active_switches, {second})
+        self.assertIn("1/2", Hud.status(6, stage).hint)
+        self.assertFalse(stage.walls[1].is_open)
+
+        x, y = main.stage_map.position_for_tile(first)
+        echo = Clone(Recording((InputFrame(frozenset(), True),)),
+                     x, y - Clone.SPRITE_FOOT_OFFSET, main.camera.world_width,
+                     main.camera.world_height, stage.intersects_solid)
+        stage.clones.append(echo)
+        self._step(20)
+        self.assertEqual(stage.active_switches, {first, second})
+        self.assertIn("2/2", Hud.status(6, stage).hint)
+        self.assertTrue(stage.walls[1].is_open)
+
+        self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
+        self._step(20)
+        self.assertEqual(stage.active_switches, {first})
+        self.assertTrue(stage.wall.is_open)
+        self.assertFalse(stage.walls[1].is_open)
 
     def test_stage6_trap_returns_a_replaying_echo_slot_without_unlocking_exit(self) -> None:
         main.load_stage(6)

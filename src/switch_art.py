@@ -11,6 +11,30 @@ class SwitchMark(Enum):
     SEQUENCE_ONE = auto()
     SEQUENCE_TWO = auto()
     SEQUENCE_GATE = auto()
+    LINKED_A = auto()
+    LINKED_B = auto()
+    LINKED_GATE = auto()
+
+
+_SEQUENCE = (222, 176, 255)
+_LINKED = (165, 235, 136)
+_MARKS = {
+    SwitchMark.TOGGLE: ((255, 190, 102), ((0, -3, 0, 3), (-1, -2, 1, 2),
+                                         (-2, -1, 2, 1), (-3, 0, 3, 0))),
+    SwitchMark.PRESSURE: ((132, 223, 252), ((-3, 1, 3, 2), (-3, -2, 3, -1))),
+    SwitchMark.SEQUENCE_ONE: (_SEQUENCE, ((0, -3, 1, 3), (-2, 2, 0, 2), (-2, -3, 3, -3))),
+    SwitchMark.SEQUENCE_TWO: (_SEQUENCE, ((-2, 3, 2, 3), (2, 1, 2, 2), (-2, 0, 2, 0),
+                                          (-2, -3, -2, -1), (-2, -3, 2, -3))),
+    SwitchMark.SEQUENCE_GATE: (_SEQUENCE, ((-4, 0, 3, 0), (1, 2, 1, 2), (2, 1, 2, 1),
+                                           (2, -1, 2, -1), (1, -2, 1, -2))),
+    SwitchMark.LINKED_A: (_LINKED, ((-2, -3, -2, 2), (2, -3, 2, 2), (-1, 3, 1, 3),
+                                   (-1, 0, 1, 0))),
+    SwitchMark.LINKED_B: (_LINKED, ((-2, -3, -2, 3), (-1, 3, 1, 3), (2, 1, 2, 2),
+                                   (-1, 0, 1, 0), (2, -2, 2, -1), (-1, -3, 1, -3))),
+    SwitchMark.LINKED_GATE: (_LINKED, ((-4, -2, -4, 2), (-3, -2, -2, -2), (-3, 2, -2, 2),
+                                      (-1, -2, -1, 2), (1, -2, 1, 2), (2, -2, 3, -2),
+                                      (2, 2, 3, 2), (4, -2, 4, 2), (-2, 0, 2, 0))),
+}
 
 
 def draw_switch_mark(
@@ -22,36 +46,9 @@ def draw_switch_mark(
             *color, filled=True,
         )
 
-    if mark is SwitchMark.TOGGLE:
-        accent = (255, 190, 102)
-    elif mark is SwitchMark.PRESSURE:
-        accent = (132, 223, 252)
-    else:
-        accent = (222, 176, 255)
+    accent, strokes = _MARKS[mark]
     fill(-7, -6, 7, 6, (21, 29, 36))
     fill(-6, -5, 6, 5, accent if active else (117, 132, 144))
     fill(-5, -4, 5, 4, (64, 63, 53) if active else (40, 50, 62))
-    if mark is SwitchMark.TOGGLE:
-        fill(0, -3, 0, 3, accent)
-        fill(-1, -2, 1, 2, accent)
-        fill(-2, -1, 2, 1, accent)
-        fill(-3, 0, 3, 0, accent)
-    elif mark is SwitchMark.PRESSURE:
-        fill(-3, 1, 3, 2, accent)
-        fill(-3, -2, 3, -1, accent)
-    elif mark is SwitchMark.SEQUENCE_ONE:
-        fill(0, -3, 1, 3, accent)
-        fill(-2, 2, 0, 2, accent)
-        fill(-2, -3, 3, -3, accent)
-    elif mark is SwitchMark.SEQUENCE_TWO:
-        fill(-2, 3, 2, 3, accent)
-        fill(2, 1, 2, 2, accent)
-        fill(-2, 0, 2, 0, accent)
-        fill(-2, -3, -2, -1, accent)
-        fill(-2, -3, 2, -3, accent)
-    else:
-        fill(-4, 0, 3, 0, accent)
-        fill(1, 2, 1, 2, accent)
-        fill(2, 1, 2, 1, accent)
-        fill(2, -1, 2, -1, accent)
-        fill(1, -2, 1, -2, accent)
+    for stroke in strokes:
+        fill(*stroke, accent)
