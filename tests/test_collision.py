@@ -243,24 +243,24 @@ class CollisionTests(unittest.TestCase):
 
     def test_stride_loops_and_keeps_its_phase_during_moving_interaction(self) -> None:
         player = Player(200, 200, 800, 600)
-        player.apply_input({pico2d.SDLK_RIGHT}, False, 14 / Player.WALK_FPS)
-        self.assertEqual(player._animation_frame, 14)
+        player.apply_input({pico2d.SDLK_RIGHT}, False, 30 / Player.WALK_FPS)
+        self.assertEqual(player._animation_frame, 30)
         player.apply_input({pico2d.SDLK_RIGHT}, True, 1 / Player.WALK_FPS)
         self.assertEqual(player.state, PlayerState.INTERACT)
         self.assertEqual(player._animation_state, PlayerState.MOVE)
-        self.assertEqual(player._animation_frame, 15)
+        self.assertEqual(player._animation_frame, 31)
         player.apply_input({pico2d.SDLK_RIGHT}, True, 1 / Player.WALK_FPS)
         self.assertEqual(player._animation_frame, 0)
 
     def test_player_settles_into_idle_after_stopping(self) -> None:
         player = Player(200, 200, 800, 600)
-        player.apply_input({pico2d.SDLK_RIGHT}, False, 8 / Player.WALK_FPS)
+        player.apply_input({pico2d.SDLK_RIGHT}, False, 16 / Player.WALK_FPS)
         position = player.x, player.y
         player.apply_input(set(), False, 1 / 60)
         self.assertEqual(player.state, PlayerState.IDLE)
         self.assertEqual(player._animation_frame, 12)
         self.assertEqual((player.x, player.y), position)
-        player.update(Player.SETTLE_FRAMES / Player.WALK_FPS)
+        player.update(Player.SETTLE_FRAMES / Player.SETTLE_FPS)
         self.assertEqual(player._animation_frame, 0)
 
     def test_stationary_interaction_reaches_holds_and_releases(self) -> None:
@@ -304,10 +304,10 @@ class CollisionTests(unittest.TestCase):
         self.assertTrue(Player.SPRITE_SHEET_PATH.is_file())
 
         for state, expected_first, expected_last in (
-            (PlayerState.IDLE, (0, 3712, 128, 128), (896, 3712, 128, 128)),
-            (PlayerState.MOVE, (0, 2688, 128, 128), (1920, 2688, 128, 128)),
-            (PlayerState.INTERACT, (0, 1664, 128, 128), (1408, 1664, 128, 128)),
-            (PlayerState.DEAD, (0, 640, 128, 128), (1920, 640, 128, 128)),
+            (PlayerState.IDLE, (0, 2304, 128, 128), (896, 2304, 128, 128)),
+            (PlayerState.MOVE, (0, 1664, 128, 128), (3968, 1664, 128, 128)),
+            (PlayerState.INTERACT, (0, 768, 128, 128), (1408, 768, 128, 128)),
+            (PlayerState.DEAD, (0, 256, 128, 128), (1920, 256, 128, 128)),
         ):
             with self.subTest(state=state):
                 player._animation_state = state
@@ -326,11 +326,12 @@ class CollisionTests(unittest.TestCase):
         for state in PlayerState:
             with self.subTest(state=state):
                 player._animation_state = state
-                bottoms = []
+                cells = []
                 for direction in directions_in_sheet_order:
                     player.direction = direction
-                    bottoms.append(player._sprite_source_rect()[1])
-                self.assertEqual(bottoms, sorted(set(bottoms), reverse=True))
+                    left, bottom, _, _ = player._sprite_source_rect()
+                    cells.append((-bottom, left))
+                self.assertEqual(cells, sorted(set(cells)))
 
     def test_multiple_frames_align_their_anchors_to_one_ground_pixel(self) -> None:
         player = Player(100.4, 200.4, 800, 600)

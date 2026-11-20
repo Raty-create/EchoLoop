@@ -46,7 +46,8 @@ class Player:
     SPRITE_FOOT_OFFSET = -RENDER_SIZE / 2
     SPEED = 240.0
     IDLE_FPS = 8.0
-    WALK_FPS = 30.0
+    WALK_FPS = 60.0
+    SETTLE_FPS = 30.0
     INTERACT_FPS = 24.0
     FALL_FPS = 30.0
     SETTLE_FRAMES = 2
@@ -62,16 +63,17 @@ class Player:
     }
     SPRITE_CELL = 128
     SPRITE_GROUND = (64, 12)
-    SPRITE_ROWS = 32
+    SPRITE_ROWS = 20
+    SPRITE_COLUMNS = 32
     SPRITE_STATE_ROWS = {
         PlayerState.IDLE: 0,
-        PlayerState.MOVE: 8,
-        PlayerState.INTERACT: 16,
-        PlayerState.DEAD: 24,
+        PlayerState.MOVE: 4,
+        PlayerState.INTERACT: 12,
+        PlayerState.DEAD: 16,
     }
     STATE_FRAME_COUNTS = {
         PlayerState.IDLE: 8,
-        PlayerState.MOVE: 16,
+        PlayerState.MOVE: 32,
         PlayerState.INTERACT: 12,
         PlayerState.DEAD: 16,
     }
@@ -237,7 +239,7 @@ class Player:
             if (animation_state is PlayerState.IDLE and self.SETTLE_FRAMES
                     and self._animation_state is PlayerState.MOVE):
                 # The idle row also contains a short recovery from each walk key pose.
-                stride_section = ((self._animation_frame + 2) // 4) % 4
+                stride_section = ((self._animation_frame + 4) // 8) % 4
                 self._animation_frame = frame_count + stride_section * self.SETTLE_FRAMES
             else:
                 self._animation_frame = 0
@@ -267,8 +269,8 @@ class Player:
     def _advance_settle(self, delta_time: float) -> None:
         """Finish the last step before entering the breathing loop."""
         self._animation_time += delta_time
-        steps = int((self._animation_time + 1e-12) * self.WALK_FPS)
-        self._animation_time = max(0.0, self._animation_time - steps / self.WALK_FPS)
+        steps = int((self._animation_time + 1e-12) * self.SETTLE_FPS)
+        self._animation_time = max(0.0, self._animation_time - steps / self.SETTLE_FPS)
         first = self.STATE_FRAME_COUNTS[PlayerState.IDLE]
         elapsed = (self._animation_frame - first) % self.SETTLE_FRAMES
         if elapsed + steps >= self.SETTLE_FRAMES:
@@ -308,8 +310,11 @@ class Player:
     def _sprite_source_rect(self) -> tuple[int, int, int, int]:
         """Return the current frame in pico2d's bottom-left texture coordinates."""
         size = self.SPRITE_CELL
-        row = self.SPRITE_STATE_ROWS[self._animation_state] + self.DIRECTION_ROWS[self.direction]
-        return self._animation_frame * size, (self.SPRITE_ROWS - row - 1) * size, size, size
+        slots = 32 if self._animation_state is PlayerState.MOVE else 16
+        index = self.DIRECTION_ROWS[self.direction] * slots + self._animation_frame
+        row, column = divmod(index, self.SPRITE_COLUMNS)
+        row += self.SPRITE_STATE_ROWS[self._animation_state]
+        return column * size, (self.SPRITE_ROWS - row - 1) * size, size, size
 
     def _sprite_destination_rect(
         self,
