@@ -31,8 +31,8 @@ class Clone(Player):
     SPRITE_SHEET_PATH = Path(__file__).parents[2] / "assets" / "clone_blue_sheet.png"
     CHASE_SHEET_PATH = SPRITE_SHEET_PATH.with_name("clone_red_sheet.png")
     CHASE_SPEED_RATIO = 0.7
-    ANIMATION_FPS = 8.0
-    WALK_FPS = ANIMATION_FPS
+    WALK_FPS = 8.0
+    SETTLE_FRAMES = 0
     WARNING_FRAMES = int(LOGIC_FPS)
     SPRITE_TILE_SIZE = 32
     # All rows have one transparent pixel below the boots. The side row is
@@ -155,7 +155,7 @@ class Clone(Player):
             sheet = self._sprite_sheet
 
         row, flip = self.SPRITE_DIRECTIONS[self.direction]
-        frame = self._animation_frame if self.state is PlayerState.MOVE else 0
+        frame = self._animation_frame if self._animation_state is PlayerState.MOVE else 0
         ground = self._screen_ground(camera)
         self._draw_ground_shadow(ground)
         size = self.SPRITE_TILE_SIZE

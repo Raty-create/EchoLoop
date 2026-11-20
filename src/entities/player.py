@@ -45,8 +45,11 @@ class Player:
     RENDER_SIZE = 48
     SPRITE_FOOT_OFFSET = -RENDER_SIZE / 2
     SPEED = 240.0
-    ANIMATION_FPS = 16.0
+    IDLE_FPS = 8.0
     WALK_FPS = 30.0
+    INTERACT_FPS = 24.0
+    FALL_FPS = 30.0
+    SETTLE_FRAMES = 2
     DIRECTION_ROWS = {
         PlayerDirection.UP: 0,
         PlayerDirection.UP_RIGHT: 1,
@@ -67,10 +70,10 @@ class Player:
         PlayerState.DEAD: 24,
     }
     STATE_FRAME_COUNTS = {
-        PlayerState.IDLE: 1,
+        PlayerState.IDLE: 8,
         PlayerState.MOVE: 16,
-        PlayerState.INTERACT: 8,
-        PlayerState.DEAD: 8,
+        PlayerState.INTERACT: 12,
+        PlayerState.DEAD: 16,
     }
     SPRITE_SHEET_PATH = Path(__file__).parents[2] / "assets" / "echoloop_technician_sheet.png"
     SHADOW_PATH = SPRITE_SHEET_PATH.with_name("character_shadow.png")
@@ -131,10 +134,10 @@ class Player:
     @property
     def shadow_step(self) -> tuple[float, float]:
         """Foot displacement synchronized to the character's walk cycle."""
-        if self.state is not PlayerState.MOVE:
+        if self._animation_state is not PlayerState.MOVE:
             return 0.0, 0.0
         frame = self._animation_frame + self._animation_time * self.WALK_FPS
-        swing = math.cos(math.tau * frame / self.STATE_FRAME_COUNTS[PlayerState.MOVE])
+        swing = math.sin(math.tau * frame / self.STATE_FRAME_COUNTS[PlayerState.MOVE])
         angle = -math.pi / 2 - self.direction.value * math.tau / 8
         distance = swing * self.RENDER_SIZE / 10
         return distance * math.cos(angle), distance * math.sin(angle)
@@ -217,32 +220,61 @@ class Player:
     def _update_animation_state(self, is_moving: bool, delta_time: float) -> None:
         if self.state is PlayerState.DEAD:
             animation_state = PlayerState.DEAD
-        elif self.is_interacting:
-            self.state = PlayerState.INTERACT
-            animation_state = PlayerState.INTERACT
         elif is_moving:
-            self.state = PlayerState.MOVE
+            self.state = PlayerState.INTERACT if self.is_interacting else PlayerState.MOVE
             animation_state = PlayerState.MOVE
+        elif self.is_interacting or (
+            self._animation_state is PlayerState.INTERACT and self._animation_frame > 0
+        ):
+            self.state = PlayerState.INTERACT if self.is_interacting else PlayerState.IDLE
+            animation_state = PlayerState.INTERACT
         else:
             self.state = PlayerState.IDLE
             animation_state = PlayerState.IDLE
 
         frame_count = self.STATE_FRAME_COUNTS[animation_state]
-        max_frame = frame_count - 1
         if self._animation_state is not animation_state:
-            self._animation_frame = 0
+            if (animation_state is PlayerState.IDLE and self.SETTLE_FRAMES
+                    and self._animation_state is PlayerState.MOVE):
+                # The idle row also contains a short recovery from each walk key pose.
+                stride_section = ((self._animation_frame + 2) // 4) % 4
+                self._animation_frame = frame_count + stride_section * self.SETTLE_FRAMES
+            else:
+                self._animation_frame = 0
             self._animation_time = 0.0
             self._animation_state = animation_state
 
+        if animation_state is PlayerState.IDLE and self._animation_frame >= frame_count:
+            self._advance_settle(delta_time)
+            return
+
+        fps = {
+            PlayerState.IDLE: self.IDLE_FPS,
+            PlayerState.MOVE: self.WALK_FPS,
+            PlayerState.INTERACT: self.INTERACT_FPS,
+            PlayerState.DEAD: self.FALL_FPS,
+        }[animation_state]
         self._animation_time += delta_time
-        fps = self.WALK_FPS if animation_state is PlayerState.MOVE else self.ANIMATION_FPS
-        while self._animation_time + 1e-12 >= 1.0 / fps:
-            self._animation_time -= 1.0 / fps
-            next_frame = self._animation_frame + 1
-            if animation_state is PlayerState.DEAD:
-                self._animation_frame = min(next_frame, max_frame)
-            else:
-                self._animation_frame = next_frame % frame_count
+        steps = int((self._animation_time + 1e-12) * fps)
+        self._animation_time = max(0.0, self._animation_time - steps / fps)
+        if animation_state is PlayerState.INTERACT and not self.is_interacting:
+            self._animation_frame = max(0, self._animation_frame - steps)
+        elif animation_state in (PlayerState.INTERACT, PlayerState.DEAD):
+            self._animation_frame = min(frame_count - 1, self._animation_frame + steps)
+        else:
+            self._animation_frame = (self._animation_frame + steps) % frame_count
+
+    def _advance_settle(self, delta_time: float) -> None:
+        """Finish the last step before entering the breathing loop."""
+        self._animation_time += delta_time
+        steps = int((self._animation_time + 1e-12) * self.WALK_FPS)
+        self._animation_time = max(0.0, self._animation_time - steps / self.WALK_FPS)
+        first = self.STATE_FRAME_COUNTS[PlayerState.IDLE]
+        elapsed = (self._animation_frame - first) % self.SETTLE_FRAMES
+        if elapsed + steps >= self.SETTLE_FRAMES:
+            self._animation_frame = 0
+        else:
+            self._animation_frame += steps
 
     def _can_move_to(self, x: float, y: float) -> bool:
         """Return whether the actor's proposed AABB avoids solid tiles."""
@@ -276,7 +308,7 @@ class Player:
     def _sprite_source_rect(self) -> tuple[int, int, int, int]:
         """Return the current frame in pico2d's bottom-left texture coordinates."""
         size = self.SPRITE_CELL
-        row = self.SPRITE_STATE_ROWS[self.state] + self.DIRECTION_ROWS[self.direction]
+        row = self.SPRITE_STATE_ROWS[self._animation_state] + self.DIRECTION_ROWS[self.direction]
         return self._animation_frame * size, (self.SPRITE_ROWS - row - 1) * size, size, size
 
     def _sprite_destination_rect(
