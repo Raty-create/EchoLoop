@@ -16,6 +16,7 @@ from lab_art import (
     draw_lab_fixture, draw_lab_landmark, draw_lab_object,
 )
 from lab_depth import LabDepthRoom
+from perspective import PerspectiveView
 from point_light import Occluder
 from switch_art import SwitchMark, draw_switch_mark
 from systems.collision import AABB, centered_bounds
@@ -259,6 +260,7 @@ class TileMap:
             self._object_tileset = pico2d.load_image(str(self.OBJECT_TILESET_PATH))
 
         switch_marks = switch_marks or {}
+        perspective = camera if isinstance(camera, PerspectiveView) else None
         first_col, last_col = 0, self.width
         first_row, last_row = 0, self.height
         size = self.tile_size
@@ -291,10 +293,10 @@ class TileMap:
                     self._draw_tile(self.FLOOR_TILES[0], screen_x, screen_y, column, row)
                     if lab_depth is not None and (column, row) == lab_depth.WORKBENCH:
                         if layer is None:
-                            self._zone_art.draw_lab_workbench(screen_x, screen_y)
+                            self._zone_art.draw_lab_workbench(screen_x, screen_y, perspective)
                         else:
                             layer.add(y - size / 2, self._zone_art.draw_lab_workbench,
-                                      screen_x, screen_y)
+                                      screen_x, screen_y, perspective)
                         continue
                     args = (screen_x, screen_y, tile == self.EQUIPMENT,
                             self._environment_elapsed, (column * 3 + row * 5) % 7 / 7)
@@ -313,7 +315,7 @@ class TileMap:
                     if lab_depth is not None and self._zone_art is not None:
                         opacity = lab_depth.wall_opacity.get((column, row))
                         if opacity is not None:
-                            args = (screen_x, screen_y, column, row, edges, opacity)
+                            args = (screen_x, screen_y, column, row, edges, opacity, perspective)
                             if layer is None:
                                 self._zone_art.draw_lab_partition(*args)
                             else:

@@ -16,6 +16,7 @@ from entities.player import Player
 from hitbox_overlay import draw_hitboxes
 from hud import Hud
 from lab_art import WALL_LANDMARKS
+from perspective import PerspectiveRenderer, PerspectiveView
 from stage_lighting import StageLighting
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
@@ -59,6 +60,8 @@ title_screen: TitleScreen | None = None
 fade_remaining: float | None = None
 fade_target: int | None = None
 show_hitboxes = False
+stage1_perspective_enabled = True
+perspective_renderer = PerspectiveRenderer()
 
 
 def intersects_solid(bounds: AABB) -> bool:
@@ -152,7 +155,7 @@ def begin_stage_fade(number: int) -> None:
 
 def handle_events() -> bool:
     """Return whether the application should continue running."""
-    global show_hitboxes
+    global show_hitboxes, stage1_perspective_enabled
     for event in pico2d.get_events():
         if event.type == pico2d.SDL_QUIT:
             return False
@@ -187,6 +190,8 @@ def handle_events() -> bool:
                         player.handle_key_event(pico2d.SDL_KEYUP, key)
             elif event.key == pico2d.SDLK_F3:
                 show_hitboxes = not show_hitboxes
+            elif event.key == pico2d.SDLK_v and stage_number == 1:
+                stage1_perspective_enabled = not stage1_perspective_enabled
             elif event.key == pico2d.SDLK_q:
                 stage.vision_enabled = not stage.vision_enabled
                 stage.observe_player(player)
@@ -281,6 +286,38 @@ def play_awakening_warning() -> None:
     warning_sound.play()
 
 
+def _draw_playfield(view: Camera, clue_position: tuple[float, float] | None = None) -> None:
+    playfield = pico2d.SDL_Rect(0, view.top_inset, view.viewport_width, view.playfield_height)
+    pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, playfield)
+    try:
+        background = (
+            stage.vision.FOG_COLOR
+            if isinstance(view, PerspectiveView) and stage.vision_enabled else (14, 17, 25)
+        )
+        pico2d.draw_rectangle(0, 0, view.viewport_width, view.playfield_height,
+                              *background, filled=True)
+        if isinstance(view, PerspectiveView):
+            pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, view.world_clip())
+        layer = WorldLayer()
+        stage.draw(view, layer)
+        layer.actor(player, view)
+        stage_lighting.draw_point_lights(view, layer)
+        layer.draw()
+        active_switches = ()
+        if isinstance(stage, Stage4):
+            active_switches = stage.active_switches
+        elif isinstance(stage, (Stage2, Stage3)) and stage.switch_active:
+            active_switches = (stage.switch_position,)
+        stage_lighting.draw(view, key_visible=not stage.has_key, active_switches=active_switches)
+        stage.draw_visibility(view)
+        if show_hitboxes:
+            draw_hitboxes(stage, player, view)
+        if clue_position is not None:
+            draw_clue_prompt(*view.world_to_screen(*clue_position))
+    finally:
+        pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, None)
+
+
 def render() -> None:
     """Draw the current game state."""
     pico2d.clear_canvas()
@@ -289,37 +326,10 @@ def render() -> None:
     else:
         nearby_desk = (stage.nearby_desk(player)
                        if isinstance(stage, Stage5) and fade_remaining is None else None)
-        playfield = pico2d.SDL_Rect(
-            0, camera.top_inset, camera.viewport_width, camera.playfield_height
-        )
-        pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, playfield)
-        try:
-            pico2d.draw_rectangle(
-                0, 0, camera.viewport_width, camera.playfield_height,
-                14, 17, 25, filled=True,
-            )
-            layer = WorldLayer()
-            stage.draw(camera, layer)
-            layer.actor(player, camera)
-            stage_lighting.draw_point_lights(camera, layer)
-            layer.draw()
-            active_switches = ()
-            if isinstance(stage, Stage4):
-                active_switches = stage.active_switches
-            elif isinstance(stage, (Stage2, Stage3)) and stage.switch_active:
-                active_switches = (stage.switch_position,)
-            stage_lighting.draw(
-                camera, key_visible=not stage.has_key,
-                active_switches=active_switches,
-            )
-            stage.draw_visibility(camera)
-            if show_hitboxes:
-                draw_hitboxes(stage, player, camera)
-            if nearby_desk is not None:
-                position, _ = nearby_desk
-                draw_clue_prompt(*camera.world_to_screen(*position))
-        finally:
-            pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, None)
+        projected = (stage_number == 1 and stage1_perspective_enabled
+                     and perspective_renderer.draw(camera, _draw_playfield))
+        if not projected:
+            _draw_playfield(camera, nearby_desk[0] if nearby_desk is not None else None)
         width, height = camera.viewport_width, camera.viewport_height
         hud.draw(stage_number, stage, width, height, document_nearby=nearby_desk is not None)
         if isinstance(stage, Stage5) and stage.open_document is not None:
@@ -416,6 +426,7 @@ def run() -> None:
         fade_remaining = None
         fade_target = None
         hud.close()
+        perspective_renderer.close()
         pico2d.close_canvas()
 
 

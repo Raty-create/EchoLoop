@@ -129,6 +129,17 @@ class GameFlowTests(unittest.TestCase):
         self._key(pico2d.SDLK_c)
         self.assertIsNone(main.fade_target)
 
+    def test_perspective_debug_key_is_scoped_to_stage_one(self) -> None:
+        with patch.object(main, "stage1_perspective_enabled", True):
+            self._key(pico2d.SDLK_v)
+            self.assertFalse(main.stage1_perspective_enabled)
+            main.load_stage(2)
+            self._key(pico2d.SDLK_v)
+            self.assertFalse(main.stage1_perspective_enabled)
+            main.load_stage(1)
+            self._key(pico2d.SDLK_v)
+            self.assertTrue(main.stage1_perspective_enabled)
+
     def test_exit_finishes_opening_before_the_stage_fades(self) -> None:
         main.load_stage(1)
         tile_map = main.stage_map

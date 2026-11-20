@@ -11,6 +11,7 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from camera import Camera
+from perspective import PerspectiveView
 from systems.collision import AABB, centered_bounds
 
 
@@ -386,16 +387,16 @@ class Player:
         source_left, source_bottom, source_width, source_height = self._sprite_source_rect()
         ground = self._screen_ground(camera)
         self._draw_ground_shadow(ground)
-        (
-            destination_x,
-            destination_y,
-            destination_width,
-            destination_height,
-        ) = self._sprite_destination_rect(
+        destination = self._sprite_destination_rect(
             ground,
             source_width,
             source_height,
         )
+        if isinstance(camera, PerspectiveView):
+            camera.draw_billboard(self._sprite_sheet,
+                                  (source_left, source_bottom, source_width, source_height),
+                                  ground, destination)
+            return
         self._sprite_sheet.clip_composite_draw(
             source_left,
             source_bottom,
@@ -403,8 +404,5 @@ class Player:
             source_height,
             0,
             "none",
-            destination_x,
-            destination_y,
-            destination_width,
-            destination_height,
+            *destination,
         )

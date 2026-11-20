@@ -9,7 +9,9 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from lab_art import LAB_LANDMARKS_PATH, draw_lab_landmark
-from lab_depth import LabDepthRoom, draw_surface, draw_workbench
+from lab_depth import LabDepthRoom, draw_workbench
+from perspective import PerspectiveView
+from surface_geometry import draw_surface
 
 
 ASSETS = Path(__file__).parents[1] / "assets"
@@ -133,43 +135,54 @@ class ZoneArt:
 
     def draw_lab_partition(
         self, x: float, y: float, column: int, row: int,
-        edges: tuple[bool, bool, bool], opacity: float,
+        edges: tuple[bool, bool, bool], opacity: float, view: PerspectiveView | None = None,
     ) -> None:
         front, west, east = edges
         half = self._size / 2
         left, right, bottom, top = x - half, x + half, y - half, y + half
         shift = round(self._size * LabDepthRoom.TOP_SHIFT)
         rise = round(self._size * LabDepthRoom.HEIGHT)
-        lx, rx, by, ty = left + shift, right + shift, bottom + rise, top + rise
         alpha = round(255 * opacity)
         face = self._front_regions[column % 2]
+        rim = max(1, round(self._scale))
+
+        def cap(px: float, py: float) -> tuple[float, float]:
+            if view is not None:
+                return view.raised_point(px, py, rise * LabDepthRoom.Z_SCALE)
+            return px + shift, py + rise
+
+        fl, fr = cap(left, bottom), cap(right, bottom)
+        bl, br = cap(left, top), cap(right, top)
+        eye_x = view.viewport_width / 2 if view is not None else left
         if alpha < 255:
             sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, pico2d.SDL_BLENDMODE_BLEND)
         try:
-            if west:
-                draw_surface(((left, top), (left, bottom), (lx, by), (lx, ty)),
+            if west and eye_x <= left:
+                draw_surface(((left, top), (left, bottom), fl, bl),
+                             (155, 171, 171), alpha, self._wall_fronts, face)
+            if east and eye_x >= right:
+                draw_surface(((right, bottom), (right, top), br, fr),
                              (155, 171, 171), alpha, self._wall_fronts, face)
             if front:
-                draw_surface(((left, bottom), (right, bottom), (rx, by), (lx, by)),
+                draw_surface(((left, bottom), (right, bottom), fr, fl),
                              (242, 245, 236), alpha, self._wall_fronts, face)
-            draw_surface(((lx, by), (rx, by), (rx, ty), (lx, ty)), (255, 255, 255),
+            draw_surface((fl, fr, br, bl), (255, 255, 255),
                          alpha, self._wall_caps, self._cap_regions[row % 2][column % 2])
-            rim = max(1, round(self._scale))
             if front:
-                draw_surface(((lx, by), (rx, by), (rx, by + rim), (lx, by + rim)),
+                draw_surface((fl, fr, cap(right, bottom + rim), cap(left, bottom + rim)),
                              self._lit_edge, alpha)
             if east:
-                draw_surface(((rx - rim, by), (rx, by), (rx, ty), (rx - rim, ty)),
+                draw_surface((cap(right - rim, bottom), fr, br, cap(right - rim, top)),
                              self._shaded_edge, alpha)
         finally:
             if alpha < 255:
                 sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, pico2d.SDL_BLENDMODE_NONE)
 
-    def draw_lab_workbench(self, x: float, y: float) -> None:
+    def draw_lab_workbench(self, x: float, y: float, view: PerspectiveView | None = None) -> None:
         scale = self._scale
         self._shadow.clip_draw(654, 259, 863, 208, x + 5 * scale, y - 12 * scale,
                                47 * scale, 20 * scale)
-        draw_workbench(x, y, scale)
+        draw_workbench(x, y, scale, view)
 
     def _draw_activity(self, x: float, y: float, time: float) -> None:
         s = self._scale

@@ -2,20 +2,13 @@
 
 from __future__ import annotations
 
-from ctypes import c_int
 from typing import TYPE_CHECKING
 
-import pico2d
-import pico2d.pico2d as sdl
+from surface_geometry import Color, Point, draw_surface
 
 if TYPE_CHECKING:
+    from perspective import PerspectiveView
     from stages.tile_map import TileMap
-
-Point = tuple[float, float]
-Color = tuple[int, int, int]
-Region = tuple[int, int, int, int]
-QUAD_INDICES = (c_int * 6)(0, 1, 2, 0, 2, 3)
-
 
 class LabDepthRoom:
     """Fade the raised wall tiles that overlap the player from the front."""
@@ -23,6 +16,7 @@ class LabDepthRoom:
     WORKBENCH = (10, 6)
     HEIGHT = 0.76
     TOP_SHIFT = 0.16
+    Z_SCALE = 2.0
     MIN_OPACITY = 0.23
     FADE_PER_SECOND = 4.8
 
@@ -51,30 +45,12 @@ class LabDepthRoom:
             )
 
 
-def draw_surface(
-    points: tuple[Point, Point, Point, Point], color: Color, alpha: int = 255,
-    image: pico2d.Image | None = None, region: Region | None = None,
-) -> None:
-    uv = ((0, 0),) * 4
-    texture = None
-    if image is not None and region is not None:
-        left, bottom, width, height = region
-        u0, u1 = (left + 0.5) / image.w, (left + width - 0.5) / image.w
-        v0 = (image.h - bottom - height + 0.5) / image.h
-        v1 = (image.h - bottom - 0.5) / image.h
-        uv = ((u0, v1), (u1, v1), (u1, v0), (u0, v0))
-        texture = image.texture
-    tint = sdl.SDL_Color(*color, alpha)
-    vertices = (sdl.SDL_Vertex * 4)(
-        *(sdl.SDL_Vertex(sdl.SDL_FPoint(x, sdl.canvas_height - y),
-                         tint, sdl.SDL_FPoint(u, v)) for (x, y), (u, v) in zip(points, uv))
-    )
-    sdl.SDL_RenderGeometry(sdl.renderer, texture, vertices, 4, QUAD_INDICES, 6)
-
-
-def draw_workbench(x: float, y: float, scale: float) -> None:
+def draw_workbench(x: float, y: float, scale: float, view: PerspectiveView | None = None) -> None:
     """Build a steel lab bench with raised cabinetry and a terminal."""
     def point(dx: float, dy: float, height: float) -> Point:
+        if view is not None:
+            return view.raised_point(x + dx * scale, y + dy * scale,
+                                     height * scale * LabDepthRoom.Z_SCALE)
         return x + (dx + height * 0.21) * scale, y + (dy + height) * scale
 
     def block(
@@ -85,7 +61,11 @@ def draw_workbench(x: float, y: float, scale: float) -> None:
         lb = point(left, back, bottom)
         lt, rt = point(left, front, top), point(right, front, top)
         lbt, rbt = point(left, back, top), point(right, back, top)
-        draw_surface((lb, lf, lt, lbt), side)
+        if view is not None and x < view.viewport_width / 2:
+            rb, rbb = point(right, back, bottom), point(right, back, top)
+            draw_surface((rf, rb, rbb, rt), side)
+        else:
+            draw_surface((lb, lf, lt, lbt), side)
         draw_surface((lf, rf, rt, lt), face)
         draw_surface((lt, rt, rbt, lbt), surface)
 

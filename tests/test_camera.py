@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
 from camera import Camera
 from main import logical_viewport_for_display
+from perspective import PerspectiveProjection, PerspectiveView
 
 
 class CameraTests(unittest.TestCase):
@@ -67,6 +68,35 @@ class CameraTests(unittest.TestCase):
     def test_logical_viewport_rejects_invalid_display_size(self) -> None:
         with self.assertRaises(ValueError):
             logical_viewport_for_display(0, 1080)
+
+    def test_perspective_shrinks_far_geometry_and_projects_raised_surfaces(self) -> None:
+        projection = PerspectiveProjection(800, 538)
+        near_width = projection.project(420, 45)[0] - projection.project(380, 45)[0]
+        far_width = projection.project(420, 470)[0] - projection.project(380, 470)[0]
+        self.assertGreater(near_width, 40)
+        self.assertLess(far_width, 40)
+        for height in (0, 60, 80):
+            with self.subTest(height=height):
+                ground = projection.ground_intersection(350, 320, height)
+                screen = projection.project(350, 320, height)
+                mapped = projection.project(*ground)
+                inverse = projection.unproject_ground(*screen)
+                for actual, expected in zip(mapped, screen):
+                    self.assertAlmostEqual(actual, expected)
+                for actual, expected in zip(inverse, ground):
+                    self.assertAlmostEqual(actual, expected)
+
+    def test_perspective_view_keeps_the_projected_frame_inside_the_world(self) -> None:
+        self.camera.follow(10, 950)
+        pad_x, pad_y = 128, 120
+        view = PerspectiveView(self.camera, pad_x, pad_y)
+        for x in (0, self.camera.viewport_width):
+            for y in (0, self.camera.playfield_height):
+                plane_x, plane_y = view.projection.unproject_ground(x, y)
+                self.assertGreaterEqual(plane_x + view.x + pad_x, 0)
+                self.assertLessEqual(plane_x + view.x + pad_x, self.camera.world_width)
+                self.assertGreaterEqual(plane_y + view.y + pad_y, 0)
+                self.assertLessEqual(plane_y + view.y + pad_y, self.camera.world_height)
 
 
 if __name__ == "__main__":

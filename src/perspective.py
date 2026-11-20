@@ -1,0 +1,174 @@
+"""A weak pinhole projection for the Stage 1 playfield."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from ctypes import byref, c_int
+from math import ceil, cos, floor, radians, sin
+
+import pico2d
+import pico2d.pico2d as sdl
+
+from camera import Camera
+from surface_geometry import Point, Region, draw_surface
+
+
+class PerspectiveProjection:
+    """Project a flat world and place elevated geometry on the same sight lines."""
+
+    PITCH = radians(66)
+
+    def __init__(self, width: int, height: int) -> None:
+        self.center_x = width / 2
+        self.center_y = height / 2
+        self.distance = height * 2.2
+        self._sin = sin(self.PITCH)
+        self._cos = cos(self.PITCH)
+        self._eye_y = self.center_y - self.distance * self._cos
+        self._eye_z = self.distance * self._sin
+
+    def project(self, x: float, y: float, height: float = 0) -> tuple[float, float]:
+        dy = y - self.center_y
+        scale = self.scale_at(y, height)
+        return (
+            self.center_x + (x - self.center_x) * scale,
+            self.center_y + (dy * self._sin + height * self._cos) * scale,
+        )
+
+    def scale_at(self, y: float, height: float = 0) -> float:
+        return self.distance / (
+            self.distance + (y - self.center_y) * self._cos - height * self._sin
+        )
+
+    def unproject_ground(self, screen_x: float, screen_y: float) -> Point:
+        offset_y = screen_y - self.center_y
+        dy = offset_y / (self._sin - offset_y * self._cos / self.distance)
+        ground_y = self.center_y + dy
+        return self.center_x + (screen_x - self.center_x) / self.scale_at(ground_y), ground_y
+
+    def ground_intersection(self, x: float, y: float, height: float) -> tuple[float, float]:
+        """Intersect the eye-to-point ray with the ground rendering plane."""
+        scale = self._eye_z / (self._eye_z - height)
+        return (self.center_x + (x - self.center_x) * scale,
+                self._eye_y + (y - self._eye_y) * scale)
+
+
+class PerspectiveView(Camera):
+    """An expanded 2D view used to compose the world before projection."""
+
+    def __init__(self, camera: Camera, pad_x: int, pad_y: int) -> None:
+        super().__init__(camera.viewport_width + 2 * pad_x, camera.playfield_height + 2 * pad_y,
+                         camera.world_width, camera.world_height)
+        self._pad_x, self._pad_y = pad_x, pad_y
+        self.projection = PerspectiveProjection(camera.viewport_width, camera.playfield_height)
+        screen_width, screen_height = camera.viewport_width, camera.playfield_height
+        left, far = self.projection.unproject_ground(0, screen_height)
+        right, _ = self.projection.unproject_ground(screen_width, screen_height)
+        _, near = self.projection.unproject_ground(0, 0)
+        self.x = self._framed_origin(camera.x, -left, self.world_width - right) - pad_x
+        self.y = self._framed_origin(camera.y, -near, self.world_height - far) - pad_y
+
+    @staticmethod
+    def _framed_origin(position: float, minimum: float, maximum: float) -> int:
+        start, end = ceil(minimum), floor(maximum)
+        if start > end:
+            return round((minimum + maximum) * 0.5)
+        return max(start, min(end, round(position)))
+
+    def raised_point(self, x: float, y: float, height: float) -> tuple[float, float]:
+        plane_x, plane_y = self.projection.ground_intersection(x - self._pad_x, y - self._pad_y, height)
+        return plane_x + self._pad_x, plane_y + self._pad_y
+
+    def world_clip(self) -> sdl.SDL_Rect:
+        left = max(0, -self.x)
+        top = max(0, self.viewport_height - (self.world_height - self.y))
+        right = min(self.viewport_width, self.world_width - self.x)
+        bottom = min(self.viewport_height, self.viewport_height + self.y)
+        return sdl.SDL_Rect(left, top, right - left, bottom - top)
+
+    def draw_billboard(
+        self, image: pico2d.Image, source: Region, ground: Point,
+        destination: tuple[float, float, int, int],
+    ) -> None:
+        """Keep a character upright and uniformly scaled around its ground pivot."""
+        gx, gy = ground
+        screen_x, screen_y = self.projection.project(gx - self._pad_x, gy - self._pad_y)
+        scale = self.projection.scale_at(gy - self._pad_y)
+        x, y, width, height = destination
+        left, right = x - width / 2, x + width / 2
+        bottom, top = y - height / 2, y + height / 2
+        points = []
+        for px, py in ((left, bottom), (right, bottom), (right, top), (left, top)):
+            plane_x, plane_y = self.projection.unproject_ground(
+                screen_x + (px - gx) * scale, screen_y + (py - gy) * scale,
+            )
+            points.append((plane_x + self._pad_x, plane_y + self._pad_y))
+        draw_surface(tuple(points), (255, 255, 255), image=image, region=source)
+
+
+class PerspectiveRenderer:
+    """Warp the world, lighting, visibility and debug geometry in one pass."""
+
+    STRIP_HEIGHT = 12
+
+    def __init__(self) -> None:
+        self._target = None
+        self._mesh = None
+        self._size = None
+
+    def close(self) -> None:
+        if self._target:
+            sdl.SDL_DestroyTexture(self._target)
+        self._target = self._mesh = self._size = None
+
+    def draw(self, camera: Camera, draw_world: Callable[[Camera], None]) -> bool:
+        renderer = sdl.renderer
+        if not sdl.SDL_RenderTargetSupported(renderer):
+            return False
+        pad_x = ceil(camera.viewport_width * 0.16)
+        pad_y = ceil(camera.playfield_height * 0.20)
+        view = PerspectiveView(camera, pad_x, pad_y)
+        size = (view.viewport_width, view.viewport_height, sdl.canvas_height)
+        if size != self._size:
+            self.close()
+            self._target = sdl.SDL_CreateTexture(
+                renderer, sdl.SDL_PIXELFORMAT_RGBA32, sdl.SDL_TEXTUREACCESS_TARGET, *size[:2],
+            )
+            if not self._target:
+                return False
+            sdl.SDL_SetTextureScaleMode(self._target, sdl.SDL_ScaleModeLinear)
+            self._mesh = self._build_mesh(view, pad_x, pad_y)
+            self._size = size
+
+        original_width, original_height = sdl.canvas_width, sdl.canvas_height
+        previous_target = sdl.SDL_GetRenderTarget(renderer)
+        logical_width, logical_height = c_int(), c_int()
+        sdl.SDL_RenderGetLogicalSize(renderer, byref(logical_width), byref(logical_height))
+        if sdl.SDL_SetRenderTarget(renderer, self._target) != 0:
+            return False
+        try:
+            sdl.SDL_RenderSetLogicalSize(renderer, 0, 0)
+            sdl.canvas_width, sdl.canvas_height = size[:2]
+            draw_world(view)
+        finally:
+            sdl.canvas_width, sdl.canvas_height = original_width, original_height
+            sdl.SDL_SetRenderTarget(renderer, previous_target)
+            sdl.SDL_RenderSetLogicalSize(renderer, logical_width.value, logical_height.value)
+
+        vertices, indices = self._mesh
+        return sdl.SDL_RenderGeometry(renderer, self._target, vertices, len(vertices),
+                                      indices, len(indices)) == 0
+
+    def _build_mesh(self, view: PerspectiveView, pad_x: int, pad_y: int):
+        width, height = view.viewport_width, view.viewport_height
+        tint = sdl.SDL_Color(255, 255, 255, 255)
+        points, faces = [], []
+        for index, y in enumerate((*range(0, height, self.STRIP_HEIGHT), height)):
+            for x in (0, width):
+                sx, sy = view.projection.project(x - pad_x, y - pad_y)
+                points.append(sdl.SDL_Vertex(sdl.SDL_FPoint(sx, sdl.canvas_height - sy), tint,
+                                             sdl.SDL_FPoint(x / width, 1 - y / height)))
+            if index:
+                a = (index - 1) * 2
+                faces.extend((a, a + 1, a + 3, a, a + 3, a + 2))
+        return (sdl.SDL_Vertex * len(points))(*points), (c_int * len(faces))(*faces)
