@@ -162,6 +162,18 @@ class GameFlowTests(unittest.TestCase):
             main.stage_map.draw_sliding_wall(tile, wall, view, opened)
             self.assertFalse(opened.gate_occluders)
 
+    def test_world_layer_uses_camera_side_to_order_objects_on_the_same_row(self) -> None:
+        for eye in (0, 120):
+            with self.subTest(eye=eye):
+                layer = WorldLayer()
+                order = []
+                layer.add(100, order.append, "prop", lateral_depth=abs(40 - eye))
+                layer.add(100, order.append, "wall", lateral_depth=abs(80 - eye))
+                layer.add(80, order.append, "foreground", lateral_depth=900)
+                expected = ["wall", "prop"] if eye == 0 else ["prop", "wall"]
+                layer.draw()
+                self.assertEqual(order, [*expected, "foreground"])
+
     def test_exit_finishes_opening_before_the_stage_fades(self) -> None:
         main.load_stage(1)
         tile_map = main.stage_map

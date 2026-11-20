@@ -265,6 +265,7 @@ class TileMap:
 
         switch_marks = switch_marks or {}
         perspective = camera if isinstance(camera, PerspectiveView) else None
+        eye_x = perspective.eye_on_plane[0] if perspective else None
         first_col, last_col = 0, self.width
         first_row, last_row = 0, self.height
         size = self.tile_size
@@ -287,6 +288,7 @@ class TileMap:
                 tile = self.rows[row][column]
                 x = (column + 0.5) * self.tile_size
                 screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
+                lateral_depth = abs(screen_x - eye_x) if eye_x is not None else 0
                 if self._zone_art is not None and tile == self.LIQUID:
                     self._zone_art.draw_liquid(
                         screen_x, screen_y, self._liquid_banks(column, row),
@@ -300,15 +302,22 @@ class TileMap:
                             self._zone_art.draw_lab_workbench(screen_x, screen_y, perspective)
                         else:
                             layer.add(y - size / 2, self._zone_art.draw_lab_workbench,
-                                      screen_x, screen_y, perspective)
+                                      screen_x, screen_y, perspective, lateral_depth=lateral_depth)
                         continue
                     args = (screen_x, screen_y, tile == self.EQUIPMENT,
                             self._environment_elapsed, (column * 3 + row * 5) % 7 / 7)
                     if lab_depth is not None and perspective is not None:
+                        south_free, west_free, east_free = self.wall_edges(column, row)
+                        north_free = row == 0 or self.rows[row - 1][column] != self.WALL
+                        beside_wall = not all((north_free, south_free, west_free, east_free))
+                        offset = size * 0.075
+                        args = (screen_x + offset * (east_free - west_free),
+                                screen_y + offset * (north_free - south_free), *args[2:])
                         if layer is None:
-                            self._zone_art.draw_lab_prop(*args, perspective)
+                            self._zone_art.draw_lab_prop(*args, perspective, beside_wall)
                         else:
-                            layer.add(y - size / 2, self._zone_art.draw_lab_prop, *args, perspective)
+                            layer.add(y - size / 2, self._zone_art.draw_lab_prop, *args,
+                                      perspective, beside_wall, lateral_depth=lateral_depth)
                         continue
                     if layer is None:
                         self._zone_art.draw_prop(*args)
@@ -325,7 +334,8 @@ class TileMap:
                             if layer is None:
                                 self._zone_art.draw_lab_partition(*args)
                             else:
-                                layer.add(y - size / 2, self._zone_art.draw_lab_partition, *args)
+                                layer.add(y - size / 2, self._zone_art.draw_lab_partition, *args,
+                                          lateral_depth=lateral_depth)
                             continue
                     fixture = ((column * 19349663) ^ (row * 73856093)) % 29
                     self._queue_wall(edges, fixture, screen_x, screen_y, column, row, y, layer)
@@ -398,7 +408,8 @@ class TileMap:
                 if layer is None:
                     draw(*args)
                 else:
-                    layer.add(y - size / 2, draw, *args)
+                    lateral_depth = abs(screen_x - eye_x) if eye_x is not None else 0
+                    layer.add(y - size / 2, draw, *args, lateral_depth=lateral_depth)
 
     def draw_gate(
         self, tile: tuple[int, int], open_fraction: float,
@@ -445,7 +456,8 @@ class TileMap:
         if top > bottom:
             _, bottom_y = camera.world_to_screen(wall.x, bottom)
             foreground.add(bottom, self._zone_art.draw_sliding_panel, screen_x, bottom_y,
-                           top - bottom, camera)
+                           top - bottom, camera,
+                           lateral_depth=abs(screen_x - camera.eye_on_plane[0]))
             foreground.gate_occluders.append(Occluder(
                 (left, right, bottom, top), ZoneArt.SLIDING_PANEL_HEIGHT * self.tile_size / 40,
             ))

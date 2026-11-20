@@ -175,8 +175,9 @@ class ZoneArt:
 
     def draw_lab_prop(
         self, x: float, y: float, equipment: bool, elapsed: float, phase: float, view: PerspectiveView,
+        beside_wall: bool = False,
     ) -> None:
-        scale = self._scale
+        scale = self._scale * (0.90 if beside_wall else 1.0)
         self._shadow.clip_draw(654, 259, 863, 208, x + 4 * scale, y - 12 * scale,
                                45 * scale, 18 * scale)
         draw_facility_prop(x, y, scale, equipment, elapsed, phase, view, self._lit_edge)

@@ -151,7 +151,7 @@ class LabDepthRoom:
 class LabModel:
     def __init__(self, x: float, y: float, scale: float, view: PerspectiveView | None) -> None:
         self.x, self.y, self.scale, self.view = x, y, scale, view
-        self._show_east = view is not None and x < view.viewport_width / 2
+        self._eye_x = (view.eye_on_plane[0] - x) / scale if view is not None else float("-inf")
 
     def point(self, dx: float, dy: float, height: float) -> Point:
         scale = self.scale
@@ -170,12 +170,15 @@ class LabModel:
         lb = point(left, back, bottom)
         lt, rt = point(left, front, top), point(right, front, top)
         lbt, rbt = point(left, back, top), point(right, back, top)
-        if self._show_east:
+        if self._eye_x >= right:
             draw_surface((rf, point(right, back, bottom), rbt, rt), side)
-        else:
+        elif self._eye_x <= left:
             draw_surface((lb, lf, lt, lbt), side)
         draw_surface((lf, rf, rt, lt), face)
         draw_surface((lt, rt, rbt, lbt), surface)
+
+    def farthest_first(self, centers: tuple[float, ...]) -> list[float]:
+        return sorted(centers, key=lambda center: abs(center - self._eye_x), reverse=True)
 
     def front_face(
         self, left: float, right: float, low: float, high: float, front: float,
@@ -253,8 +256,8 @@ def draw_facility_prop(
         panel(-13, -3, 11, 14, -15, (204, 155, 80) if phase < 0.5 else (161, 179, 160))
         for low in (10, 13, 16):
             panel(3, 13, low, low + 1, -15, (53, 67, 72))
-        for left in (8, 12):
-            block(left, -8, left + 2, 9, 26, 28,
+        for center in model.farthest_first((9, 13)):
+            block(center - 1, -8, center + 1, 9, 26, 28,
                   (122, 134, 123), (70, 91, 91), (97, 114, 106))
     else:
         block(-15, -14, 15, 12, 4, 17, (142, 133, 108), (91, 84, 73), (113, 105, 89))
@@ -262,7 +265,8 @@ def draw_facility_prop(
         panel(-12, 12, 7, 15, -14, (67, 70, 66))
         panel(-12, 12, 13, 15, -14, accent)
         panel(-10, -6, 8, 10, -14, (185, 136, 76))
-        for left in (-12, 2):
+        for center in model.farthest_first((-7.5, 6.5)):
+            left = center - 4.5
             block(left, -9, left + 9, 8, 20, 23,
                   (101, 113, 107), (61, 73, 73), (80, 94, 88))
             panel(left + 1, left + 6, 20, 22, -9, (160, 171, 150))
