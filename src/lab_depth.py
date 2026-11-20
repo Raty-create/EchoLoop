@@ -1,4 +1,4 @@
-"""Raised surfaces, laboratory equipment, and wall fading for Stage 1."""
+"""Raised laboratory surfaces, equipment, and wall fading."""
 
 from __future__ import annotations
 
@@ -91,6 +91,7 @@ class LabDepthRoom:
 
     def __init__(self, tile_map: TileMap) -> None:
         self._size = tile_map.tile_size
+        self._entry_lab = tile_map.zone_style == 0
         self._wall_positions = {
             tile: (*tile_map.position_for_tile(tile), tile_map.wall_edges(*tile))
             for tile in tile_map._find_tiles(tile_map.WALL)
@@ -100,9 +101,12 @@ class LabDepthRoom:
         self._elapsed = 0.0
 
     def opacity_at(self, column: int, row: int, whole_stage: bool) -> float | None:
-        if whole_stage or (7 <= column <= 13 and 4 <= row <= 8):
+        if whole_stage or (self._entry_lab and 7 <= column <= 13 and 4 <= row <= 8):
             return self.wall_opacity.get((column, row))
         return None
+
+    def has_workbench(self, column: int, row: int) -> bool:
+        return self._entry_lab and (column, row) == self.WORKBENCH
 
     def observe(self, player: Player, delta_time: float) -> None:
         self._player = player
@@ -232,7 +236,7 @@ def draw_workbench(x: float, y: float, scale: float, view: PerspectiveView | Non
 
 def draw_facility_prop(
     x: float, y: float, scale: float, equipment: bool, elapsed: float, phase: float,
-    view: PerspectiveView,
+    view: PerspectiveView, accent: Color,
 ) -> None:
     """Build power units and service carts with distinct footprints and heights."""
     model = LabModel(x, y, scale, view)
@@ -240,7 +244,7 @@ def draw_facility_prop(
     block(-17, -16, 17, 13, 0, 4, (75, 84, 81), (36, 46, 47), (53, 64, 65))
     if equipment:
         block(-17, -15, 17, 13, 4, 22, (145, 158, 150), (84, 101, 103), (102, 119, 117))
-        block(-17, -15, 17, 13, 22, 26, (178, 185, 166), (144, 147, 127), (157, 167, 151))
+        block(-17, -15, 17, 13, 22, 26, accent, (144, 147, 127), (157, 167, 151))
         block(-14, -10, 4, 9, 26, 37, (132, 153, 145), (60, 84, 84), (86, 112, 108))
         panel(-11, 1, 28, 34, -10, (29, 45, 49))
         lamp = (123, 211, 174) if (elapsed * 1.6 + phase) % 1 < 0.72 else (61, 106, 96)
@@ -256,7 +260,7 @@ def draw_facility_prop(
         block(-15, -14, 15, 12, 4, 17, (142, 133, 108), (91, 84, 73), (113, 105, 89))
         block(-17, -15, 17, 13, 17, 20, (163, 154, 127), (129, 118, 93), (142, 132, 110))
         panel(-12, 12, 7, 15, -14, (67, 70, 66))
-        panel(-12, 12, 13, 15, -14, (201, 152, 84))
+        panel(-12, 12, 13, 15, -14, accent)
         panel(-10, -6, 8, 10, -14, (185, 136, 76))
         for left in (-12, 2):
             block(left, -9, left + 9, 8, 20, 23,
@@ -264,7 +268,7 @@ def draw_facility_prop(
             panel(left + 1, left + 6, 20, 22, -9, (160, 171, 150))
 
 
-RAISED_LANDMARKS = (0, 1, 2)
+RAISED_LANDMARKS = range(6)
 
 
 def draw_mounted_equipment(
@@ -298,7 +302,7 @@ def draw_mounted_equipment(
             block(left, -4, left + 4, 4, base + 29, base + 36, *frame)
         block(-10, -4, 10, 3, base + 36, base + 39, *copper)
         panel(5, 10, base + 25, base + 27, -10, (230, 186, 106))
-    else:
+    elif index == 2:
         column = model.octagonal_column
         column(15, 11, base, base + 9, (83, 98, 95), (122, 132, 116))
         column(12, 8, base + 9, base + 43, (38, 132, 131), (75, 183, 166))
@@ -308,3 +312,23 @@ def draw_mounted_equipment(
             block(left, -5, left + 3, 3, base + 9, base + 43, *copper)
         column(15, 11, base + 42, base + 48, (80, 104, 101), (114, 137, 129))
         column(8, 6, base + 48, base + 50, (51, 105, 103), (104, 179, 163))
+    elif index == 3:
+        block(-19, -12, 19, 9, base, base + 15, *frame)
+        panel(-15, 15, base + 4, base + 10, -12, (163, 128, 69))
+        block(-13, -9, 11, 7, base + 15, base + 20, *copper)
+        for left in (-15, 10):
+            block(left, -12, left + 5, 9, base + 17, base + 23, *frame)
+    elif index == 4:
+        block(-17, -11, 17, 10, base, base + 28, *frame)
+        panel(-12, 12, base + 6, base + 22, -11, (64, 45, 56))
+        for left in (-10, -2, 6):
+            block(left, -13, left + 4, -10, base + 7, base + 20,
+                  (158, 113, 107), (129, 78, 78), (99, 66, 73))
+        block(-18, -12, 18, 11, base + 26, base + 31, *copper)
+    else:
+        block(-14, -10, 14, 9, base, base + 36, *frame)
+        panel(-10, 10, base + 4, base + 32, -10, (48, 43, 70))
+        for low in (base + 8, base + 17, base + 26):
+            panel(-7, 7, low, low + 2, -10, (140, 139, 196))
+        block(-16, -11, 16, 10, base + 35, base + 39,
+              (129, 127, 168), (84, 82, 126), (97, 95, 139))

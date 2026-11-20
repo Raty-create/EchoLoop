@@ -15,6 +15,7 @@ QUAD_INDICES = (c_int * 6)(0, 1, 2, 0, 2, 3)
 def draw_surface(
     points: tuple[Point, Point, Point, Point], color: Color, alpha: int = 255,
     image: pico2d.Image | None = None, region: Region | None = None,
+    *, flip_horizontal: bool = False,
 ) -> None:
     uv = ((0, 0),) * 4
     texture = None
@@ -23,6 +24,8 @@ def draw_surface(
         u0, u1 = (left + 0.5) / image.w, (left + width - 0.5) / image.w
         v0 = (image.h - bottom - height + 0.5) / image.h
         v1 = (image.h - bottom - 0.5) / image.h
+        if flip_horizontal:
+            u0, u1 = u1, u0
         uv = ((u0, v1), (u1, v1), (u1, v0), (u0, v0))
         texture = image.texture
     tint = sdl.SDL_Color(*color, alpha)

@@ -1,4 +1,4 @@
-"""A weak pinhole projection for the Stage 1 playfield."""
+"""A weak pinhole projection for the playfield."""
 
 from __future__ import annotations
 
@@ -129,6 +129,7 @@ class PerspectiveView(Camera):
     def draw_billboard(
         self, image: pico2d.Image, source: Region, ground: Point,
         destination: tuple[float, float, int, int],
+        *, flip_horizontal: bool = False,
     ) -> None:
         """Keep a character upright and uniformly scaled around its ground pivot."""
         gx, gy = ground
@@ -143,7 +144,8 @@ class PerspectiveView(Camera):
                 screen_x + (px - gx) * scale, screen_y + (py - gy) * scale,
             )
             points.append((plane_x + self._pad_x, plane_y + self._pad_y))
-        draw_surface(tuple(points), (255, 255, 255), image=image, region=source)
+        draw_surface(tuple(points), (255, 255, 255), image=image, region=source,
+                     flip_horizontal=flip_horizontal)
 
 
 class PerspectiveRenderer:

@@ -31,9 +31,9 @@ class PlayerVision:
         self._map = tile_map
         self._world_width = tile_map.width * tile_map.tile_size
         self._world_height = tile_map.height * tile_map.tile_size
-        # Stage 1's raised walls need their full footprint exposed so a
+        # Raised walls need their full footprint exposed so a
         # billboard in front of the wall is not cut off by the floor mask.
-        self._wall_face_width = tile_map.tile_size if tile_map.zone_style == 0 else self.WALL_FACE_WIDTH
+        self._wall_face_width = tile_map.tile_size if tile_map.zone_style is not None else self.WALL_FACE_WIDTH
         self._width = math.ceil(self._world_width / self.SAMPLE_SIZE)
         self._height = math.ceil(self._world_height / self.SAMPLE_SIZE)
         self._sx, self._sy = self._width / self._world_width, self._height / self._world_height

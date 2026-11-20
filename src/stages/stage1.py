@@ -23,7 +23,7 @@ class Stage1:
         self.door_open = False
         self._door_motion: DoorMotion | None = None
         self.vision_enabled = True
-        self.lab_depth = LabDepthRoom(tile_map) if tile_map.zone_style == 0 else None
+        self.lab_depth = LabDepthRoom(tile_map) if tile_map.zone_style is not None else None
         self.reset_vision()
 
     def reset_vision(self) -> None:
@@ -71,6 +71,9 @@ class Stage1:
 
     def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
         """Draw stage 1 with its current objective state."""
+        self._draw_tiles(camera, layer)
+
+    def _draw_tiles(self, camera: Camera | None, layer: WorldLayer | None, **door_and_switches) -> None:
         if self.lab_depth is not None:
             self.lab_depth.prepare(camera)
         self.tile_map.draw(
@@ -79,4 +82,5 @@ class Stage1:
             camera=camera,
             layer=layer,
             lab_depth=self.lab_depth,
+            **door_and_switches,
         )

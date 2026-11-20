@@ -10,6 +10,7 @@ from pathlib import Path
 import pico2d
 
 from camera import Camera
+from perspective import PerspectiveView
 from entities.player import Player, PlayerDirection, PlayerState
 from systems.collision import AABB
 from systems.input_recorder import LOGIC_FPS, Recording
@@ -162,7 +163,8 @@ class Clone(Player):
         destination = self._anchored_sprite_rect(
             ground, (size, size), (anchor_x, 1), self.RENDER_SIZE / size,
         )
-        sheet.clip_composite_draw(
-            frame * size, (3 - row) * size, size, size, 0, flip,
-            *destination,
-        )
+        source = (frame * size, (3 - row) * size, size, size)
+        if isinstance(camera, PerspectiveView):
+            camera.draw_billboard(sheet, source, ground, destination, flip_horizontal=flip == "h")
+        else:
+            sheet.clip_composite_draw(*source, 0, flip, *destination)

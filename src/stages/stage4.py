@@ -153,15 +153,12 @@ class Stage4(Stage1):
         self._failure_frames_remaining = self.FAILURE_DISPLAY_FRAMES
 
     def _draw_map(self, camera: Camera | None, layer: WorldLayer | None) -> None:
-        self.tile_map.draw(
-            key_collected=self.has_key,
-            exit_unlocked=self.exit_unlocked,
+        self._draw_tiles(
+            camera, layer,
             door_open=self.door_open,
             door_fraction=self._door_motion.open_fraction,
             active_switches=self.active_switches,
             switch_marks=self._switch_marks,
-            camera=camera,
-            layer=layer,
         )
         for tile, wall in zip(self._wall_tiles, self.walls):
             self.tile_map.draw_gate(tile, wall.open_fraction, camera, layer,

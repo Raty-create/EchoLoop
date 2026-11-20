@@ -6,6 +6,7 @@ from camera import Camera
 from clue_document import ClueDocument, draw_clue_desk
 from entities.player import Player
 from entities.sequence_switch import SequenceSwitch
+from perspective import PerspectiveView
 from stages.stage4 import Stage4
 from stages.tile_map import TileMap
 from switch_art import SwitchMark
@@ -94,7 +95,8 @@ class Stage5(Stage4):
         super()._draw_map(camera, layer)
         for x, y in self._desks:
             screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
-            args = (screen_x, screen_y, self.tile_map.tile_size / 40)
+            view = camera if isinstance(camera, PerspectiveView) else None
+            args = (screen_x, screen_y, self.tile_map.tile_size / 40, view)
             if layer is None:
                 draw_clue_desk(*args)
             else:

@@ -60,7 +60,7 @@ title_screen: TitleScreen | None = None
 fade_remaining: float | None = None
 fade_target: int | None = None
 show_hitboxes = False
-stage1_perspective_enabled = True
+perspective_enabled = True
 perspective_renderer = PerspectiveRenderer()
 
 
@@ -155,7 +155,7 @@ def begin_stage_fade(number: int) -> None:
 
 def handle_events() -> bool:
     """Return whether the application should continue running."""
-    global show_hitboxes, stage1_perspective_enabled
+    global show_hitboxes, perspective_enabled
     for event in pico2d.get_events():
         if event.type == pico2d.SDL_QUIT:
             return False
@@ -190,8 +190,8 @@ def handle_events() -> bool:
                         player.handle_key_event(pico2d.SDL_KEYUP, key)
             elif event.key == pico2d.SDLK_F3:
                 show_hitboxes = not show_hitboxes
-            elif event.key == pico2d.SDLK_v and stage_number == 1:
-                stage1_perspective_enabled = not stage1_perspective_enabled
+            elif event.key == pico2d.SDLK_v:
+                perspective_enabled = not perspective_enabled
             elif event.key == pico2d.SDLK_q:
                 stage.vision_enabled = not stage.vision_enabled
                 stage.observe_player(player)
@@ -313,7 +313,8 @@ def _draw_playfield(view: Camera, clue_position: tuple[float, float] | None = No
         if show_hitboxes:
             draw_hitboxes(stage, player, view)
         if clue_position is not None:
-            draw_clue_prompt(*view.world_to_screen(*clue_position))
+            projection = view if isinstance(view, PerspectiveView) else None
+            draw_clue_prompt(*view.world_to_screen(*clue_position), projection, stage_map.tile_size / 40)
     finally:
         pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, None)
 
@@ -326,12 +327,14 @@ def render() -> None:
     else:
         nearby_desk = (stage.nearby_desk(player)
                        if isinstance(stage, Stage5) and fade_remaining is None else None)
-        projected = (stage_number == 1 and stage1_perspective_enabled
+        clue_position = nearby_desk[0] if nearby_desk is not None else None
+        projected = (perspective_enabled
                      and perspective_renderer.draw(
-                         camera, _draw_playfield, focus=(player.x, player.y + player.SPRITE_FOOT_OFFSET),
+                         camera, lambda view: _draw_playfield(view, clue_position),
+                         focus=(player.x, player.y + player.SPRITE_FOOT_OFFSET),
                      ))
         if not projected:
-            _draw_playfield(camera, nearby_desk[0] if nearby_desk is not None else None)
+            _draw_playfield(camera, clue_position)
         width, height = camera.viewport_width, camera.viewport_height
         hud.draw(stage_number, stage, width, height, document_nearby=nearby_desk is not None)
         if isinstance(stage, Stage5) and stage.open_document is not None:

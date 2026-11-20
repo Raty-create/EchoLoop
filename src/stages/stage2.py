@@ -127,14 +127,11 @@ class Stage2(Stage1):
 
     def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
         """Draw stage 2, its echoes, and its current objective state."""
-        self.tile_map.draw(
-            key_collected=self.has_key,
-            exit_unlocked=self.has_key,
+        self._draw_tiles(
+            camera, layer,
             door_open=self.door_open,
             door_fraction=self._door_motion.open_fraction,
             switch_active=self.switch_active,
-            camera=camera,
-            layer=layer,
         )
         for clone in self.clones:
             self._draw_echo(clone, camera, layer)

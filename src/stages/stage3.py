@@ -122,14 +122,11 @@ class Stage3(Stage1):
         return self.tile_map.intersects_solid(bounds, self.door_open)
 
     def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
-        self.tile_map.draw(
-            key_collected=self.has_key,
-            exit_unlocked=self.exit_unlocked,
+        self._draw_tiles(
+            camera, layer,
             door_open=self.door_open,
             door_fraction=self._door_motion.open_fraction,
             switch_active=self.switch_active,
-            camera=camera,
-            layer=layer,
         )
         self.trap.draw(camera)
         if self.clone is not None:

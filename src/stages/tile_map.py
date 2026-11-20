@@ -291,7 +291,7 @@ class TileMap:
                     continue
                 if self._zone_art is not None and tile in (self.EQUIPMENT, self.SERVICE_PROP):
                     self._draw_tile(self.FLOOR_TILES[0], screen_x, screen_y, column, row)
-                    if lab_depth is not None and (column, row) == lab_depth.WORKBENCH:
+                    if lab_depth is not None and lab_depth.has_workbench(column, row):
                         if layer is None:
                             self._zone_art.draw_lab_workbench(screen_x, screen_y, perspective)
                         else:

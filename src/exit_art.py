@@ -80,7 +80,9 @@ class ExitArt:
         """Draw the frame, recess and moving leaves as separate solid volumes."""
         model = LabModel(x, threshold_y, self._tile_scale, view)
         block, panel = model.block, model.panel
-        outer = (157, 179, 160), (112, 134, 128), (84, 105, 105)
+        crown = tuple(round((material * 3 + accent) / 4)
+                      for material, accent in zip((157, 179, 160), self._color))
+        outer = crown, (112, 134, 128), (84, 105, 105)
         trim = (198, 211, 187), (142, 164, 151), (101, 126, 121)
         block(-29, -5, 29, 17, 0, 3, *trim)
         panel(-19, 19, 3, 49, 17, (16, 26, 32))

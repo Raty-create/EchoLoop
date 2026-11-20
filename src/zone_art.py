@@ -67,9 +67,8 @@ class ZoneArt:
         self._floor_regions = _surface_tiles(floor_region, 3, 3)
         self._wall_caps = pico2d.load_image(str(WALL_CAPS))
         self._wall_fronts = pico2d.load_image(str(WALL_FRONTS))
-        if style == 0:
-            for atlas in (self._wall_caps, self._wall_fronts):
-                sdl.SDL_SetTextureBlendMode(atlas.texture, pico2d.SDL_BLENDMODE_BLEND)
+        for atlas in (self._wall_caps, self._wall_fronts):
+            sdl.SDL_SetTextureBlendMode(atlas.texture, pico2d.SDL_BLENDMODE_BLEND)
         self._cap_regions = _surface_tiles(_material_region(self._wall_caps, style), 2, 2)
         self._front_regions = _surface_tiles(_material_region(self._wall_fronts, style), 2, 1)[0]
         self._lit_edge = CAP_EDGE_COLORS[style]
@@ -177,7 +176,7 @@ class ZoneArt:
         scale = self._scale
         self._shadow.clip_draw(654, 259, 863, 208, x + 4 * scale, y - 12 * scale,
                                45 * scale, 18 * scale)
-        draw_facility_prop(x, y, scale, equipment, elapsed, phase, view)
+        draw_facility_prop(x, y, scale, equipment, elapsed, phase, view, self._lit_edge)
 
     def _draw_activity(self, x: float, y: float, time: float) -> None:
         s = self._scale
