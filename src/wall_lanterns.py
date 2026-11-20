@@ -9,7 +9,9 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from camera import Camera
+from lab_depth import LabDepthRoom, LabModel
 from light_texture import soft_glow_texture
+from perspective import PerspectiveView
 from point_light import Occluder, PointLight, ShadowCaster
 from vent_fan import COOLANT_FAN_MOUNTS, VentFan, fan_angle, rotating_fan_shadow
 from world_layer import WorldLayer
@@ -90,14 +92,48 @@ class WallLanterns:
             if not (-49 * s <= screen_x <= camera.viewport_width + 49 * s
                     and -10 * s <= screen_y <= camera.playfield_height + 29 * s):
                 continue
-            if self._atlas is None:
-                self._atlas = pico2d.load_image(str(LANTERN_ATLAS_PATH))
+            if self._glow is None:
                 self._glow = soft_glow_texture(falloff=2.2)
                 sdl.SDL_SetTextureColorMod(self._glow.texture, *self._tint)
+            if isinstance(camera, PerspectiveView):
+                face_y = screen_y - 20 * s
+                if is_fan:
+                    layer.add(y - 20.5 * s, self._draw_raised_fan_mount, screen_x, face_y, angle, camera)
+                else:
+                    layer.add(y - 20.5 * s, self._draw_raised_mount, screen_x, face_y, camera)
+                continue
             if is_fan:
                 layer.add(y - 20.5 * s, self._draw_fan_mount, screen_x, screen_y - 10 * s, angle)
             else:
+                if self._atlas is None:
+                    self._atlas = pico2d.load_image(str(LANTERN_ATLAS_PATH))
                 layer.add(y - 20.5 * s, self._draw_mount, screen_x, screen_y - 10 * s)
+
+    def _draw_raised_mount(self, x: float, y: float, view: PerspectiveView) -> None:
+        s = self._scale
+        model = LabModel(x, y, s, view)
+        block, panel = model.block, model.panel
+        top = 10 + self._height
+        steel = (130, 155, 149), (71, 91, 96), (86, 109, 112)
+        rim = tuple(round(0.63 * channel) for channel in self._tint)
+        block(-6.5, -2, 6.5, 0, 8, top + 2, *steel)
+        block(-6, -8, 6, -2, 10, top, *steel)
+        block(-6.5, -9, 6.5, -1, top - 3, top + 1, (161, 176, 166), rim, (111, 137, 134))
+        block(-6, -9, 6, -1, 10, 12, *steel)
+        block(-4, -9, 4, -7, 12, top - 4, self._tint, self._tint, rim)
+        panel(-2.4, 2.4, 13, top - 5, -9,
+              tuple(round(0.72 * channel + 0.28 * 255) for channel in self._tint))
+        glow_x, glow_y = model.point(0, -9, (12 + top - 4) / 2)
+        self._glow.opacify(0.31)
+        self._glow.draw(glow_x, glow_y, 23 * s, 24 * s)
+
+    def _draw_raised_fan_mount(self, x: float, y: float, angle: float, view: PerspectiveView) -> None:
+        s = self._scale
+        self._fan.draw_raised(x, y, s, angle, view)
+        glow_x, glow_y = view.raised_point(x, y + VentFan.BLADE_DEPTH * s,
+                                          VentFan.HUB_HEIGHT * s * LabDepthRoom.Z_SCALE)
+        self._glow.opacify(0.28)
+        self._glow.draw(glow_x, glow_y, 22 * s, 21 * s)
 
     def _draw_mount(self, x: float, y: float) -> None:
         s = self._scale
