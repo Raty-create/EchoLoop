@@ -9,9 +9,10 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from lab_art import LAB_LANDMARKS_PATH, draw_lab_landmark
-from lab_depth import draw_facility_prop, draw_workbench, partition_faces
+from lab_depth import LabDepthRoom, LabModel, draw_facility_prop, draw_workbench, partition_faces
 from perspective import PerspectiveView
 from surface_geometry import draw_surface
+from switch_art import SwitchMark, draw_switch_mark
 
 
 ASSETS = Path(__file__).parents[1] / "assets"
@@ -51,6 +52,8 @@ def _surface_tiles(region: Region, columns: int, rows: int) -> tuple[tuple[Regio
 
 
 class ZoneArt:
+    SLIDING_PANEL_HEIGHT = 57
+
     def __init__(self, style: int, tile_size: int) -> None:
         self._style = style
         self._size = tile_size
@@ -177,6 +180,35 @@ class ZoneArt:
         self._shadow.clip_draw(654, 259, 863, 208, x + 4 * scale, y - 12 * scale,
                                45 * scale, 18 * scale)
         draw_facility_prop(x, y, scale, equipment, elapsed, phase, view, self._lit_edge)
+
+    def draw_slide_track(
+        self, x: float, y: float, view: PerspectiveView, mark: SwitchMark | None, opened: bool,
+    ) -> None:
+        model = LabModel(x, y, self._scale, view)
+        guide = self._lit_edge, (77, 94, 98), self._shaded_edge
+        for left in (-20, 17):
+            model.block(left, -20, left + 3, 20, 0, 2, *guide)
+        if mark is not None:
+            model.block(16, -22, 24, -16, 0, 15, *guide)
+            px, py = model.point(20, -21, 13)
+            draw_switch_mark(px, py, self._scale, mark, opened)
+
+    def draw_sliding_panel(self, x: float, y: float, depth: float, view: PerspectiveView) -> None:
+        model = LabModel(x, y, self._scale, view)
+        height = self.SLIDING_PANEL_HEIGHT / LabDepthRoom.Z_SCALE
+        visible_depth = depth / self._scale
+        model.block(-20, 0, 20, visible_depth, 0, height,
+                    self._lit_edge, (105, 121, 122), self._shaded_edge)
+        surface = tuple(model.point(dx, dy, height)
+                        for dx, dy in ((-20, 0), (20, 0), (20, visible_depth), (-20, visible_depth)))
+        src_x, src_y, src_w, src_h = self._cap_regions[0][0]
+        visible_src_h = max(1, round(src_h * visible_depth / 40))
+        draw_surface(surface, (236, 248, 246), image=self._wall_caps,
+                     region=(src_x, src_y, src_w, visible_src_h))
+        model.panel(-17, 17, 3, height - 3, 0, (64, 79, 86))
+        for left in (-14, -4, 6):
+            model.panel(left, left + 8, 5, height - 5, 0, (91, 106, 107))
+        model.panel(-18, 18, height - 7, height - 5, 0, self._lit_edge)
 
     def _draw_activity(self, x: float, y: float, time: float) -> None:
         s = self._scale

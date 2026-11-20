@@ -161,8 +161,8 @@ class Stage4(Stage1):
             switch_marks=self._switch_marks,
         )
         for tile, wall in zip(self._wall_tiles, self.walls):
-            self.tile_map.draw_gate(tile, wall.open_fraction, camera, layer,
-                                    switch_mark=self._switch_marks.get(tile))
+            self.tile_map.draw_sliding_wall(tile, wall, camera, layer,
+                                            switch_mark=self._switch_marks.get(tile))
 
     def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
         self._draw_map(camera, layer)

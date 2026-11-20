@@ -140,6 +140,28 @@ class GameFlowTests(unittest.TestCase):
             main.load_stage(6)
             self.assertTrue(main.perspective_enabled)
 
+    def test_perspective_sliding_wall_shadow_matches_the_exposed_panel(self) -> None:
+        main.load_stage(4)
+        stage = main.stage
+        tile = stage._wall_tiles[0]
+        x, y = main.stage_map.position_for_tile(tile)
+        view = PerspectiveView(main.camera, 128, 108)
+        wall = stage.wall
+        art = SimpleNamespace(draw_slide_track=lambda *args: None, draw_sliding_panel=lambda *args: None,
+                              SLIDING_PANEL_HEIGHT=57)
+        with patch.object(main.stage_map, "_zone_art", art):
+            closed = WorldLayer()
+            main.stage_map.draw_sliding_wall(tile, wall, view, closed)
+            self.assertEqual(closed.gate_occluders[0].bounds, wall.bounds)
+            wall.update(0.125, True, ())
+            moving = WorldLayer()
+            main.stage_map.draw_sliding_wall(tile, wall, view, moving)
+            self.assertEqual(moving.gate_occluders[0].bounds, (x - 20, x + 20, y, y + 20))
+            wall.update(1, True, ())
+            opened = WorldLayer()
+            main.stage_map.draw_sliding_wall(tile, wall, view, opened)
+            self.assertFalse(opened.gate_occluders)
+
     def test_exit_finishes_opening_before_the_stage_fades(self) -> None:
         main.load_stage(1)
         tile_map = main.stage_map

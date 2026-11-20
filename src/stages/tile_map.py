@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pico2d
 import pico2d.pico2d as sdl
@@ -22,6 +23,9 @@ from switch_art import SwitchMark, draw_switch_mark
 from systems.collision import AABB, centered_bounds
 from world_layer import WorldLayer
 from zone_art import ZoneArt
+
+if TYPE_CHECKING:
+    from entities.sliding_wall import SlidingWall
 
 
 class TileMap:
@@ -411,12 +415,42 @@ class TileMap:
             hx, hy, dx, dy = door_leaf_pose(x, y, scale, horizontal, open_fraction)
             for position in (0.125, 0.375, 0.625, 0.875):
                 bounds = centered_bounds(hx + dx * position, hy + dy * position, 5 * scale, 5 * scale)
-                layer.gate_occluders.append(Occluder(bounds, 39 * scale))
+                layer.gate_occluders.append(Occluder(bounds, DoorArt.LEAF_HEIGHT * scale))
         screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
         self._door_art.draw(
             screen_x, screen_y, y, horizontal=horizontal,
             open_fraction=open_fraction, layer=layer, switch_mark=switch_mark,
+            view=camera if isinstance(camera, PerspectiveView) else None,
         )
+
+    def draw_sliding_wall(
+        self, tile: tuple[int, int], wall: SlidingWall, camera: Camera | None,
+        layer: WorldLayer | None, *, switch_mark: SwitchMark | None = None,
+    ) -> None:
+        if not isinstance(camera, PerspectiveView) or self._zone_art is None:
+            self.draw_gate(tile, wall.open_fraction, camera, layer, switch_mark=switch_mark)
+            return
+
+        foreground = layer if layer is not None else WorldLayer()
+        column, row = tile
+        _, gate_y = self.position_for_tile(tile)
+        screen_x, gate_screen_y = camera.world_to_screen(wall.x, gate_y)
+        foreground.add(gate_y - self.tile_size / 2, self._zone_art.draw_slide_track,
+                       screen_x, gate_screen_y, camera, switch_mark, wall.is_open)
+
+        left, right, bottom, top = wall.bounds
+        if row > 0 and self.rows[row - 1][column] == self.WALL:
+            # The static wall already renders and casts the shadow for the pocket.
+            top = min(top, gate_y + self.tile_size / 2)
+        if top > bottom:
+            _, bottom_y = camera.world_to_screen(wall.x, bottom)
+            foreground.add(bottom, self._zone_art.draw_sliding_panel, screen_x, bottom_y,
+                           top - bottom, camera)
+            foreground.gate_occluders.append(Occluder(
+                (left, right, bottom, top), ZoneArt.SLIDING_PANEL_HEIGHT * self.tile_size / 40,
+            ))
+        if layer is None:
+            foreground.draw()
 
     def _queue_wall(
         self, edges: tuple[bool, bool, bool], fixture: int, x: float, y: float, column: int, row: int,
