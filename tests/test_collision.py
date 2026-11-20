@@ -240,15 +240,17 @@ class CollisionTests(unittest.TestCase):
         self.assertEqual(player.state, PlayerState.IDLE)
         self.assertEqual(player._animation_frame, 0)
 
-    def test_move_and_interact_loop_after_the_eighth_frame(self) -> None:
+    def test_move_and_interact_loop_at_their_own_cadence(self) -> None:
         for interacting in (False, True):
             with self.subTest(interacting=interacting):
                 player = Player(*self.stage.player_start_position(), 800, 600)
-                player.apply_input({pico2d.SDLK_RIGHT}, interacting, 7 / Player.ANIMATION_FPS)
+                fps = Player.ANIMATION_FPS if interacting else Player.WALK_FPS
+                last = 7 if interacting else 15
+                player.apply_input({pico2d.SDLK_RIGHT}, interacting, last / fps)
                 expected_state = PlayerState.INTERACT if interacting else PlayerState.MOVE
                 self.assertEqual(player.state, expected_state)
-                self.assertEqual(player._animation_frame, 7)
-                player.apply_input({pico2d.SDLK_RIGHT}, interacting, 1 / Player.ANIMATION_FPS)
+                self.assertEqual(player._animation_frame, last)
+                player.apply_input({pico2d.SDLK_RIGHT}, interacting, 1 / fps)
                 self.assertEqual(player._animation_frame, 0)
 
     def test_diagonal_input_selects_diagonal_direction(self) -> None:
@@ -279,10 +281,10 @@ class CollisionTests(unittest.TestCase):
         self.assertTrue(Player.SPRITE_SHEET_PATH.is_file())
 
         for state, expected_first, expected_last in (
-            (PlayerState.IDLE, (0, 1856, 64, 64), (0, 1856, 64, 64)),
-            (PlayerState.MOVE, (0, 1344, 64, 64), (448, 1344, 64, 64)),
-            (PlayerState.INTERACT, (0, 832, 64, 64), (448, 832, 64, 64)),
-            (PlayerState.DEAD, (0, 320, 64, 64), (448, 320, 64, 64)),
+            (PlayerState.IDLE, (0, 3712, 128, 128), (0, 3712, 128, 128)),
+            (PlayerState.MOVE, (0, 2688, 128, 128), (1920, 2688, 128, 128)),
+            (PlayerState.INTERACT, (0, 1664, 128, 128), (896, 1664, 128, 128)),
+            (PlayerState.DEAD, (0, 640, 128, 128), (896, 640, 128, 128)),
         ):
             with self.subTest(state=state):
                 player.state = state

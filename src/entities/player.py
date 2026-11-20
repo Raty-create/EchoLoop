@@ -46,6 +46,7 @@ class Player:
     SPRITE_FOOT_OFFSET = -RENDER_SIZE / 2
     SPEED = 240.0
     ANIMATION_FPS = 16.0
+    WALK_FPS = 30.0
     DIRECTION_ROWS = {
         PlayerDirection.UP: 0,
         PlayerDirection.UP_RIGHT: 1,
@@ -56,8 +57,8 @@ class Player:
         PlayerDirection.LEFT: 6,
         PlayerDirection.UP_LEFT: 7,
     }
-    SPRITE_CELL = 64
-    SPRITE_GROUND = (32, 6)
+    SPRITE_CELL = 128
+    SPRITE_GROUND = (64, 12)
     SPRITE_ROWS = 32
     SPRITE_STATE_ROWS = {
         PlayerState.IDLE: 0,
@@ -67,7 +68,7 @@ class Player:
     }
     STATE_FRAME_COUNTS = {
         PlayerState.IDLE: 1,
-        PlayerState.MOVE: 8,
+        PlayerState.MOVE: 16,
         PlayerState.INTERACT: 8,
         PlayerState.DEAD: 8,
     }
@@ -132,7 +133,7 @@ class Player:
         """Foot displacement synchronized to the character's walk cycle."""
         if self.state is not PlayerState.MOVE:
             return 0.0, 0.0
-        frame = self._animation_frame + self._animation_time * self.ANIMATION_FPS
+        frame = self._animation_frame + self._animation_time * self.WALK_FPS
         swing = math.cos(math.tau * frame / self.STATE_FRAME_COUNTS[PlayerState.MOVE])
         angle = -math.pi / 2 - self.direction.value * math.tau / 8
         distance = swing * self.RENDER_SIZE / 10
@@ -234,8 +235,9 @@ class Player:
             self._animation_state = animation_state
 
         self._animation_time += delta_time
-        while self._animation_time >= 1.0 / self.ANIMATION_FPS:
-            self._animation_time -= 1.0 / self.ANIMATION_FPS
+        fps = self.WALK_FPS if animation_state is PlayerState.MOVE else self.ANIMATION_FPS
+        while self._animation_time + 1e-12 >= 1.0 / fps:
+            self._animation_time -= 1.0 / fps
             next_frame = self._animation_frame + 1
             if animation_state is PlayerState.DEAD:
                 self._animation_frame = min(next_frame, max_frame)
@@ -285,7 +287,7 @@ class Player:
     ) -> tuple[float, float, float, float]:
         """Register this frame to the shared shadow anchor."""
         return self._anchored_sprite_rect(
-            ground, (source_width, source_height), self.SPRITE_GROUND, 1.0,
+            ground, (source_width, source_height), self.SPRITE_GROUND, 0.5,
         )
 
     @staticmethod

@@ -32,6 +32,7 @@ class Clone(Player):
     CHASE_SHEET_PATH = SPRITE_SHEET_PATH.with_name("clone_red_sheet.png")
     CHASE_SPEED_RATIO = 0.7
     ANIMATION_FPS = 8.0
+    WALK_FPS = ANIMATION_FPS
     WARNING_FRAMES = int(LOGIC_FPS)
     SPRITE_TILE_SIZE = 32
     # All rows have one transparent pixel below the boots. The side row is
