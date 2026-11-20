@@ -16,6 +16,7 @@ from lab_art import (
     draw_lab_fixture, draw_lab_landmark, draw_lab_object,
 )
 from point_light import Occluder
+from switch_art import SwitchMark, draw_switch_mark
 from systems.collision import AABB, centered_bounds
 from world_layer import WorldLayer
 from zone_art import ZoneArt
@@ -231,6 +232,7 @@ class TileMap:
         active_switches: frozenset[tuple[int, int]] | None = None,
         door_fraction: float | None = None,
         layer: WorldLayer | None = None,
+        switch_marks: dict[tuple[int, int], SwitchMark] | None = None,
     ) -> None:
         """Draw floor and stage objects."""
         laboratory = self.stage_tileset_path == self.LAB_TILESET_PATH
@@ -250,6 +252,7 @@ class TileMap:
                     self._lab_landmarks = pico2d.load_image(str(LAB_LANDMARKS_PATH))
             self._object_tileset = pico2d.load_image(str(self.OBJECT_TILESET_PATH))
 
+        switch_marks = switch_marks or {}
         first_col, last_col = 0, self.width
         first_row, last_row = 0, self.height
         size = self.tile_size
@@ -334,12 +337,16 @@ class TileMap:
                         row,
                     )
                     self._draw_object_tile(tile_index, screen_x, screen_y)
+                    mark = switch_marks.get((column, row))
+                    if mark is not None:
+                        draw_switch_mark(screen_x, screen_y - size * 0.36, size / 40,
+                                         mark, tile_index == self.SWITCH_ON)
                 else:
                     self._draw_tile(tile_index, screen_x, screen_y, column, row)
 
         fraction = float(door_open) if door_fraction is None else door_fraction
         for tile in self._door_positions:
-            self.draw_gate(tile, fraction, camera, layer)
+            self.draw_gate(tile, fraction, camera, layer, switch_mark=switch_marks.get(tile))
 
         if self._lab_landmarks is not None:
             for column, row, index in self.wall_landmarks:
@@ -358,6 +365,7 @@ class TileMap:
     def draw_gate(
         self, tile: tuple[int, int], open_fraction: float,
         camera: Camera | None = None, layer: WorldLayer | None = None,
+        *, switch_mark: SwitchMark | None = None,
     ) -> None:
         """Draw moving doors and walls in their original doorway."""
         if self._door_art is None:
@@ -373,7 +381,7 @@ class TileMap:
         screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
         self._door_art.draw(
             screen_x, screen_y, y, horizontal=horizontal,
-            open_fraction=open_fraction, layer=layer,
+            open_fraction=open_fraction, layer=layer, switch_mark=switch_mark,
         )
 
     def _queue_wall(

@@ -9,6 +9,7 @@ from pathlib import Path
 import pico2d
 import pico2d.pico2d as sdl
 
+from switch_art import SwitchMark, draw_switch_mark
 from world_layer import WorldLayer
 
 
@@ -54,7 +55,7 @@ class DoorArt:
 
     def draw(
         self, x: float, y: float, world_y: float, *, horizontal: bool,
-        open_fraction: float, layer: WorldLayer | None,
+        open_fraction: float, layer: WorldLayer | None, switch_mark: SwitchMark | None = None,
     ) -> None:
         s = self._scale
         foreground = layer if layer is not None else WorldLayer()
@@ -72,7 +73,7 @@ class DoorArt:
             *self.THRESHOLD, axis, "none", x, y, 40 * s, 6 * s,
         )
         foreground.add(hinge_depth + min(0.0, dy), self._draw_leaf, hinge_x, hinge_y, dx, dy)
-        foreground.add(hinge_depth - s, self._draw_jamb, hinge_x, hinge_y, color)
+        foreground.add(hinge_depth - s, self._draw_jamb, hinge_x, hinge_y, color, switch_mark)
         foreground.add(latch_depth - s, self._draw_strike, latch_x, latch_y)
         if layer is None:
             foreground.draw()
@@ -124,12 +125,15 @@ class DoorArt:
         )
         sdl.SDL_RenderGeometry(sdl.renderer, self._atlas.texture, vertices, 4, QUAD_INDICES, 6)
 
-    def _draw_jamb(self, x: float, y: float, color: Color) -> None:
+    def _draw_jamb(self, x: float, y: float, color: Color, switch_mark: SwitchMark | None) -> None:
         s = self._scale
         self._atlas.clip_draw(*self.JAMB, x, y + 14 * s, 10 * s, 28 * s)
-        pico2d.draw_rectangle(
-            x - 2 * s, y + 21 * s, x + 2 * s, y + 23 * s, *color, filled=True,
-        )
+        if switch_mark is None:
+            pico2d.draw_rectangle(
+                x - 2 * s, y + 21 * s, x + 2 * s, y + 23 * s, *color, filled=True,
+            )
+        else:
+            draw_switch_mark(x, y + 22 * s, s, switch_mark, color == self.OPEN_LIGHT)
 
     def _draw_strike(self, x: float, y: float) -> None:
         s = self._scale

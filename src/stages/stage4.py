@@ -10,6 +10,7 @@ from entities.sliding_wall import SlidingWall
 from entities.toggle_switch import ToggleSwitch
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
+from switch_art import SwitchMark
 from systems.collision import AABB
 from systems.input_recorder import InputRecorder, LOGIC_FPS
 from world_layer import WorldLayer
@@ -35,6 +36,11 @@ class Stage4(Stage1):
             tile: ToggleSwitch(tile_map.interaction_bounds(tile)) for tile in toggles
         }
         self._wall_tiles = tuple(walls)
+        self._switch_marks = {}
+        if toggles:
+            for switch, gate in zip(switches, (*walls, doors[0])):
+                mark = SwitchMark.TOGGLE if switch in self.toggle_switches else SwitchMark.PRESSURE
+                self._switch_marks[switch] = self._switch_marks[gate] = mark
         self._door_motion = DoorMotion(tile_map.bounds_for_tile(doors[0]))
         self.walls = self._closed_walls()
         self.active_switches: frozenset[tuple[int, int]] = frozenset()
@@ -145,11 +151,13 @@ class Stage4(Stage1):
             door_open=self.door_open,
             door_fraction=self._door_motion.open_fraction,
             active_switches=self.active_switches,
+            switch_marks=self._switch_marks,
             camera=camera,
             layer=layer,
         )
         for tile, wall in zip(self._wall_tiles, self.walls):
-            self.tile_map.draw_gate(tile, wall.open_fraction, camera, layer)
+            self.tile_map.draw_gate(tile, wall.open_fraction, camera, layer,
+                                    switch_mark=self._switch_marks.get(tile))
 
     def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
         self._draw_map(camera, layer)
