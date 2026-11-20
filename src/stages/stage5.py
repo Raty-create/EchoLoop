@@ -53,11 +53,13 @@ class Stage5(Stage4):
             if len(self._desks) != len(self.DOCUMENTS):
                 raise ValueError("The sequence puzzle needs one desk for each document.")
 
-    def nearby_document(self, player: Player) -> ClueDocument | None:
+    def nearby_desk(self, player: Player) -> tuple[tuple[float, float], ClueDocument] | None:
+        if self.open_document is not None or self.failure_reason is not None or self.is_complete:
+            return None
         half = self.tile_map.tile_size * 0.8
         return next(
-            (document for (x, y), document in self._desks.items()
-             if player.overlaps(centered_bounds(x, y, half, half))),
+            ((position, document) for position, document in self._desks.items()
+             if player.overlaps(centered_bounds(*position, half, half))),
             None,
         )
 

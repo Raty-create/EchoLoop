@@ -665,6 +665,7 @@ class GameFlowTests(unittest.TestCase):
             main.player.move_to(x, y - 25 - main.player.SPRITE_FOOT_OFFSET)
 
         move_near((8, 15))
+        self.assertIsNone(stage.nearby_desk(main.player))
         self._key(pico2d.SDLK_f)
         self.assertIsNone(stage.open_document)
         found = []
@@ -672,8 +673,11 @@ class GameFlowTests(unittest.TestCase):
             tile, = main.stage_map._find_tiles(marker)
             move_near(tile)
             position = main.player.x, main.player.y
+            desk_position, document = stage.nearby_desk(main.player)
+            self.assertEqual(desk_position, main.stage_map.position_for_tile(tile))
             self._key(pico2d.SDLK_f)
-            self.assertIsNotNone(stage.open_document)
+            self.assertIs(stage.open_document, document)
+            self.assertIsNone(stage.nearby_desk(main.player))
             found.append(stage.open_document)
             before = stage.recorder.frame_count
             self._step(30, pico2d.SDLK_RIGHT)
@@ -681,6 +685,7 @@ class GameFlowTests(unittest.TestCase):
             self.assertEqual(stage.recorder.frame_count, before)
             self._key(pico2d.SDLK_ESCAPE)
             self.assertIsNone(stage.open_document)
+            self.assertEqual(stage.nearby_desk(main.player), (desk_position, document))
         self.assertEqual(len(set(found)), 3)
         self._step(1)
         self.assertEqual(stage.recorder.frame_count, before + 1)
