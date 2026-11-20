@@ -153,11 +153,13 @@ class PerspectiveRenderer:
 
     STRIP_HEIGHT = 12
     CELL_WIDTH = 64
+    TARGET_SCALE = 2
 
     def __init__(self) -> None:
         self._target = None
         self._mesh = None
         self._size = None
+        self._target_scale = 1
 
     def close(self) -> None:
         if self._target:
@@ -174,9 +176,14 @@ class PerspectiveRenderer:
         size = (view.viewport_width, view.viewport_height, sdl.canvas_height)
         if size != self._size:
             self.close()
-            self._target = sdl.SDL_CreateTexture(
-                renderer, sdl.SDL_PIXELFORMAT_RGBA32, sdl.SDL_TEXTUREACCESS_TARGET, *size[:2],
-            )
+            for scale in (self.TARGET_SCALE, 1):
+                self._target = sdl.SDL_CreateTexture(
+                    renderer, sdl.SDL_PIXELFORMAT_RGBA32, sdl.SDL_TEXTUREACCESS_TARGET,
+                    size[0] * scale, size[1] * scale,
+                )
+                if self._target:
+                    self._target_scale = scale
+                    break
             if not self._target:
                 return False
             sdl.SDL_SetTextureScaleMode(self._target, sdl.SDL_ScaleModeLinear)
@@ -191,6 +198,9 @@ class PerspectiveRenderer:
             return False
         try:
             sdl.SDL_RenderSetLogicalSize(renderer, 0, 0)
+            # Preserve sprite detail for the projection pass while the world
+            # and clip rectangles continue to use logical coordinates.
+            sdl.SDL_RenderSetScale(renderer, self._target_scale, self._target_scale)
             sdl.canvas_width, sdl.canvas_height = size[:2]
             draw_world(view)
         finally:
