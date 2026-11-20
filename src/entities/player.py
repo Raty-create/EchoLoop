@@ -48,7 +48,7 @@ class Player:
     IDLE_FPS = 8.0
     WALK_FPS = 60.0
     SETTLE_FPS = 30.0
-    INTERACT_FPS = 24.0
+    INTERACT_FPS = 36.0
     FALL_FPS = 30.0
     SETTLE_FRAMES = 2
     DIRECTION_ROWS = {
@@ -103,6 +103,7 @@ class Player:
         self._animation_frame = 0
         self._animation_time = 0.0
         self._animation_state = PlayerState.IDLE
+        self._press_contact_pending = False
         self._sprite_sheet: pico2d.Image | None = None
         self._shadow: pico2d.Image | None = None
 
@@ -134,12 +135,21 @@ class Player:
         return frozenset(self._pressed_keys)
 
     @property
+    def pressing_plate(self) -> bool:
+        """Whether the displayed pose is the foot-press or its recovery."""
+        return self._animation_state is PlayerState.INTERACT
+
+    @property
     def shadow_step(self) -> tuple[float, float]:
         """Foot displacement synchronized to the character's walk cycle."""
-        if self._animation_state is not PlayerState.MOVE:
+        if self.pressing_plate:
+            progress = self._animation_frame / (self.STATE_FRAME_COUNTS[PlayerState.INTERACT] - 1)
+            swing = math.sin(progress * math.pi / 2)
+        elif self._animation_state is PlayerState.MOVE:
+            frame = self._animation_frame + self._animation_time * self.WALK_FPS
+            swing = math.sin(math.tau * frame / self.STATE_FRAME_COUNTS[PlayerState.MOVE])
+        else:
             return 0.0, 0.0
-        frame = self._animation_frame + self._animation_time * self.WALK_FPS
-        swing = math.sin(math.tau * frame / self.STATE_FRAME_COUNTS[PlayerState.MOVE])
         angle = -math.pi / 2 - self.direction.value * math.tau / 8
         distance = swing * self.RENDER_SIZE / 10
         return distance * math.cos(angle), distance * math.sin(angle)
@@ -226,7 +236,7 @@ class Player:
             self.state = PlayerState.INTERACT if self.is_interacting else PlayerState.MOVE
             animation_state = PlayerState.MOVE
         elif self.is_interacting or (
-            self._animation_state is PlayerState.INTERACT and self._animation_frame > 0
+            self.pressing_plate and (self._animation_frame > 0 or self._press_contact_pending)
         ):
             self.state = PlayerState.INTERACT if self.is_interacting else PlayerState.IDLE
             animation_state = PlayerState.INTERACT
@@ -236,6 +246,7 @@ class Player:
 
         frame_count = self.STATE_FRAME_COUNTS[animation_state]
         if self._animation_state is not animation_state:
+            self._press_contact_pending = False
             if (animation_state is PlayerState.IDLE and self.SETTLE_FRAMES
                     and self._animation_state is PlayerState.MOVE):
                 # The idle row also contains a short recovery from each walk key pose.
@@ -259,10 +270,15 @@ class Player:
         self._animation_time += delta_time
         steps = int((self._animation_time + 1e-12) * fps)
         self._animation_time = max(0.0, self._animation_time - steps / fps)
-        if animation_state is PlayerState.INTERACT and not self.is_interacting:
+        if animation_state is PlayerState.INTERACT and self.is_interacting:
+            self._press_contact_pending = self._animation_frame < frame_count - 1
+        releasing = not (self.is_interacting or self._press_contact_pending)
+        if animation_state is PlayerState.INTERACT and releasing:
             self._animation_frame = max(0, self._animation_frame - steps)
         elif animation_state in (PlayerState.INTERACT, PlayerState.DEAD):
             self._animation_frame = min(frame_count - 1, self._animation_frame + steps)
+            if animation_state is PlayerState.INTERACT and self._animation_frame == frame_count - 1:
+                self._press_contact_pending = False
         else:
             self._animation_frame = (self._animation_frame + steps) % frame_count
 

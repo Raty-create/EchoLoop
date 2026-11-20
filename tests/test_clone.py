@@ -81,6 +81,18 @@ class CloneTests(unittest.TestCase):
         self.assertTrue(clone.is_interacting)
         self.assertTrue(clone.replay_finished)
 
+    @patch("entities.player.sdl.SDL_SetTextureColorMod")
+    @patch("entities.clone.pico2d.load_image")
+    def test_stationary_echo_shows_lifted_then_planted_boot(self, load_image, _tint) -> None:
+        clone = self._clone(Recording((InputFrame(frozenset(), True, False),)))
+        poses = []
+        for _ in range(24):
+            clone.update(1 / 60)
+            clone.draw()
+            poses.append(load_image.return_value.clip_composite_draw.call_args.args[0] // 32)
+        self.assertEqual(list(dict.fromkeys(poses)), [0, 4, 2])
+        self.assertEqual(poses[-1], 2)
+
     def test_removed_clone_stops_replaying(self) -> None:
         recording = Recording(
             (InputFrame(frozenset({pico2d.SDLK_RIGHT}), False, True),)

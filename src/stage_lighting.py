@@ -107,7 +107,7 @@ class StageLighting:
                 casters.append(Occluder(footprint, actor.RENDER_SIZE * 0.24))
             else:
                 casters.append(ActorShadow(x, y, actor.RENDER_SIZE / 48, actor.shadow_step,
-                                           actor.state is PlayerState.INTERACT))
+                                           actor.pressing_plate))
         moving = tuple(casters)
         self._lanterns.draw(camera, layer, moving, self._map.environment_elapsed)
         elapsed = self._map.exit_elapsed

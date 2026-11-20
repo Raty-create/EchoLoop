@@ -24,7 +24,7 @@ class ActorShadow:
     y: float
     scale: float
     step: Point
-    reaching: bool = False
+    pressing_plate: bool = False
 
     # A head with a short neck, then shoulders and a tapered coat.
     HEAD = ((-2.8, 23), (-5.6, 25), (-7.1, 29), (-6.3, 33), (-3.8, 35),
@@ -55,9 +55,8 @@ class ActorShadow:
         for side in (-1, 1):
             leg = ((side * 2.8 - 1.7, 0), (side * 2.8 + 1.7, 0),
                    (side * 2.1 + 2.15, 13), (side * 2.1 - 2.15, 13))
-            polygons.append(project(leg, self.step[0] * side, self.step[1] * side))
-        if self.reaching:
-            polygons.append(project(((4, 18), (9.5, 16), (10.5, 18), (6.0, 21))))
+            stride = 0 if self.pressing_plate and side < 0 else side
+            polygons.append(project(leg, self.step[0] * stride, self.step[1] * stride))
         return tuple(polygons)
 
 

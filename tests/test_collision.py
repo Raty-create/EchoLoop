@@ -263,7 +263,7 @@ class CollisionTests(unittest.TestCase):
         player.update(Player.SETTLE_FRAMES / Player.SETTLE_FPS)
         self.assertEqual(player._animation_frame, 0)
 
-    def test_stationary_interaction_reaches_holds_and_releases(self) -> None:
+    def test_stationary_foot_press_holds_and_releases(self) -> None:
         player = Player(200, 200, 800, 600)
         last = Player.STATE_FRAME_COUNTS[PlayerState.INTERACT] - 1
         player.apply_input(set(), True, 2.0)
@@ -275,6 +275,17 @@ class CollisionTests(unittest.TestCase):
         player.update((last - 1) / Player.INTERACT_FPS)
         player.update(1 / 60)
         self.assertEqual(player._animation_state, PlayerState.IDLE)
+
+    def test_quick_tap_finishes_the_foot_press_after_input_is_released(self) -> None:
+        player = Player(200, 200, 800, 600)
+        player.apply_input(set(), True, 1 / 60)
+        displayed = []
+        for _ in range(60):
+            player.apply_input(set(), False, 1 / 60)
+            self.assertFalse(player.is_interacting)
+            displayed.append(player._animation_frame)
+        self.assertIn(Player.STATE_FRAME_COUNTS[PlayerState.INTERACT] - 1, displayed)
+        self.assertFalse(player.pressing_plate)
 
     def test_diagonal_input_selects_diagonal_direction(self) -> None:
         player = Player(*self.stage.player_start_position(), 800, 600)

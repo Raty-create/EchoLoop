@@ -155,7 +155,13 @@ class Clone(Player):
             sheet = self._sprite_sheet
 
         row, flip = self.SPRITE_DIRECTIONS[self.direction]
-        frame = self._animation_frame if self._animation_state is PlayerState.MOVE else 0
+        if self.pressing_plate:
+            # The compact echo sheet has lifted and planted boots in poses 4 and 2.
+            frame = (0, 4, 2)[min(2, self._animation_frame // 4)]
+        elif self._animation_state is PlayerState.MOVE:
+            frame = self._animation_frame
+        else:
+            frame = 0
         ground = self._screen_ground(camera)
         self._draw_ground_shadow(ground)
         size = self.SPRITE_TILE_SIZE
