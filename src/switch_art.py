@@ -9,6 +9,7 @@ class SwitchMark(Enum):
     TOGGLE = auto()
     PRESSURE = auto()
     DIAMOND = auto()
+    RING = auto()
     TRIANGLE = auto()
     SQUARE = auto()
     SEQUENCE_GATE = auto()
@@ -25,6 +26,10 @@ _MARKS = {
     SwitchMark.PRESSURE: ((132, 223, 252), ((-3, 1, 3, 2), (-3, -2, 3, -1))),
     SwitchMark.DIAMOND: (_SEQUENCE, ((0, -3, 0, 3), (-1, -2, 1, 2),
                                      (-2, -1, 2, 1), (-3, 0, 3, 0))),
+    SwitchMark.RING: (_SEQUENCE, ((-1, 3, 1, 3), (-1, -3, 1, -3),
+                                   (-3, -1, -3, 1), (3, -1, 3, 1),
+                                   (-2, -2, -2, -2), (2, -2, 2, -2),
+                                   (-2, 2, -2, 2), (2, 2, 2, 2))),
     SwitchMark.TRIANGLE: (_SEQUENCE, ((0, 0, 0, 3), (-1, -1, 1, 1),
                                        (-2, -2, 2, -1), (-3, -3, 3, -3))),
     SwitchMark.SQUARE: (_SEQUENCE, ((-3, -3, 3, 3),)),
@@ -55,10 +60,3 @@ def draw_switch_mark(
     fill(-5, -4, 5, 4, (64, 63, 53) if active else (40, 50, 62))
     for stroke in strokes:
         fill(*stroke, accent)
-
-
-def draw_sequence_clue(
-    x: float, y: float, scale: float, before: SwitchMark, after: SwitchMark,
-) -> None:
-    for offset, mark in ((-12, before), (0, SwitchMark.SEQUENCE_GATE), (12, after)):
-        draw_switch_mark(x + offset * scale, y, scale * 0.8, mark, False)

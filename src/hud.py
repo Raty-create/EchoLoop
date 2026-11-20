@@ -9,6 +9,7 @@ from pathlib import Path
 import pico2d
 import pico2d.pico2d as sdl
 
+from clue_document import ClueDocument
 from entities.clone import CloneState
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2, Stage2Phase
@@ -99,12 +100,11 @@ class Hud:
         if isinstance(stage, Stage5) and stage.sequence is not None:
             if not stage.sequence.is_complete:
                 if stage.sequence.rejected:
-                    hint = "순서가 틀려 초기화됐습니다  ·  바닥의 화살표 단서를 확인하세요"
+                    hint = "순서가 틀려 초기화됐습니다  ·  책상 위 문서를 다시 확인하세요"
                 else:
                     entered = len(stage.sequence.entered)
                     total = len(stage.sequence_tiles)
-                    hint = (f"발판 입력 {entered}/{total}  ·  바닥 단서를 찾아 "
-                            "플레이어가 직접 Space")
+                    hint = f"발판 {entered}/{total}  ·  책상에서 F로 단서 읽기  ·  Space로 입력"
             elif not count:
                 hint = "장벽 개방  ·  건너편 압력판에서 Space를 누른 채 Enter"
             elif count == 1:
@@ -185,7 +185,10 @@ class Hud:
         )
         return red, green, blue
 
-    def draw(self, stage_number: int, stage: Stage1 | Stage2, width: int, height: int) -> None:
+    def draw(
+        self, stage_number: int, stage: Stage1 | Stage2, width: int, height: int,
+        *, document_nearby: bool = False,
+    ) -> None:
         """Draw the HUD inside the top inset."""
         base = height - self.HEIGHT
         pico2d.draw_rectangle(0, base, width, height, 13, 18, 29, filled=True)
@@ -225,8 +228,41 @@ class Hud:
         restart = self._label("restart", restart_text, self.MUTED_COLOR)
         restart_left = right - self._width(restart)
         self._draw_label(restart, restart_left, bottom_line)
-        hint = self._label("hint", status.hint, self.TEXT_COLOR)
+        hint = self._label("hint", "F  책상 위 문서 읽기" if document_nearby else status.hint,
+                           self.KEY_COLOR if document_nearby else self.TEXT_COLOR)
         self._draw_label(hint, self.PADDING, bottom_line, restart_left - 2 * self.PADDING)
+
+    def draw_document(self, document: ClueDocument, width: int, height: int) -> None:
+        if self._get_font() is None:
+            return
+        paper_width = min(width - 48, 508)
+        paper_height = 168 + 25 * len(document.lines)
+        left = (width - paper_width) // 2
+        right = left + paper_width
+        bottom = (height - paper_height) // 2
+        top = bottom + paper_height
+        ink = (47, 38, 32)
+        muted_ink = (106, 78, 63)
+        sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, pico2d.SDL_BLENDMODE_BLEND)
+        try:
+            pico2d.draw_rectangle(0, 0, width, height, 9, 11, 16, 200, filled=True)
+        finally:
+            sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, pico2d.SDL_BLENDMODE_NONE)
+        pico2d.draw_rectangle(left + 6, bottom - 7, right + 6, top - 7, 22, 17, 18, filled=True)
+        pico2d.draw_rectangle(left, bottom, right, top, 237, 222, 184, filled=True)
+        pico2d.draw_rectangle(left + 5, bottom + 5, right - 5, top - 5, 175, 150, 114)
+        text_left = left + 30
+        usable = paper_width - 60
+        self._draw_label(self._label("document_header", "연구 시설 내부 기록", muted_ink),
+                         text_left, top - 29, usable)
+        self._draw_label(self._label("document_title", document.title, ink),
+                         text_left, top - 57, usable)
+        pico2d.draw_rectangle(text_left, top - 76, right - 30, top - 75, 148, 110, 88, filled=True)
+        for index, line in enumerate(document.lines):
+            self._draw_label(self._label(f"document_line_{index}", line, ink),
+                             text_left, top - 104 - index * 25, usable)
+        self._draw_label(self._label("document_close", "F / Esc  문서 닫기", muted_ink),
+                         text_left, bottom + 28, usable)
 
     @staticmethod
     def _width(label: pico2d.Image | None) -> int:

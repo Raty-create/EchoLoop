@@ -382,6 +382,7 @@ class GameFlowTests(unittest.TestCase):
         self.assertEqual(main.stage.sequence.entered, (0,))
         self.assertFalse(main.stage.wall.is_open)
         self._step(20, pico2d.SDLK_UP)
+        self._step(1, pico2d.SDLK_SPACE)
         self._step(20, pico2d.SDLK_RIGHT)
         self._step(1, pico2d.SDLK_SPACE)
         self._step(30, pico2d.SDLK_LEFT)
@@ -407,7 +408,7 @@ class GameFlowTests(unittest.TestCase):
         self._step(20, pico2d.SDLK_DOWN)
         self._step(80, pico2d.SDLK_RIGHT)
         self._step(1)
-        self.assertEqual(len(main.stage.active_switches), 5)
+        self.assertEqual(len(main.stage.active_switches), 6)
         self.assertTrue(all(wall.is_open for wall in main.stage.walls))
         self.assertTrue(main.stage.door_open)
         self.assertFalse(main.stage.has_key)
@@ -563,7 +564,7 @@ class GameFlowTests(unittest.TestCase):
 
     def test_stage5_sequence_wrong_input_resets_and_held_space_does_not_advance(self) -> None:
         main.load_stage(5)
-        first, second, third = main.stage.sequence_tiles
+        first, second, third, fourth = main.stage.sequence_tiles
 
         def move_to(tile: tuple[int, int]) -> None:
             x, y = main.stage_map.position_for_tile(tile)
@@ -583,6 +584,10 @@ class GameFlowTests(unittest.TestCase):
         self.assertEqual(main.stage.sequence.entered, (1, 0))
         self._step(1)
         move_to(third)
+        self._step(1, pico2d.SDLK_SPACE)
+        self.assertEqual(main.stage.sequence.entered, (1, 0, 2))
+        self._step(1)
+        move_to(fourth)
         self._step(1, pico2d.SDLK_SPACE)
         self.assertEqual(main.stage.sequence.entered, ())
         self.assertFalse(main.stage.active_switches)
@@ -607,6 +612,35 @@ class GameFlowTests(unittest.TestCase):
         self.assertEqual(stage.sequence.entered, ())
         self.assertFalse(stage.active_switches)
         self.assertFalse(stage.wall.is_open)
+
+    def test_stage5_desks_open_distinct_documents_and_pause_gameplay(self) -> None:
+        main.load_stage(5)
+        stage = main.stage
+
+        def move_near(tile: tuple[int, int]) -> None:
+            x, y = main.stage_map.position_for_tile(tile)
+            main.player.move_to(x, y - 25 - main.player.SPRITE_FOOT_OFFSET)
+
+        move_near((8, 15))
+        self._key(pico2d.SDLK_f)
+        self.assertIsNone(stage.open_document)
+        found = []
+        for marker in ("?", "!", "%"):
+            tile, = main.stage_map._find_tiles(marker)
+            move_near(tile)
+            position = main.player.x, main.player.y
+            self._key(pico2d.SDLK_f)
+            self.assertIsNotNone(stage.open_document)
+            found.append(stage.open_document)
+            before = stage.recorder.frame_count
+            self._step(30, pico2d.SDLK_RIGHT)
+            self.assertEqual((main.player.x, main.player.y), position)
+            self.assertEqual(stage.recorder.frame_count, before)
+            self._key(pico2d.SDLK_ESCAPE)
+            self.assertIsNone(stage.open_document)
+        self.assertEqual(len(set(found)), 3)
+        self._step(1)
+        self.assertEqual(stage.recorder.frame_count, before + 1)
 
     @patch.object(main, "play_awakening_warning")
     def test_stage4_echo_awakening_and_failure_reset(self, play_warning) -> None:

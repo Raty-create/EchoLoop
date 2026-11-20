@@ -158,6 +158,10 @@ def handle_events() -> bool:
         if event.type not in (pico2d.SDL_KEYDOWN, pico2d.SDL_KEYUP):
             continue
         key_down = event.type == pico2d.SDL_KEYDOWN
+        if isinstance(stage, Stage5) and stage.open_document is not None:
+            if key_down and event.key in (pico2d.SDLK_f, pico2d.SDLK_ESCAPE):
+                stage.open_document = None
+            continue
         if key_down and event.key == pico2d.SDLK_ESCAPE:
             return False
         if fade_remaining is not None:
@@ -174,7 +178,13 @@ def handle_events() -> bool:
         if stage.is_complete and stage_number + 1 in STAGES:
             continue
         if key_down:
-            if event.key == pico2d.SDLK_F3:
+            if event.key == pico2d.SDLK_f and isinstance(stage, Stage5):
+                if stage.failure_reason is None and not stage.is_complete:
+                    stage.open_document = stage.nearby_document(player)
+                    if stage.open_document is not None:
+                        for key in (*player.pressed_keys, pico2d.SDLK_SPACE):
+                            player.handle_key_event(pico2d.SDL_KEYUP, key)
+            elif event.key == pico2d.SDLK_F3:
                 show_hitboxes = not show_hitboxes
             elif event.key == pico2d.SDLK_q:
                 stage.vision_enabled = not stage.vision_enabled
@@ -206,6 +216,8 @@ def update(delta_time: float) -> None:
                 fade_remaining = None
         return
     if title_screen is not None:
+        return
+    if isinstance(stage, Stage5) and stage.open_document is not None:
         return
     if stage.is_complete:
         stage_map.update_exit(True, delta_time)
@@ -302,7 +314,12 @@ def render() -> None:
                 draw_hitboxes(stage, player, camera)
         finally:
             pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, None)
-        hud.draw(stage_number, stage, camera.viewport_width, camera.viewport_height)
+        width, height = camera.viewport_width, camera.viewport_height
+        document_nearby = (isinstance(stage, Stage5) and not stage.is_complete
+                           and stage.failure_reason is None and stage.nearby_document(player) is not None)
+        hud.draw(stage_number, stage, width, height, document_nearby=document_nearby)
+        if isinstance(stage, Stage5) and stage.open_document is not None:
+            hud.draw_document(stage.open_document, width, height)
     if fade_remaining is not None:
         draw_scene_fade(fade_remaining)
     pico2d.update_canvas()
