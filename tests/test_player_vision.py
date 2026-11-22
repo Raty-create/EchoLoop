@@ -48,6 +48,19 @@ class PlayerVisionTests(unittest.TestCase):
         self.assertIn(0, shades)
         self.assertGreaterEqual(len(shades - {0, 255}), 3)
 
+    def test_straight_sight_edge_uses_an_inward_hermite_ramp(self) -> None:
+        vision = self.vision
+        edge = vision._width // 2
+        row = vision._height // 2
+        vision._seen = vision._visible = [(1 << edge) - 1] * vision._height
+        vision._update_shading()
+        vision._advance_fades(255)
+        edge_index = (row * vision._width + edge) * 4 + 3
+
+        self.assertEqual(vision._pixels[edge_index], 255)
+        alphas = [vision._pixels[edge_index - 4 * step] for step in range(1, 6)]
+        self.assertEqual(alphas, [244, 174, 81, 11, 0])
+
     def test_retracting_wall_reveals_passage_without_moving_the_player(self) -> None:
         tile_map = TileMap([
             "#########",

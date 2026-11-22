@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import math
 import re
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 import pico2d
@@ -20,7 +21,9 @@ if TYPE_CHECKING:
 
 
 class PlayerVision:
-    SAMPLE_SIZE = 4
+    SAMPLE_SIZE = 3
+    VISIBLE_FEATHER = 12
+    MEMORY_FEATHER = 8
     RANGE = 290
     MEMORY_ALPHA = 158
     WALL_FACE_WIDTH = 24
@@ -57,7 +60,7 @@ class PlayerVision:
         self._origin: tuple[int, int, bool, tuple[AABB, ...]] | None = None
         self._pixels = bytearray((*self.FOG_COLOR, 255)) * (self._width * self._height)
         self._buffer = (ctypes.c_ubyte * len(self._pixels)).from_buffer(self._pixels)
-        self._fading: dict[int, int] = {}
+        self._fading: dict[tuple[int, int], int] = {}
         self._texture: pico2d.Image | None = None
         self._dirty = True
 
@@ -115,11 +118,34 @@ class PlayerVision:
             self._update_mask(column, row, door_open, bounds)
 
         step = 255 if delta_time == 0 else max(1, round(255 * delta_time / self.FADE_SECONDS))
-        for index, target in tuple(self._fading.items()):
-            alpha = self._pixels[index]
-            self._pixels[index] = max(alpha - step, target) if alpha > target else min(alpha + step, target)
-            if self._pixels[index] == target:
-                del self._fading[index]
+        self._advance_fades(step)
+
+    @staticmethod
+    @lru_cache(maxsize=64)
+    def _fade_table(step: int, target: int) -> bytes:
+        return bytes(max(alpha - step, target) if alpha > target else min(alpha + step, target)
+                     for alpha in range(256))
+
+    def _advance_fades(self, step: int) -> None:
+        # Apply the same fade to a run of alpha bytes in one slice operation.
+        for (row, target), remaining in tuple(self._fading.items()):
+            pending = 0
+            while remaining:
+                column = (remaining & -remaining).bit_length() - 1
+                shifted = remaining >> column
+                length = (shifted ^ (shifted + 1)).bit_length() - 1
+                run = ((1 << length) - 1) << column
+                remaining ^= run
+                start = (row * self._width + column) * 4 + 3
+                region = slice(start, start + length * 4, 4)
+                alpha = self._pixels[region].translate(self._fade_table(step, target))
+                self._pixels[region] = alpha
+                if alpha.count(target) != length:
+                    pending |= run
+            if pending:
+                self._fading[row, target] = pending
+            else:
+                del self._fading[row, target]
             self._dirty = True
 
     def _update_mask(self, column: int, row: int, door_open: bool, barriers: tuple[AABB, ...]) -> None:
@@ -153,13 +179,13 @@ class PlayerVision:
         if moving:
             wall_rows = [fixed | movable for fixed, movable in zip(wall_rows, self._solid_rows(moving))]
         for _ in range(round(self._wall_face_width * self._sx)):
-            previous = visible
-            visible = []
-            for sample_row, bits in enumerate(previous):
-                adjacent = previous[sample_row - 1] if sample_row else 0
-                if sample_row + 1 < self._height:
-                    adjacent |= previous[sample_row + 1]
-                visible.append(bits | (wall_rows[sample_row] & (adjacent | bits << 1 | bits >> 1)))
+            expanded = [
+                bits | (wall & (above | below | bits << 1 | bits >> 1))
+                for wall, above, bits, below in zip(wall_rows, [0] + visible, visible, visible[1:] + [0])
+            ]
+            if expanded == visible:
+                break
+            visible = expanded
         self._seen = [seen | current for seen, current in zip(self._seen, visible)]
         self._visible = visible
         self._update_shading()
@@ -174,34 +200,46 @@ class PlayerVision:
         ] + [0]
 
     def _update_shading(self) -> None:
-        # Feather inward so unobserved pixels never become visible through a wall.
-        memory_inner = self._inset(self._seen)
-        visible_inner = self._inset(self._visible)
-        visible_middle = self._inset(visible_inner)
-        layers = (
-            (218, self._seen),
-            (184, memory_inner),
-            (self.MEMORY_ALPHA, self._inset(memory_inner)),
-            (172, [visible & ~inner for visible, inner in zip(self._visible, memory_inner)]),
-            (124, [visible & inner for visible, inner in zip(self._visible, memory_inner)]),
-            (78, visible_inner),
-            (31, visible_middle),
-            (0, self._inset(visible_middle)),
-        )
+        # Contract each mask so the alpha ramp stays inside the revealed area.
+        layers = tuple(sorted(
+            self._feather(self._seen, self.MEMORY_FEATHER, self.MEMORY_ALPHA)
+            + self._feather(self._visible, self.VISIBLE_FEATHER, 0),
+            key=lambda layer: -layer[0],
+        ))
         previous = self._shade_layers or tuple((alpha, [0] * self._height) for alpha, _ in layers)
         for row in range(self._height):
             changed = 0
             for (_, old), (_, new) in zip(previous, layers):
                 changed |= old[row] ^ new[row]
-            while changed:
-                bit = changed & -changed
-                index = (row * self._width + bit.bit_length() - 1) * 4 + 3
-                for alpha, mask in reversed(layers):
-                    if mask[row] & bit:
-                        self._fading[index] = alpha
-                        break
-                changed ^= bit
+            if not changed:
+                continue
+            unassigned = changed
+            targets: dict[int, int] = {}
+            for alpha, mask in reversed(layers):
+                # The clearest layer wins where current sight overlaps memory.
+                affected = unassigned & mask[row]
+                unassigned ^= affected
+                targets[alpha] = targets.get(alpha, 0) | affected
+            for alpha, affected in targets.items():
+                key = row, alpha
+                pending = (self._fading.get(key, 0) & ~changed) | affected
+                if pending:
+                    self._fading[key] = pending
+                else:
+                    self._fading.pop(key, None)
         self._shade_layers = layers
+
+    def _feather(self, rows: list[int], width: int, inner_alpha: int) -> list[tuple[int, list[int]]]:
+        """Sample cubic Hermite interpolation at each band's center."""
+        bands = math.ceil(width * self._sx)
+        layers = []
+        for band in range(bands):
+            t = (band + 0.5) / bands
+            weight = t * t * (3 - 2 * t)
+            layers.append((round(255 + (inner_alpha - 255) * weight), rows))
+            rows = self._inset(rows)
+        layers.append((inner_alpha, rows))
+        return layers
 
     def draw(self, camera: Camera) -> None:
         if self._texture is None:
