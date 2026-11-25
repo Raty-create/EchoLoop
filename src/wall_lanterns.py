@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 LANTERN_ATLAS_PATH = Path(__file__).parents[1] / "assets" / "lab_wall_lanterns.png"
 # Authored mounts use the text map's top-left coordinates.
 LANTERN_TILES = {
-    1: ((5, 0), (19, 0), (8, 4), (12, 4), (8, 8), (12, 8), (24, 11), (26, 11),
+    1: ((5, 0), (19, 0), (8, 4), (12, 4), (8, 8), (12, 8), (26, 11),
         (3, 16), (6, 16), (21, 19), (25, 19)),
     2: ((6, 0), (24, 0), (4, 4), (9, 4), (3, 8), (9, 8), (21, 8), (24, 11),
         (26, 11), (20, 16), (25, 16), (7, 19)),

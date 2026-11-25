@@ -11,6 +11,7 @@ import pico2d.pico2d as sdl
 
 from clue_document import ClueDocument
 from entities.clone import CloneState
+from stages.drainage import DrainageStage
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2, Stage2Phase
 from stages.stage3 import Stage3
@@ -59,6 +60,9 @@ class Hud:
                 f"스테이지 {stage_number + 1}로 이동합니다"
             )
             return HudStatus(f"{title} CLEAR", hint, cls.CLEAR_COLOR)
+        if isinstance(stage, DrainageStage):
+            room = stage.MACHINE_NAMES[stage.view_index] if stage.observing else "배수 실험실"
+            return HudStatus(f"{title}  ·  {room}", stage.guidance, cls.TITLE_COLOR)
         if isinstance(stage, Stage3):
             return cls._stage3_status(title, stage)
         if isinstance(stage, Stage4):
@@ -206,6 +210,10 @@ class Hud:
 
         key_text = "열쇠 획득" if stage.has_key else "열쇠 필요"
         key_color = self.KEY_COLOR if stage.has_key else self.MUTED_COLOR
+        if isinstance(stage, DrainageStage):
+            key_text = "접점 일치" if stage.observing and stage.aligned else (
+                "배수 완료" if stage.drained else "수로 침수"
+            )
         key = self._label("key", key_text, key_color)
         key_left = right - self._width(key)
         self._draw_label(key, key_left, top_line)

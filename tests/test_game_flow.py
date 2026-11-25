@@ -209,7 +209,7 @@ class GameFlowTests(unittest.TestCase):
         self.assertFalse(main.stage.is_complete)
         self.assertEqual(tile_map.exit_elapsed, 0)
 
-        main.stage.has_key = True
+        main.stage.ride_time = main.stage.RIDE_SECONDS - 1 / 120
         self._step(1)
         self.assertTrue(main.stage.is_complete)
         self.assertFalse(tile_map.exit_animation_finished)
@@ -222,6 +222,36 @@ class GameFlowTests(unittest.TestCase):
         self.assertTrue(tile_map.exit_animation_finished)
         self.assertEqual(main.fade_target, 2)
         self.assertEqual(main.fade_remaining, main.SCENE_FADE_OUT_SECONDS)
+
+    def test_stage1_observation_without_cart_does_not_connect(self) -> None:
+        stage = main.stage
+        self._step(50, pico2d.SDLK_RIGHT)
+        self._key(pico2d.SDLK_f)
+        self.assertTrue(stage.observing)
+        position = main.player.x, main.player.y
+        self._key(pico2d.SDLK_RIGHT)
+        self._step(20)
+        self._key(pico2d.SDLK_f)
+        self.assertTrue(stage.observing)
+        self.assertFalse(stage.aligned)
+        self.assertIsNone(stage.connection)
+        self.assertEqual((main.player.x, main.player.y), position)
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertFalse(stage.observing)
+        self.assertFalse(stage.exit_unlocked)
+
+    def test_stage1_cart_can_be_recovered_from_the_flooded_end(self) -> None:
+        stage = main.stage
+        original_x = stage.cart_x
+        self._step(11, pico2d.SDLK_UP)
+        self._step(100, pico2d.SDLK_RIGHT)
+        self.assertGreater(stage.cart_x, original_x)
+        self.assertLess(stage.cart_x, stage.canal_x[0])
+        self._step(11, pico2d.SDLK_DOWN)
+        self._step(14, pico2d.SDLK_RIGHT)
+        self._step(11, pico2d.SDLK_UP)
+        self._step(23, pico2d.SDLK_LEFT)
+        self.assertTrue(stage.at_dock(0))
 
     def test_stage1_raised_room_fades_only_nearby_foreground_walls(self) -> None:
         tile_map = main.stage_map
@@ -429,9 +459,39 @@ class GameFlowTests(unittest.TestCase):
 
     @patch.object(main, "play_awakening_warning")
     def test_continuous_play_from_stage1_to_stage6_clear(self, play_warning) -> None:
-        self._step(5, pico2d.SDLK_DOWN)
-        self._step(50, pico2d.SDLK_LEFT)
-        self._step(210, pico2d.SDLK_RIGHT)
+        self._step(38, pico2d.SDLK_RIGHT)
+        self._step(11, pico2d.SDLK_UP)
+        self._step(22, pico2d.SDLK_LEFT)
+        self.assertTrue(main.stage.at_dock(0))
+        self._step(11, pico2d.SDLK_DOWN)
+        self._step(34, pico2d.SDLK_RIGHT)
+        self._key(pico2d.SDLK_f)
+        self.assertTrue(main.stage.observing)
+        self.assertTrue(main.stage.aligned)
+        self._key(pico2d.SDLK_f)
+        self.assertEqual(main.stage.connection, 0)
+        self._step(70, pico2d.SDLK_LEFT)
+        self._key(pico2d.SDLK_f)
+        self._step(61)
+        self.assertTrue(main.stage.drained)
+        self._step(22, pico2d.SDLK_RIGHT)
+        self._step(11, pico2d.SDLK_UP)
+        self._step(92, pico2d.SDLK_RIGHT)
+        self.assertTrue(main.stage.at_dock(1))
+        self._step(11, pico2d.SDLK_DOWN)
+        self._step(44, pico2d.SDLK_LEFT)
+        self._key(pico2d.SDLK_f)
+        self._key(pico2d.SDLK_RIGHT)
+        self._step(20)
+        self.assertTrue(main.stage.aligned)
+        self._key(pico2d.SDLK_f)
+        self.assertEqual(main.stage.connection, 1)
+        self._step(100, pico2d.SDLK_RIGHT)
+        self._key(pico2d.SDLK_f)
+        self._step(60)
+        self.assertTrue(main.stage.is_complete)
+        for _ in range(16):
+            main.update(1 / 60)
         self._verify_stage_transition(2)
 
         self._step(30, pico2d.SDLK_RIGHT)

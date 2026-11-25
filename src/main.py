@@ -11,6 +11,7 @@ import pico2d.pico2d as pico2d_backend
 
 from camera import Camera
 from clue_document import draw_clue_prompt
+from drainage_art import draw_observation
 from entities.clone import CloneState
 from entities.player import Player
 from hitbox_overlay import draw_hitboxes
@@ -18,6 +19,7 @@ from hud import Hud
 from lab_art import WALL_LANDMARKS
 from perspective import PerspectiveRenderer, PerspectiveView
 from stage_lighting import StageLighting
+from stages.drainage import DrainageStage
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
 from stages.stage3 import Stage3
@@ -39,7 +41,7 @@ STAGE_FADE_IN_SECONDS = 0.40
 
 STAGES_PATH = Path(__file__).parent / "stages"
 STAGES = {
-    1: (Stage1, "test_map.txt", (255, 236, 202)),
+    1: (DrainageStage, "stage1_map.txt", (255, 236, 202)),
     2: (Stage2, "stage2_map.txt", (225, 200, 243)),
     3: (Stage3, "stage3_map.txt", (189, 240, 248)),
     4: (Stage4, "stage4_map.txt", (242, 238, 181)),
@@ -48,12 +50,12 @@ STAGES = {
 }
 WARNING_SOUND_PATH = STAGES_PATH.parents[1] / "assets" / "awakening_warning.wav"
 warning_sound: pico2d.Wav | None = None
-stage_map = TileMap.from_file(STAGES_PATH / "test_map.txt", TILE_SIZE, TileMap.LAB_TILESET_PATH)
+stage_map = TileMap.from_file(STAGES_PATH / STAGES[1][1], TILE_SIZE, TileMap.LAB_TILESET_PATH)
 stage_map.environment_tint = STAGES[1][2]
 stage_map.wall_landmarks = WALL_LANDMARKS[1]
 stage_map.zone_style = 0
 stage_lighting = StageLighting(1, stage_map)
-stage: Stage1 | Stage2 = Stage1(stage_map)
+stage: Stage1 | Stage2 = DrainageStage(stage_map)
 stage_number = 1
 title_screen: TitleScreen | None = None
 fade_remaining: float | None = None
@@ -65,7 +67,7 @@ perspective_renderer = PerspectiveRenderer()
 
 def intersects_solid(bounds: AABB) -> bool:
     """Use the active stage's door state for player collision."""
-    if isinstance(stage, Stage4):
+    if isinstance(stage, (Stage4, DrainageStage)):
         return stage.intersects_solid(bounds)
     return stage_map.intersects_solid(bounds, getattr(stage, "door_open", False))
 
@@ -76,6 +78,7 @@ def spawn_player() -> Player:
         stage_map.width * TILE_SIZE,
         stage_map.height * TILE_SIZE,
         intersects_solid,
+        push_obstacle=stage.push_cart if isinstance(stage, DrainageStage) else None,
     )
 
 
@@ -161,6 +164,17 @@ def handle_events() -> bool:
         if event.type not in (pico2d.SDL_KEYDOWN, pico2d.SDL_KEYUP):
             continue
         key_down = event.type == pico2d.SDL_KEYDOWN
+        if isinstance(stage, DrainageStage) and stage.observing:
+            if key_down and not getattr(event, "repeat", False):
+                if event.key == pico2d.SDLK_ESCAPE:
+                    stage.observing = False
+                elif event.key in (pico2d.SDLK_LEFT, pico2d.SDLK_RIGHT):
+                    stage.view_index = int(event.key == pico2d.SDLK_RIGHT)
+                elif event.key == pico2d.SDLK_f:
+                    stage.confirm_connection()
+                elif event.key == pico2d.SDLK_r:
+                    restart_stage()
+            continue
         if isinstance(stage, Stage5) and stage.open_document is not None:
             if key_down and event.key in (pico2d.SDLK_f, pico2d.SDLK_ESCAPE):
                 stage.open_document = None
@@ -181,7 +195,13 @@ def handle_events() -> bool:
         if stage.is_complete and stage_number + 1 in STAGES:
             continue
         if key_down:
-            if event.key == pico2d.SDLK_f and isinstance(stage, Stage5):
+            if event.key == pico2d.SDLK_f and isinstance(stage, DrainageStage):
+                if not getattr(event, "repeat", False):
+                    stage.interact(player)
+                    if stage.observing or stage.ride_time is not None:
+                        for key in (*player.pressed_keys, pico2d.SDLK_SPACE):
+                            player.handle_key_event(pico2d.SDL_KEYUP, key)
+            elif event.key == pico2d.SDLK_f and isinstance(stage, Stage5):
                 desk = stage.nearby_desk(player)
                 if desk is not None:
                     _, stage.open_document = desk
@@ -224,6 +244,9 @@ def update(delta_time: float) -> None:
         return
     if isinstance(stage, Stage5) and stage.open_document is not None:
         return
+    if isinstance(stage, DrainageStage) and stage.observing:
+        stage.step_observation(delta_time)
+        return
     if stage.is_complete:
         stage_map.update_exit(True, delta_time)
         _focus_exit(delta_time)
@@ -239,7 +262,8 @@ def update(delta_time: float) -> None:
         return
 
     previous_position = player.x, player.y
-    player.update(delta_time)
+    if not isinstance(stage, DrainageStage) or stage.ride_time is None:
+        player.update(delta_time)
     if isinstance(stage, (Stage2, Stage3, Stage4)):
         stage.record_frame(
             player.pressed_keys,
@@ -299,7 +323,12 @@ def _draw_playfield(view: Camera, clue_position: tuple[float, float] | None = No
             pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, view.world_clip())
         layer = WorldLayer()
         stage.draw(view, layer)
-        layer.actor(player, view)
+        if isinstance(stage, DrainageStage) and stage.ride_time is not None:
+            layer.actors.append(player)
+            layer.add(player.y + player.SPRITE_FOOT_OFFSET - 1,
+                      lambda: player.draw(view, elevation=stage.lift_height + 5))
+        else:
+            layer.actor(player, view)
         stage_lighting.draw_point_lights(view, layer)
         layer.draw()
         active_switches = ()
@@ -307,7 +336,8 @@ def _draw_playfield(view: Camera, clue_position: tuple[float, float] | None = No
             active_switches = stage.active_switches
         elif isinstance(stage, (Stage2, Stage3)) and stage.switch_active:
             active_switches = (stage.switch_position,)
-        stage_lighting.draw(view, key_visible=not stage.has_key, active_switches=active_switches)
+        stage_lighting.draw(view, key_visible=not isinstance(stage, DrainageStage) and not stage.has_key,
+                            active_switches=active_switches)
         stage.draw_visibility(view)
         if show_hitboxes:
             draw_hitboxes(stage, player, view)
@@ -323,10 +353,16 @@ def render() -> None:
     pico2d.clear_canvas()
     if title_screen is not None:
         title_screen.draw(camera.viewport_width, camera.viewport_height)
+    elif isinstance(stage, DrainageStage) and stage.observing:
+        width, height = camera.viewport_width, camera.viewport_height
+        draw_observation(stage, width, camera.playfield_height)
+        hud.draw(stage_number, stage, width, height)
     else:
         nearby_desk = (stage.nearby_desk(player)
                        if isinstance(stage, Stage5) and fade_remaining is None else None)
         clue_position = nearby_desk[0] if nearby_desk is not None else None
+        if isinstance(stage, DrainageStage) and fade_remaining is None:
+            clue_position = stage.interaction_position(player)
         projected = (perspective_enabled
                      and perspective_renderer.draw(
                          camera, lambda view: _draw_playfield(view, clue_position),
