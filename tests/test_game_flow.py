@@ -1,7 +1,5 @@
 import sys
 import unittest
-from collections import deque
-from itertools import groupby
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -15,7 +13,6 @@ from entities.clone import Clone, CloneState
 from entities.player import PlayerState
 from hud import Hud
 from perspective import PerspectiveView
-from stages.maintenance import MaintenanceSector
 from systems.input_recorder import InputFrame, Recording
 from title_screen import TitleScreen
 from wall_lanterns import LANTERN_TILES, mounted_lantern_tiles
@@ -23,8 +20,6 @@ from world_layer import WorldLayer
 
 
 class GameFlowTests(unittest.TestCase):
-    MAINTENANCE_SOLUTIONS = ("21K", "212K", "2K132", "2131K2", "324312K", "142K5213")
-
     def setUp(self) -> None:
         main.load_stage(1)
 
@@ -110,8 +105,6 @@ class GameFlowTests(unittest.TestCase):
             self._key(key, pico2d.SDL_KEYUP)
 
     def _verify_stage_transition(self, next_stage: int) -> None:
-        if main.fade_to_maintenance:
-            self._clear_maintenance()
         outgoing_stage = main.stage
         self.assertEqual(main.fade_target, next_stage)
 
@@ -129,71 +122,6 @@ class GameFlowTests(unittest.TestCase):
         self.assertIsNotNone(main.fade_remaining)
         main.update(1 / 60)
         self.assertIsNone(main.fade_remaining)
-
-    def _clear_maintenance(self) -> None:
-        number = main.stage_number
-        self.assertEqual(main.fade_target, number)
-        self.assertTrue(main.fade_to_maintenance)
-        while main.fade_remaining is not None:
-            main.update(1 / 60)
-        self.assertEqual(main.stage_number, number)
-        self.assertIsInstance(main.stage, MaintenanceSector)
-
-        stage = main.stage
-        tile_map = stage.tile_map
-        had_vision = stage.vision_enabled
-        stage.vision_enabled = False
-        current = tile_map.player_start
-        self._step(1, pico2d.SDLK_UP)  # Center the player's feet in the spawn tile.
-        for marker in self.MAINTENANCE_SOLUTIONS[number - 1]:
-            destination, = tile_map._find_tiles(marker)
-            self._walk_tiles(current, destination)
-            current = destination
-            if marker == "K":
-                self.assertTrue(stage.has_key)
-            else:
-                prior_power = stage.power
-                self._step(1, pico2d.SDLK_SPACE)
-                self.assertEqual(prior_power ^ stage.power, 1 << (int(marker) - 1))
-
-        column, row = tile_map.exit_position
-        self._walk_tiles(current, (column, row + 1))
-        stage.vision_enabled = had_vision
-        self._step(18)
-        self._step(15, pico2d.SDLK_UP)
-        self.assertTrue(stage.is_complete)
-
-    def _walk_tiles(self, start: tuple[int, int], goal: tuple[int, int]) -> None:
-        directions = ((0, -1, pico2d.SDLK_UP), (0, 1, pico2d.SDLK_DOWN),
-                      (-1, 0, pico2d.SDLK_LEFT), (1, 0, pico2d.SDLK_RIGHT))
-        tile_map = main.stage_map
-        offset = main.player.SPRITE_FOOT_OFFSET
-        queue = deque([start])
-        visited = {start: None}
-        while queue and goal not in visited:
-            column, row = current = queue.popleft()
-            x, y = tile_map.position_for_tile(current)
-            for dx, dy, key in directions:
-                neighbor = column + dx, row + dy
-                if neighbor in visited or neighbor == tile_map.exit_position:
-                    continue
-                if any(main.intersects_solid(main.player._collision_bounds(
-                    x + dx * distance, y - dy * distance - offset,
-                )) for distance in (tile_map.tile_size / 2, tile_map.tile_size)):
-                    continue
-                visited[neighbor] = (current, key)
-                queue.append(neighbor)
-        self.assertIn(goal, visited)
-        path = []
-        cursor = goal
-        while cursor != start:
-            cursor, key = visited[cursor]
-            path.append(key)
-        frames = round(tile_map.tile_size / main.player.SPEED * main.LOGIC_FPS)
-        for key, run in groupby(reversed(path)):
-            self._step(frames * sum(1 for _ in run), key)
-        x, y = tile_map.position_for_tile(goal)
-        self.assertEqual((main.player.x, main.player.y + offset), (x, y))
 
     def _enter_exit(self) -> None:
         if main.stage.is_complete:
@@ -306,8 +234,7 @@ class GameFlowTests(unittest.TestCase):
         self._step(1)
         self._key(pico2d.SDLK_UP, pico2d.SDL_KEYUP)
         self.assertTrue(main.stage.is_complete)
-        self.assertEqual(main.fade_target, 1)
-        self.assertTrue(main.fade_to_maintenance)
+        self.assertEqual(main.fade_target, 2)
         self.assertEqual(main.fade_remaining, main.SCENE_FADE_OUT_SECONDS)
 
     def test_open_exit_requires_the_whole_actor_width_between_the_jambs(self) -> None:
@@ -707,7 +634,6 @@ class GameFlowTests(unittest.TestCase):
         self._step(20, pico2d.SDLK_RIGHT)
         self._enter_exit()
         self.assertTrue(main.stage.is_complete)
-        self._clear_maintenance()
         self.assertEqual(Hud.status(6, main.stage).title, "STAGE 6 CLEAR")
         self.assertIn("연구소 탈출 성공", Hud.status(6, main.stage).hint)
         self.assertIsNone(main.fade_remaining)

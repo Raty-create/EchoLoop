@@ -30,9 +30,7 @@ class PlayerVision:
     FADE_SECONDS = 0.23
     FOG_COLOR = (8, 14, 23)
 
-    def __init__(
-        self, tile_map: TileMap, *, extra_controls: tuple[tuple[int, int], ...] = (),
-    ) -> None:
+    def __init__(self, tile_map: TileMap) -> None:
         self._map = tile_map
         self._world_width = tile_map.width * tile_map.tile_size
         self._world_height = tile_map.height * tile_map.tile_size
@@ -53,7 +51,7 @@ class PlayerVision:
                 *tile_map.SWITCH_TILES, tile_map.DOOR, tile_map.SLIDING_WALL,
             )
             for tile in tile_map._find_tiles(marker)
-        ) + extra_controls
+        )
         self._wall_rows = self._solid_rows(self._walls)
         self._closed_rows = self._solid_rows(self._closed)
         self._visible = [0] * self._height

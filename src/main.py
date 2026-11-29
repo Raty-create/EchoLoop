@@ -18,7 +18,6 @@ from hud import Hud
 from lab_art import WALL_LANDMARKS
 from perspective import PerspectiveRenderer, PerspectiveView
 from stage_lighting import StageLighting
-from stages.maintenance import MaintenanceSector
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
 from stages.stage3 import Stage3
@@ -59,7 +58,6 @@ stage_number = 1
 title_screen: TitleScreen | None = None
 fade_remaining: float | None = None
 fade_target: int | None = None
-fade_to_maintenance = False
 show_hitboxes = False
 perspective_enabled = True
 perspective_renderer = PerspectiveRenderer()
@@ -67,7 +65,7 @@ perspective_renderer = PerspectiveRenderer()
 
 def intersects_solid(bounds: AABB) -> bool:
     """Use the active stage's door state for player collision."""
-    if isinstance(stage, (Stage4, MaintenanceSector)):
+    if isinstance(stage, Stage4):
         return stage.intersects_solid(bounds)
     return stage_map.intersects_solid(bounds, getattr(stage, "door_open", False))
 
@@ -94,21 +92,15 @@ camera.follow(player.x, player.y)
 hud = Hud()
 
 
-def load_stage(number: int, *, maintenance: bool = False) -> None:
+def load_stage(number: int) -> None:
     """Load a fresh stage and size the camera to its world."""
     global player, stage, stage_map, stage_lighting, stage_number, title_screen, fade_remaining, fade_target
-    global fade_to_maintenance
     stage_type, map_name, tint = STAGES[number]
-    if maintenance:
-        stage_type, map_name = MaintenanceSector, f"maintenance{number}_map.txt"
     stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE, TileMap.LAB_TILESET_PATH)
     stage_map.environment_tint = tint
-    stage_map.wall_landmarks = () if maintenance else WALL_LANDMARKS[number]
+    stage_map.wall_landmarks = WALL_LANDMARKS[number]
     stage_map.zone_style = number - 1
-    lantern_tiles = None
-    if maintenance:
-        lantern_tiles = tuple((column, row - 1) for column, row in stage_map._find_tiles(MaintenanceSector.LANTERN))
-    stage_lighting = StageLighting(number, stage_map, lantern_tiles=lantern_tiles)
+    stage_lighting = StageLighting(number, stage_map)
     vision_enabled = stage.vision_enabled
     stage = stage_type(stage_map)
     stage.vision_enabled = vision_enabled
@@ -121,7 +113,6 @@ def load_stage(number: int, *, maintenance: bool = False) -> None:
     title_screen = None
     fade_remaining = None
     fade_target = None
-    fade_to_maintenance = False
 
 
 def restart_stage() -> None:
@@ -154,12 +145,11 @@ def logical_viewport_for_display(display_width: int, display_height: int) -> tup
     return round(VIRTUAL_HEIGHT * display_width / display_height), VIRTUAL_HEIGHT
 
 
-def begin_stage_fade(number: int, *, maintenance: bool = False) -> None:
+def begin_stage_fade(number: int) -> None:
     """Fade out the current scene before loading the requested stage."""
-    global fade_remaining, fade_target, fade_to_maintenance
+    global fade_remaining, fade_target
     fade_remaining = SCENE_FADE_OUT_SECONDS
     fade_target = number
-    fade_to_maintenance = maintenance
 
 
 def handle_events() -> bool:
@@ -188,7 +178,7 @@ def handle_events() -> bool:
             if target in STAGES:
                 begin_stage_fade(target)
             continue
-        if stage.is_complete:
+        if stage.is_complete and stage_number + 1 in STAGES:
             continue
         if key_down:
             if event.key == pico2d.SDLK_f and isinstance(stage, Stage5):
@@ -225,7 +215,7 @@ def update(delta_time: float) -> None:
         fade_remaining -= delta_time
         if fade_remaining <= 1e-9:
             if fade_target is not None:
-                load_stage(fade_target, maintenance=fade_to_maintenance)
+                load_stage(fade_target)
                 fade_remaining = STAGE_FADE_IN_SECONDS
             else:
                 fade_remaining = None
@@ -280,12 +270,9 @@ def _focus_exit(delta_time: float) -> None:
 
 
 def _begin_next_stage_when_exit_opens() -> None:
-    if not (stage.is_complete and stage_map.exit_animation_finished):
-        return
-    if not isinstance(stage, MaintenanceSector):
-        begin_stage_fade(stage_number, maintenance=True)
-    elif stage_number + 1 in STAGES:
-        begin_stage_fade(stage_number + 1)
+    next_stage = stage_number + 1
+    if stage.is_complete and stage_map.exit_animation_finished and next_stage in STAGES:
+        begin_stage_fade(next_stage)
 
 
 def play_awakening_warning() -> None:
@@ -318,8 +305,6 @@ def _draw_playfield(view: Camera, clue_position: tuple[float, float] | None = No
         active_switches = ()
         if isinstance(stage, Stage4):
             active_switches = stage.active_switches
-        elif isinstance(stage, MaintenanceSector):
-            active_switches = tuple(tile for tile, (_, switch) in stage.controls.items() if switch.is_on)
         elif isinstance(stage, (Stage2, Stage3)) and stage.switch_active:
             active_switches = (stage.switch_position,)
         stage_lighting.draw(view, key_visible=not stage.has_key, active_switches=active_switches)
