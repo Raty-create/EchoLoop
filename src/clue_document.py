@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 import pico2d
+from interaction_prompt import draw_f_keycap
 from lab_depth import LabDepthRoom, LabModel
 from perspective import PerspectiveView
 
@@ -51,14 +52,7 @@ def draw_clue_prompt(
 ) -> None:
     """Put a high-contrast keycap beside the paper on a nearby desk."""
     if view is None:
-        x, y = round(desk_x + 20), round(desk_y + 9)
+        x, y = desk_x + 20, desk_y + 9
     else:
-        px, py = view.raised_point(desk_x + 19 * scale, desk_y, 22 * scale * LabDepthRoom.Z_SCALE)
-        x, y = round(px), round(py)
-    pico2d.draw_rectangle(x - 10, y - 11, x + 10, y + 9, 25, 25, 33, filled=True)
-    pico2d.draw_rectangle(x - 8, y - 8, x + 8, y + 8, 247, 228, 178, filled=True)
-    pico2d.draw_rectangle(x - 7, y - 7, x + 7, y - 6, 178, 137, 93, filled=True)
-    ink = (46, 36, 37)
-    pico2d.draw_rectangle(x - 3, y - 4, x - 2, y + 5, *ink, filled=True)
-    pico2d.draw_rectangle(x - 2, y + 4, x + 4, y + 5, *ink, filled=True)
-    pico2d.draw_rectangle(x - 2, y, x + 2, y + 1, *ink, filled=True)
+        x, y = view.raised_point(desk_x + 19 * scale, desk_y, 22 * scale * LabDepthRoom.Z_SCALE)
+    draw_f_keycap(x, y)

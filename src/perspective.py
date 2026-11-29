@@ -170,10 +170,10 @@ class PerspectiveRenderer:
             sdl.SDL_DestroyTexture(self._target)
         self._target = self._mesh = self._size = None
 
-    def draw(self, camera: Camera, draw_world: Callable[[Camera], None], *, focus: Point) -> bool:
+    def draw(self, camera: Camera, draw_world: Callable[[Camera], None], *, focus: Point) -> PerspectiveView | None:
         renderer = sdl.renderer
         if not sdl.SDL_RenderTargetSupported(renderer):
-            return False
+            return None
         pad_x = ceil(camera.viewport_width * 0.16)
         pad_y = ceil(camera.playfield_height * 0.20)
         view = PerspectiveView(camera, pad_x, pad_y, focus)
@@ -189,7 +189,7 @@ class PerspectiveRenderer:
                     self._target_scale = scale
                     break
             if not self._target:
-                return False
+                return None
             sdl.SDL_SetTextureScaleMode(self._target, sdl.SDL_ScaleModeLinear)
             self._mesh = self._build_mesh(view, pad_x, pad_y)
             self._size = size
@@ -199,7 +199,7 @@ class PerspectiveRenderer:
         logical_width, logical_height = c_int(), c_int()
         sdl.SDL_RenderGetLogicalSize(renderer, byref(logical_width), byref(logical_height))
         if sdl.SDL_SetRenderTarget(renderer, self._target) != 0:
-            return False
+            return None
         try:
             sdl.SDL_RenderSetLogicalSize(renderer, 0, 0)
             # Preserve sprite detail for the projection pass while the world
@@ -213,8 +213,9 @@ class PerspectiveRenderer:
             sdl.SDL_RenderSetLogicalSize(renderer, logical_width.value, logical_height.value)
 
         vertices, indices = self._mesh
-        return sdl.SDL_RenderGeometry(renderer, self._target, vertices, len(vertices),
-                                      indices, len(indices)) == 0
+        if sdl.SDL_RenderGeometry(renderer, self._target, vertices, len(vertices), indices, len(indices)) != 0:
+            return None
+        return view
 
     def _build_mesh(self, view: PerspectiveView, pad_x: int, pad_y: int):
         width, height = view.viewport_width, view.viewport_height

@@ -115,12 +115,6 @@ class Player:
             pico2d.SDLK_LEFT,
             pico2d.SDLK_RIGHT,
         }
-        if key == pico2d.SDLK_SPACE:
-            if event_type == pico2d.SDL_KEYDOWN:
-                self.is_interacting = True
-            elif event_type == pico2d.SDL_KEYUP:
-                self.is_interacting = False
-            return
         if key not in movement_keys:
             return
 

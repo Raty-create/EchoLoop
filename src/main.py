@@ -50,7 +50,7 @@ fade_target: int | None = None
 show_hitboxes = False
 perspective_enabled = True
 perspective_renderer = PerspectiveRenderer()
-_floor_key_down = False
+_interaction_key_down = False
 
 
 def intersects_solid(bounds: AABB) -> bool:
@@ -121,7 +121,7 @@ def begin_stage_fade(number: int) -> None:
 
 
 def handle_events() -> bool:
-    global show_hitboxes, perspective_enabled, _floor_key_down
+    global show_hitboxes, perspective_enabled, _interaction_key_down
     for event in pico2d.get_events():
         if event.type == pico2d.SDL_QUIT:
             return False
@@ -129,10 +129,12 @@ def handle_events() -> bool:
             continue
         key_down = event.type == pico2d.SDL_KEYDOWN
         key = event.key
-        floor_pressed = False
+        interaction_pressed = False
         if key == pico2d.SDLK_f:
-            floor_pressed = key_down and not _floor_key_down
-            _floor_key_down = key_down
+            interaction_pressed = key_down and not _interaction_key_down
+            _interaction_key_down = key_down
+            if not key_down:
+                player.is_interacting = False
         if key_down and key == pico2d.SDLK_ESCAPE:
             return False
         if fade_remaining is not None:
@@ -156,10 +158,8 @@ def handle_events() -> bool:
             stage.vision_enabled = not stage.vision_enabled
             stage.observe_player(player)
         elif not stage.is_complete:
-            if key_down and key == pico2d.SDLK_SPACE and not player.is_interacting:
-                stage.interact(player)
-            if floor_pressed:
-                stage.use_portal(player)
+            if interaction_pressed and not stage.use_portal(player):
+                player.is_interacting = stage.interact(player)
             if not stage.on_stairs or not key_down:
                 player.handle_key_event(event.type, key)
     return True
@@ -302,11 +302,12 @@ def render() -> None:
         title_screen.draw(width, height)
     else:
         x, y = stage.scene_player_position(player)
-        projected = perspective_enabled and perspective_renderer.draw(
-            camera, _draw_playfield, focus=(x, y + player.SPRITE_FOOT_OFFSET),
-        )
-        if not projected:
+        view = None
+        if perspective_enabled:
+            view = perspective_renderer.draw(camera, _draw_playfield, focus=(x, y + player.SPRITE_FOOT_OFFSET))
+        if view is None:
             _draw_playfield(camera)
+        stage.draw_control_prompt(player, view or camera)
         hud.draw(stage_number, stage, player, width, height, final_stage=stage_number == max(STAGES))
     if fade_remaining is not None:
         draw_scene_fade(fade_remaining)
@@ -371,8 +372,8 @@ def open_fullscreen_canvas() -> tuple[int, int]:
 
 def run() -> None:
     """Run the fixed-step game loop until the window is closed."""
-    global title_screen, fade_remaining, fade_target, _floor_key_down
-    _floor_key_down = False
+    global title_screen, fade_remaining, fade_target, _interaction_key_down
+    _interaction_key_down = False
     logic_step = 1.0 / LOGIC_FPS
 
     viewport_width, viewport_height = open_fullscreen_canvas()

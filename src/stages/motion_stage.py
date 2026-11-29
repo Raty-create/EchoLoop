@@ -10,11 +10,12 @@ from pathlib import Path
 
 from camera import Camera
 from entities.player import Player
+from interaction_prompt import draw_f_keycap
 from lab_depth import LabDepthRoom, LabModel
 from lift_art import draw_lift_background, draw_lift_platform
 from motion_art import (
     DEVICE_TILE_SIZE, draw_fire_shutter, draw_motion_device, draw_shutter_threshold,
-    draw_transfer_deck, motion_device_bounds,
+    draw_transfer_deck, motion_device_bounds, motion_device_prompt_point,
 )
 from perspective import PerspectiveView
 from player_vision import PlayerVision
@@ -379,13 +380,21 @@ class MotionStage(Stage1):
                     return portal
         return None
 
-    def use_portal(self, player: Player) -> bool:
+    def _interaction_blocked(self) -> bool:
+        return self.failure_reason is not None or self.is_complete or self.in_transit or self.on_stairs
+
+    def _boardable_lift(self, player: Player) -> Portal | None:
+        if self._interaction_blocked():
+            return None
         portal = self.nearby_portal(player)
-        if (portal is None or portal.lift is None or self.failure_reason is not None
-                or self.in_transit or self.on_stairs):
-            return False
+        if portal is None or portal.lift is None:
+            return None
         lift = self.motion.devices[portal.lift]
-        if lift.pattern is None or not self._lift_at_floor(lift.pose, portal.floor):
+        return portal if lift.pattern is not None and self._lift_at_floor(lift.pose, portal.floor) else None
+
+    def use_portal(self, player: Player) -> bool:
+        portal = self._boardable_lift(player)
+        if portal is None:
             return False
         self._board(player, portal, center=True)
         return True
@@ -522,6 +531,19 @@ class MotionStage(Stage1):
                 nearest, distance = control, squared
         return nearest
 
+    def control_prompt(self, player: Player) -> tuple[Control, bool] | None:
+        if self._interaction_blocked():
+            return None
+        control = self.nearby_control(player)
+        if control is None or self._boardable_lift(player) is not None:
+            return None
+        device = self.motion.devices[control.device_id]
+        ready = (device.pattern is None) != (self.motion.carried is None)
+        if ready:
+            ready = not any(passage.device_id == control.device_id and passage.kind != "shutter"
+                            and player.overlaps(passage.bounds) for passage in self.passages)
+        return control, ready
+
     def control_hint(self, player: Player) -> str:
         if self.failure_reason is not None:
             return self.failure_reason
@@ -573,10 +595,10 @@ class MotionStage(Stage1):
             opening, closing = ("상승", "하강") if lift_control else ("열림 방향", "닫힘 방향")
             direction = opening if target > device.pose else closing if target < device.pose else "현재 위치"
             holds = " / ".join(f"{step.hold_ticks / LOGIC_FPS:.2g}초" for step in carried.steps)
-            return f"Space 연결 · {control.name} · 첫 동작 {direction} · 정지 {holds}"
+            return f"F 연결 · {control.name} · 첫 동작 {direction} · 정지 {holds}"
         if carried is not None:
             return f"{control.name} · 휴대 중인 패턴을 빈 장치에 연결하세요"
-        return f"Space 추출 · {control.name} · {device.pattern.name}"
+        return f"F 추출 · {control.name} · {device.pattern.name}"
 
     def preview_pattern(self, player: Player) -> MotionPattern | None:
         control = self.nearby_control(player)
@@ -585,12 +607,10 @@ class MotionStage(Stage1):
         return self.motion.devices[control.device_id].pattern if control is not None else None
 
     def interact(self, player: Player) -> bool:
-        control = self.nearby_control(player)
-        if self.failure_reason is not None or self.in_transit or self.on_stairs or control is None or any(
-            passage.device_id == control.device_id and passage.kind != "shutter"
-            and player.overlaps(passage.bounds) for passage in self.passages
-        ):
+        prompt = self.control_prompt(player)
+        if prompt is None or not prompt[1]:
             return False
+        control, _ = prompt
         return self.motion.transfer(control.device_id,
                                     depart=self.shaft is not None and control.device_id == self.shaft.device_id)
 
@@ -669,6 +689,18 @@ class MotionStage(Stage1):
 
     def keys_on_floor(self, floor: int) -> set[tuple[int, int]]:
         return self._floor_keys[floor]
+
+    def draw_control_prompt(self, player: Player, camera: Camera) -> None:
+        prompt = self.control_prompt(player)
+        if prompt is None:
+            return
+        control, ready = prompt
+        camera = camera.local_view(*self.floor_origin(self.floor))
+        x, y = camera.world_to_screen(*self.tile_map.position_for_tile(control.tile))
+        view = camera if isinstance(camera, PerspectiveView) else None
+        model = LabModel(x, y, self.tile_map.tile_size / DEVICE_TILE_SIZE, view)
+        x, y = motion_device_prompt_point(model, self._device_art[control.device_id])
+        draw_f_keycap(x, y + 13, ready=ready)
 
     def draw_floor(self, floor: int, camera: Camera, layer: WorldLayer) -> None:
         tile_map = self.floors[floor]

@@ -14,6 +14,7 @@ DEVICE_TILE_SIZE = 40
 @dataclass(frozen=True)
 class DeviceModel:
     footprint: AABB
+    top_height: float
     base_height: float
     base_colors: tuple[Color, Color, Color]
     draw_body: Callable[[LabModel, float], None]
@@ -114,25 +115,25 @@ def _spare_socket(model: LabModel, pose: float) -> None:
 
 DEVICE_MODELS = {
     "inspection_conveyor": DeviceModel(
-        (-19, 19, -12, 12), 7, ((86, 114, 106), (39, 62, 63), (53, 77, 75)), _inspection_conveyor,
+        (-19, 19, -12, 12), 16, 7, ((86, 114, 106), (39, 62, 63), (53, 77, 75)), _inspection_conveyor,
     ),
     "archive_carriage": DeviceModel(
-        (-19, 19, -12, 12), 4, ((81, 66, 77), (54, 43, 55), (67, 54, 66)), _archive_carriage,
+        (-19, 19, -12, 12), 27, 4, ((81, 66, 77), (54, 43, 55), (67, 54, 66)), _archive_carriage,
     ),
     "fire_shutter": DeviceModel(
-        (-13, 13, -12, 10), 5, ((112, 81, 60), (68, 47, 40), (86, 60, 48)), _shutter_control,
+        (-13, 13, -12, 10), 34, 5, ((112, 81, 60), (68, 47, 40), (86, 60, 48)), _shutter_control,
     ),
     "freight_lift": DeviceModel(
-        (-15, 15, -12, 12), 5, ((94, 117, 137), (50, 70, 89), (68, 91, 115)), _lift_control,
+        (-15, 15, -12, 12), 36, 5, ((94, 117, 137), (50, 70, 89), (68, 91, 115)), _lift_control,
     ),
     "reciprocating_pump": DeviceModel(
-        (-15, 15, -12, 12), 5, ((101, 123, 125), (53, 84, 89), (67, 102, 108)), _reciprocating_pump,
+        (-15, 15, -12, 12), 41, 5, ((101, 123, 125), (53, 84, 89), (67, 102, 108)), _reciprocating_pump,
     ),
     "drain_valve": DeviceModel(
-        (-17, 17, -12, 10), 4, ((107, 106, 85), (66, 71, 64), (84, 91, 77)), _drain_valve,
+        (-17, 17, -12, 10), 23, 4, ((107, 106, 85), (66, 71, 64), (84, 91, 77)), _drain_valve,
     ),
     "spare_socket": DeviceModel(
-        (-15, 15, -12, 10), 6, ((96, 87, 117), (55, 48, 75), (71, 63, 92)), _spare_socket,
+        (-15, 15, -12, 10), 13, 6, ((96, 87, 117), (55, 48, 75), (71, 63, 92)), _spare_socket,
     ),
 }
 
@@ -142,6 +143,13 @@ def motion_device_bounds(art: str, center: Point, tile_size: int) -> AABB:
     scale = tile_size / DEVICE_TILE_SIZE
     left, right, front, back = DEVICE_MODELS[art].footprint
     return x + left * scale, x + right * scale, y + front * scale, y + back * scale
+
+
+def motion_device_prompt_point(model: LabModel, art: str) -> Point:
+    device = DEVICE_MODELS[art]
+    # Reserve space for the highest point of any moving part.
+    x, y = model.point(0, device.footprint[3], device.top_height)
+    return model.view.project_plane(x, y) if model.view is not None else (x, y)
 
 
 def draw_motion_device(model: LabModel, art: str, pose: float, connected: bool) -> None:
