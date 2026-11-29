@@ -47,6 +47,31 @@ class DoorTileTests(unittest.TestCase):
             )
             self.assertEqual(closed_wall, opened_wall)
 
+    def test_wall_above_the_door_shows_a_lintel_front(self) -> None:
+        column, row = self.tile_map._find_tiles(self.tile_map.DOOR)[0]
+
+        for door_open in (False, True):
+            above = self.tile_map._tile_index(
+                column, row - 1, self.tile_map.WALL, False, False, door_open, False
+            )
+            below = self.tile_map._tile_index(
+                column, row + 1, self.tile_map.WALL, False, False, door_open, False
+            )
+            self.assertEqual(above, self.tile_map.WALL_TOP_FRONT)
+            self.assertEqual(below, self.tile_map.WALL_TOP)
+
+    def test_door_rests_on_the_shadow_cast_by_the_wall_above(self) -> None:
+        column, row = self.tile_map._find_tiles(self.tile_map.DOOR)[0]
+
+        self.assertEqual(
+            self.tile_map._floor_tile_index(column, row),
+            self.tile_map.FLOOR_SHADOW,
+        )
+        self.assertIn(
+            self.tile_map._floor_tile_index(column + 1, row),
+            self.tile_map.FLOOR_TILES,
+        )
+
     def test_door_separates_the_exit_from_the_start_area(self) -> None:
         start = self.tile_map.position_for_tile(self.tile_map.player_start)
         door = self.tile_map.position_for_tile(

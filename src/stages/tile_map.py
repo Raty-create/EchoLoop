@@ -675,14 +675,19 @@ class TileMap:
     def _wall_tile_index(self, column: int, row: int) -> int:
         """Select a wall surface for the low top-down view.
 
-        Every wall shows its raised top face. Only the southern edge of a
-        wall, where floor is directly below it, also shows the darker front
-        face. Thick wall blocks therefore stay solid instead of gaining a
-        dark stripe wherever floor happens to be above them.
+        Every wall shows its raised top face. A wall also shows its darker
+        southern front face where it is exposed to open space, meaning floor
+        or a door is directly below it. A wall above a door therefore forms a
+        lintel over the doorway, while thick wall blocks stay solid instead
+        of gaining a dark stripe wherever floor happens to be above them.
         """
-        if self._is_wall_tile(column, row + 1):
-            return self.WALL_TOP
-        return self.WALL_TOP_FRONT
+        below_is_door = (
+            0 <= row + 1 < self.height
+            and self.rows[row + 1][column] == self.DOOR
+        )
+        if below_is_door or not self._is_wall_tile(column, row + 1):
+            return self.WALL_TOP_FRONT
+        return self.WALL_TOP
 
     def _door_is_horizontal(self, column: int, row: int) -> bool:
         """Return whether a door is set into a horizontally running wall."""
