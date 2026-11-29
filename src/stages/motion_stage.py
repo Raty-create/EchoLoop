@@ -13,7 +13,10 @@ from camera import Camera
 from entities.player import Player
 from lab_depth import LabDepthRoom, LabModel
 from lift_art import draw_lift_background, draw_lift_platform
-from motion_art import draw_fire_shutter, draw_motion_device, draw_shutter_threshold, draw_transfer_deck
+from motion_art import (
+    DEVICE_TILE_SIZE, draw_fire_shutter, draw_motion_device, draw_shutter_threshold,
+    draw_transfer_deck, motion_device_bounds,
+)
 from perspective import PerspectiveView
 from player_vision import PlayerVision
 from point_light import Occluder
@@ -40,7 +43,7 @@ class Control:
     name: str
     tile: tuple[int, int]
     device_id: str
-    floor: int
+    bounds: AABB
 
 
 @dataclass(frozen=True)
@@ -137,8 +140,16 @@ class MotionStage(Stage1):
             for key, value in spec["devices"].items()
         })
         self._device_art = {key: value.get("art", "spare_socket") for key, value in spec["devices"].items()}
-        self._controls = tuple(Control(item["name"], tuple(item["tile"]), item["device"], item.get("floor", 0))
-                              for item in spec["controls"])
+        controls_by_floor = [[] for _ in self.floors]
+        for item in spec["controls"]:
+            floor = item.get("floor", 0)
+            tile_map = self.floors[floor]
+            tile = tuple(item["tile"])
+            device_id = item["device"]
+            bounds = motion_device_bounds(self._device_art[device_id], tile_map.position_for_tile(tile),
+                                          tile_map.tile_size)
+            controls_by_floor[floor].append(Control(item["name"], tile, device_id, bounds))
+        self._controls_by_floor = tuple(map(tuple, controls_by_floor))
         self._passages = tuple(
             Passage(item["kind"], area(self.floors[item.get("floor", 0)], item["area"]),
                     item["device"], *item["open"], item.get("floor", 0)) for item in spec["passages"]
@@ -244,7 +255,7 @@ class MotionStage(Stage1):
 
     @property
     def controls(self) -> tuple[Control, ...]:
-        return tuple(control for control in self._controls if control.floor == self.floor)
+        return self._controls_by_floor[self.floor]
 
     @property
     def passages(self) -> tuple[Passage, ...]:
@@ -513,8 +524,10 @@ class MotionStage(Stage1):
             pose = self.motion.devices[self.shaft.device_id].pose
             if not self._lift_at_floor(pose, self.floor) and overlaps(bounds, self._dock_bounds()):
                 return True
-        return self.tile_map.intersects_solid(bounds) or any(
-            overlaps(bounds, passage.bounds) for passage in self.blocked_passages()
+        return (
+            self.tile_map.intersects_solid(bounds)
+            or any(overlaps(bounds, control.bounds) for control in self.controls)
+            or any(overlaps(bounds, passage.bounds) for passage in self.blocked_passages())
         )
 
     def _vision_barriers(self) -> tuple[AABB, ...]:
@@ -590,13 +603,11 @@ class MotionStage(Stage1):
                 center = tile_map.position_for_tile(portal.tile)
                 draw_stairs(camera, center, portal.stair_outside, tile_map.tile_size,
                             portal.destination > portal.floor)
-        for control in self._controls:
-            if control.floor != floor:
-                continue
+        for control in self._controls_by_floor[floor]:
             device = self.motion.devices[control.device_id]
             x, y = tile_map.position_for_tile(control.tile)
             sx, sy = camera.world_to_screen(x, y)
-            model = LabModel(sx, sy, tile_map.tile_size / 40, view)
+            model = LabModel(sx, sy, tile_map.tile_size / DEVICE_TILE_SIZE, view)
             layer.add(y, draw_motion_device, model, self._device_art[control.device_id],
                       device.pose, device.pattern is not None)
 

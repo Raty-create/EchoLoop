@@ -58,12 +58,33 @@ class MotionCampaignTests(unittest.TestCase):
         self.key(key)
         self.key(key, pico2d.SDL_KEYUP)
 
+    def walk_around_device(self, frames_right):
+        self.step(6, pico2d.SDLK_UP)
+        self.step(frames_right, pico2d.SDLK_RIGHT)
+        self.step(6, pico2d.SDLK_DOWN)
+
     def wait_for(self, condition, frames=500):
         for _ in range(frames):
             if condition():
                 return
             self.step(1)
         self.assertTrue(condition())
+
+    def test_device_bases_block_walking_and_leave_room_to_interact(self):
+        for number in (1, 2, 3):
+            main.load_stage(number)
+            stage = main.stage
+            stage.vision_enabled = False
+            for control in stage.controls:
+                with self.subTest(stage=number, device=control.name):
+                    x, y = stage.tile_map.position_for_tile(control.tile)
+                    main.player.move_to(x, y - stage.tile_map.tile_size - main.player.SPRITE_FOOT_OFFSET)
+                    self.step(20, pico2d.SDLK_UP)
+                    _, _, base_front, _ = control.bounds
+                    foot_top = main.player.collision_bounds[3]
+                    self.assertEqual(foot_top, base_front)
+                    self.assertFalse(main.intersects_solid(main.player.collision_bounds))
+                    self.assertIs(stage.nearby_control(main.player), control)
 
     def test_stage_one_transfers_motion_and_advances(self):
         main.load_stage(1)
@@ -79,13 +100,15 @@ class MotionCampaignTests(unittest.TestCase):
         self.key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
         self.assertIs(main.stage.motion.carried, pattern)
         self.assertIsNone(source.pattern)
-        self.step(70, pico2d.SDLK_RIGHT)
+        self.walk_around_device(20)
+        self.step(58, pico2d.SDLK_RIGHT)
         self.assertEqual(source.pose, 1)
         self.press(pico2d.SDLK_SPACE)
         self.assertIs(main.stage.motion.devices["gate"].pattern, pattern)
         self.assertIsNone(main.stage.motion.carried)
         self.step(70)
-        self.step(60, pico2d.SDLK_RIGHT)
+        self.walk_around_device(20)
+        self.step(49, pico2d.SDLK_RIGHT)
         self.step(30, pico2d.SDLK_DOWN)
         self.step(20, pico2d.SDLK_RIGHT)
         self.assertTrue(main.stage.has_key)
@@ -105,11 +128,12 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(30, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: stage.motion.devices["rail"].pose == 1)
         self.press(pico2d.SDLK_SPACE)
-        self.step(100, pico2d.SDLK_RIGHT)
+        self.walk_around_device(20)
+        self.step(82, pico2d.SDLK_RIGHT)
         self.press(pico2d.SDLK_SPACE)
         self.step(1)
         self.assertLess(lift.pose, 1)
-        self.step(20, pico2d.SDLK_RIGHT)
+        self.walk_around_device(28)
         self.step(40, pico2d.SDLK_UP)
         self.press(pico2d.SDLK_f)
         self.assertFalse(stage.in_transit)
@@ -280,11 +304,13 @@ class MotionCampaignTests(unittest.TestCase):
         conveyor = stage.motion.devices["conveyor"]
         self.wait_for(lambda: conveyor.pose == 1)
         self.press(pico2d.SDLK_SPACE)
-        self.step(120, pico2d.SDLK_RIGHT)
+        self.walk_around_device(20)
+        self.step(110, pico2d.SDLK_RIGHT)
         self.press(pico2d.SDLK_SPACE)
         valve = stage.motion.devices["valve"]
         pattern = valve.pattern
-        self.step(30, pico2d.SDLK_RIGHT)
+        self.walk_around_device(20)
+        self.step(17, pico2d.SDLK_RIGHT)
         self.assertTrue(stage.on_stairs)
         self.wait_for(lambda: not stage.on_stairs)
         self.assertEqual(stage.floor, 0)
@@ -309,7 +335,8 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(30, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: stage.motion.devices["conveyor"].pose == 1)
         self.press(pico2d.SDLK_SPACE)
-        self.step(90, pico2d.SDLK_RIGHT)
+        self.walk_around_device(20)
+        self.step(79, pico2d.SDLK_RIGHT)
         self.step(30, pico2d.SDLK_DOWN)
         self.press(pico2d.SDLK_SPACE)
         self.step(30, pico2d.SDLK_LEFT)
@@ -320,6 +347,7 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(20, pico2d.SDLK_UP)
         self.press(pico2d.SDLK_SPACE)
         self.step(30, pico2d.SDLK_RIGHT)
+        self.step(5, pico2d.SDLK_UP)
         self.assertTrue(stage.on_stairs)
         self.wait_for(lambda: not stage.on_stairs)
         self.step(30, pico2d.SDLK_UP)

@@ -1,14 +1,26 @@
 """Raised equipment and moving parts for the motion-puzzle stages."""
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from math import cos, sin, tau
 
 from lab_depth import LabModel
-from surface_geometry import Point, draw_surface
+from surface_geometry import Color, Point, draw_surface
+from systems.collision import AABB
+
+DEVICE_TILE_SIZE = 40
+
+
+@dataclass(frozen=True)
+class DeviceModel:
+    footprint: AABB
+    base_height: float
+    base_colors: tuple[Color, Color, Color]
+    draw_body: Callable[[LabModel, float], None]
 
 
 def _inspection_conveyor(model: LabModel, pose: float) -> None:
     block = model.block
-    block(-19, -12, 19, 12, 0, 7, (86, 114, 106), (39, 62, 63), (53, 77, 75))
     block(-18, -10, 18, 10, 7, 8, (33, 50, 53), (31, 48, 50), (36, 58, 59))
     for x in (-15, -9, -3, 3, 9, 15):
         block(x - 1.6, -9, x + 1.6, 9, 8, 10, (154, 171, 153), (86, 116, 108), (106, 143, 129))
@@ -19,7 +31,6 @@ def _inspection_conveyor(model: LabModel, pose: float) -> None:
 
 def _archive_carriage(model: LabModel, pose: float) -> None:
     block = model.block
-    block(-19, -12, 19, 12, 0, 4, (81, 66, 77), (54, 43, 55), (67, 54, 66))
     for y in (-8, 7):
         block(-18, y, 18, y + 2, 4, 6, (189, 153, 91), (119, 89, 55), (126, 97, 59))
     x = -8 + 16 * pose
@@ -34,7 +45,6 @@ def _archive_carriage(model: LabModel, pose: float) -> None:
 
 def _shutter_control(model: LabModel, pose: float) -> None:
     block, panel = model.block, model.panel
-    block(-13, -12, 13, 10, 0, 5, (112, 81, 60), (68, 47, 40), (86, 60, 48))
     block(-10, -8, 10, 8, 5, 29, (163, 85, 65), (121, 49, 43), (147, 66, 53))
     block(-12, -10, 12, 10, 29, 33, (221, 141, 95), (157, 68, 49), (176, 95, 62))
     block(-8, -5, 8, 5, 33, 34, (96, 53, 50), (101, 57, 49), (122, 66, 50))
@@ -50,7 +60,6 @@ def _shutter_control(model: LabModel, pose: float) -> None:
 
 def _lift_control(model: LabModel, pose: float) -> None:
     block = model.block
-    block(-15, -12, 15, 12, 0, 5, (94, 117, 137), (50, 70, 89), (68, 91, 115))
     block(-8, -7, 8, 8, 5, 6, (31, 47, 67), (36, 51, 68), (40, 60, 80))
     for x in model.farthest_first((-11, 11)):
         block(x - 3, -4, x + 3, 8, 5, 32, (131, 170, 199), (60, 104, 140), (80, 123, 163))
@@ -63,7 +72,6 @@ def _lift_control(model: LabModel, pose: float) -> None:
 
 def _reciprocating_pump(model: LabModel, pose: float) -> None:
     block, panel = model.block, model.panel
-    block(-15, -12, 15, 12, 0, 5, (101, 123, 125), (53, 84, 89), (67, 102, 108))
     z = 18 + 12 * pose
     block(-3, -7, 3, 7, 13, z, (208, 237, 230), (131, 177, 180), (167, 213, 212))
     block(-10, -9, 10, 9, 5, 17, (133, 184, 179), (58, 115, 117), (83, 145, 145))
@@ -76,7 +84,6 @@ def _reciprocating_pump(model: LabModel, pose: float) -> None:
 
 def _drain_valve(model: LabModel, pose: float) -> None:
     block, point = model.block, model.point
-    block(-17, -12, 17, 10, 0, 4, (107, 106, 85), (66, 71, 64), (84, 91, 77))
     block(-18, -4, 18, 5, 5, 13, (188, 151, 100), (116, 81, 54), (147, 108, 69))
     for x in (-13, 13):
         block(x - 2, -6, x + 2, 7, 4, 15, (208, 178, 128), (135, 104, 74), (166, 134, 91))
@@ -98,7 +105,6 @@ def _drain_valve(model: LabModel, pose: float) -> None:
 
 def _spare_socket(model: LabModel, pose: float) -> None:
     block = model.block
-    block(-15, -12, 15, 10, 0, 6, (96, 87, 117), (55, 48, 75), (71, 63, 92))
     for x in model.farthest_first((-10, 10)):
         block(x - 3, -5, x + 3, 8, 6, 12, (156, 137, 181), (91, 76, 126), (119, 100, 147))
     block(-6, 2, 6, 7, 6, 13, (172, 149, 198), (96, 79, 130), (125, 102, 154))
@@ -107,24 +113,48 @@ def _spare_socket(model: LabModel, pose: float) -> None:
 
 
 DEVICE_MODELS = {
-    "inspection_conveyor": _inspection_conveyor,
-    "archive_carriage": _archive_carriage,
-    "fire_shutter": _shutter_control,
-    "freight_lift": _lift_control,
-    "reciprocating_pump": _reciprocating_pump,
-    "drain_valve": _drain_valve,
-    "spare_socket": _spare_socket,
+    "inspection_conveyor": DeviceModel(
+        (-19, 19, -12, 12), 7, ((86, 114, 106), (39, 62, 63), (53, 77, 75)), _inspection_conveyor,
+    ),
+    "archive_carriage": DeviceModel(
+        (-19, 19, -12, 12), 4, ((81, 66, 77), (54, 43, 55), (67, 54, 66)), _archive_carriage,
+    ),
+    "fire_shutter": DeviceModel(
+        (-13, 13, -12, 10), 5, ((112, 81, 60), (68, 47, 40), (86, 60, 48)), _shutter_control,
+    ),
+    "freight_lift": DeviceModel(
+        (-15, 15, -12, 12), 5, ((94, 117, 137), (50, 70, 89), (68, 91, 115)), _lift_control,
+    ),
+    "reciprocating_pump": DeviceModel(
+        (-15, 15, -12, 12), 5, ((101, 123, 125), (53, 84, 89), (67, 102, 108)), _reciprocating_pump,
+    ),
+    "drain_valve": DeviceModel(
+        (-17, 17, -12, 10), 4, ((107, 106, 85), (66, 71, 64), (84, 91, 77)), _drain_valve,
+    ),
+    "spare_socket": DeviceModel(
+        (-15, 15, -12, 10), 6, ((96, 87, 117), (55, 48, 75), (71, 63, 92)), _spare_socket,
+    ),
 }
 
 
+def motion_device_bounds(art: str, center: Point, tile_size: int) -> AABB:
+    x, y = center
+    scale = tile_size / DEVICE_TILE_SIZE
+    left, right, front, back = DEVICE_MODELS[art].footprint
+    return x + left * scale, x + right * scale, y + front * scale, y + back * scale
+
+
 def draw_motion_device(model: LabModel, art: str, pose: float, connected: bool) -> None:
-    DEVICE_MODELS[art](model, pose)
+    device = DEVICE_MODELS[art]
+    left, right, front, back = device.footprint
+    model.block(left, front, right, back, 0, device.base_height, *device.base_colors)
+    device.draw_body(model, pose)
     # Each machine has the same cartridge slot, with a seated cartridge only when connected.
-    model.panel(-7, 7, 0.5, 3.5, -12.1, (28, 34, 42))
+    model.panel(-7, 7, 0.5, 3.5, front - 0.1, (28, 34, 42))
     if connected:
-        model.panel(-5, 5, 1, 3, -12.2, (156, 233, 199))
+        model.panel(-5, 5, 1, 3, front - 0.2, (156, 233, 199))
     else:
-        model.panel(-5, -3, 1, 3, -12.2, (216, 154, 86))
+        model.panel(-5, -3, 1, 3, front - 0.2, (216, 154, 86))
 
 
 def draw_transfer_deck(model: LabModel, width: float, depth: float, extension: float, art: str) -> None:
