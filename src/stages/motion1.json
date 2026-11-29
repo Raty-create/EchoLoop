@@ -1,9 +1,9 @@
 {
   "name": "접수 구역",
-  "hint": "이송기가 틈과 맞닿을 때 움직임을 뽑으세요",
+  "hint": "이송기의 움직임을 뽑아 방화 셔터를 열고 출입 열쇠를 찾으세요",
   "rows": [
     "########################",
-    "#.......#......#.......#",
+    "#..L....#....L.#..L....#",
     "#..O....#......#....O..#",
     "#.......#......#.......#",
     "#...P...............####",
@@ -15,14 +15,78 @@
     "#.......#......#.......#",
     "########################"
   ],
-  "patterns": {"conveyor": {"name": "긴 정지", "steps": [[1, 70, 180], [0, 70, 80]]}},
-  "devices": {"source": {"pose": 0, "pattern": "conveyor"}, "gate": {"pose": 0}},
+  "patterns": {
+    "conveyor": {
+      "name": "긴 정지",
+      "steps": [
+        [
+          1,
+          70,
+          180
+        ],
+        [
+          0,
+          70,
+          80
+        ]
+      ]
+    }
+  },
+  "devices": {
+    "source": {
+      "pose": 0,
+      "pattern": "conveyor"
+    },
+    "gate": {
+      "pose": 0
+    }
+  },
   "controls": [
-    {"name": "점검 이송기", "tile": [6, 4], "device": "source"},
-    {"name": "방화 셔터", "tile": [13, 4], "device": "gate"}
+    {
+      "name": "점검 이송기",
+      "tile": [
+        6,
+        4
+      ],
+      "device": "source"
+    },
+    {
+      "name": "방화 셔터",
+      "tile": [
+        13,
+        4
+      ],
+      "device": "gate"
+    }
   ],
   "passages": [
-    {"kind": "bridge", "area": [8, 4, 1, 1], "device": "source", "open": [0.94, 1]},
-    {"kind": "shutter", "area": [15, 4, 1, 1], "device": "gate", "open": [0.94, 1]}
+    {
+      "kind": "bridge",
+      "area": [
+        8,
+        4,
+        1,
+        1
+      ],
+      "device": "source",
+      "open": [
+        0.94,
+        1
+      ]
+    },
+    {
+      "kind": "shutter",
+      "area": [
+        15,
+        4,
+        1,
+        1
+      ],
+      "device": "gate",
+      "open": [
+        0.94,
+        1
+      ]
+    }
   ]
 }

@@ -13,10 +13,11 @@ from entities.player import Player
 from lab_depth import LabDepthRoom, LabModel
 from perspective import PerspectiveView
 from player_vision import PlayerVision
+from point_light import Occluder
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 from systems.collision import AABB
-from systems.motion import MotionDevice, MotionNetwork, MotionPattern, MotionStep
+from systems.motion import LOGIC_FPS, MotionDevice, MotionNetwork, MotionPattern, MotionStep
 from world_layer import WorldLayer
 
 
@@ -57,6 +58,7 @@ class Portal:
     tile: tuple[int, int]
     destination: int
     arrival: tuple[int, int]
+    lift: str | None = None
 
 
 class MotionStage(Stage1):
@@ -77,8 +79,12 @@ class MotionStage(Stage1):
         self.floor = spec.get("start_floor", 0)
         super().__init__(self.floors[self.floor])
         self._views = {self.floor: (self.vision, self.lab_depth)}
+        self._floor_keys = {index: set() for index in range(len(self.floors))}
+        self.collected_keys = self._floor_keys[self.floor]
+        self._key_count = sum(len(floor.key_locations) for floor in self.floors)
         self.failure_reason: str | None = None
         self._failure_ticks = 0
+        self._ride: Portal | None = None
         self.name = spec["name"]
         self.hint = spec["hint"]
         self.floor_hints = spec.get("floor_hints", [self.hint] * len(self.floors))
@@ -86,6 +92,9 @@ class MotionStage(Stage1):
             key: MotionPattern(value["name"], tuple(MotionStep(*step) for step in value["steps"]))
             for key, value in spec["patterns"].items()
         }
+        owned = [value["pattern"] for value in spec["devices"].values() if "pattern" in value]
+        if len(owned) != len(set(owned)) or set(owned) != set(patterns):
+            raise ValueError("Each motion pattern needs one initial device.")
         self.motion = MotionNetwork({
             key: MotionDevice(value["pose"], patterns[value["pattern"]] if "pattern" in value else None)
             for key, value in spec["devices"].items()
@@ -97,7 +106,7 @@ class MotionStage(Stage1):
                     item["device"], *item["open"], item.get("floor", 0)) for item in spec["passages"]
         )
         self.portals = tuple(Portal(item["floor"], tuple(item["tile"]), item["destination"],
-                                    tuple(item["arrival"])) for item in spec.get("portals", ()))
+                                    tuple(item["arrival"]), item.get("lift")) for item in spec.get("portals", ()))
 
     def fresh(self) -> MotionStage:
         stage = type(self)(*self._layout)
@@ -121,6 +130,10 @@ class MotionStage(Stage1):
         return self.failure_reason is not None and self._failure_ticks == 0
 
     @property
+    def in_transit(self) -> bool:
+        return self._ride is not None
+
+    @property
     def exit_unlocked(self) -> bool:
         return self.tile_map.exit_position is not None and self.has_key
 
@@ -130,14 +143,25 @@ class MotionStage(Stage1):
 
     def use_portal(self, player: Player) -> bool:
         portal = self.nearby_portal(player)
-        if portal is None or self.failure_reason is not None:
+        if portal is None or self.failure_reason is not None or self.in_transit:
+            return False
+        if portal.lift is not None:
+            lift = self.motion.devices[portal.lift]
+            if lift.pattern is not None and self._lift_at_floor(lift.pose, portal.floor):
+                self._ride = portal
+                return True
             return False
         self._enter_floor(player, portal)
         return True
 
+    @staticmethod
+    def _lift_at_floor(pose: float, floor: int) -> bool:
+        return pose <= 0.06 if floor == 0 else pose >= 0.94
+
     def _enter_floor(self, player: Player, portal: Portal) -> None:
         self.floor = portal.destination
         self.tile_map = self.floors[self.floor]
+        self.collected_keys = self._floor_keys[self.floor]
         if self.floor not in self._views:
             self._views[self.floor] = PlayerVision(self.tile_map), LabDepthRoom(self.tile_map)
         self.vision, self.lab_depth = self._views[self.floor]
@@ -159,8 +183,16 @@ class MotionStage(Stage1):
     def control_hint(self, player: Player) -> str:
         if self.failure_reason is not None:
             return self.failure_reason
+        if self._ride is not None:
+            return f"화물 리프트 · {self._ride.destination + 1}층으로 이동 중"
         portal = self.nearby_portal(player)
         if portal is not None:
+            if portal.lift is not None:
+                lift = self.motion.devices[portal.lift]
+                if lift.pattern is None:
+                    return "화물 리프트 · 패턴을 연결하세요"
+                if not self._lift_at_floor(lift.pose, portal.floor):
+                    return "화물 리프트가 이 층에 도착할 때까지 기다리세요"
             return f"F · {portal.destination + 1}층으로 이동"
         control = self.nearby_control(player)
         if control is None:
@@ -172,15 +204,21 @@ class MotionStage(Stage1):
                 return f"{control.name} · 연결부 비어 있음"
             target = carried.steps[0].target
             direction = "열림 방향" if target > device.pose else "닫힘 방향" if target < device.pose else "현재 위치"
-            holds = " / ".join(f"{step.hold_ticks / 60:g}초" for step in carried.steps)
+            holds = " / ".join(f"{step.hold_ticks / LOGIC_FPS:.2g}초" for step in carried.steps)
             return f"Space 연결 · {control.name} · 첫 동작 {direction} · 정지 {holds}"
         if carried is not None:
             return f"{control.name} · 휴대 중인 패턴을 빈 장치에 연결하세요"
         return f"Space 추출 · {control.name} · {device.pattern.name}"
 
+    def preview_pattern(self, player: Player) -> MotionPattern | None:
+        control = self.nearby_control(player)
+        if self.motion.carried is not None:
+            return self.motion.carried
+        return self.motion.devices[control.device_id].pattern if control is not None else None
+
     def interact(self, player: Player) -> bool:
         control = self.nearby_control(player)
-        if self.failure_reason is not None or control is None or any(
+        if self.failure_reason is not None or self.in_transit or control is None or any(
             passage.device_id == control.device_id and passage.kind != "shutter"
             and player.overlaps(passage.bounds) for passage in self.passages
         ):
@@ -199,7 +237,7 @@ class MotionStage(Stage1):
     def _vision_barriers(self) -> tuple[AABB, ...]:
         return tuple(passage.bounds for passage in self.blocked_passages() if passage.kind == "shutter")
 
-    def update(self, player: Player, delta_time: float = 1 / 60) -> None:
+    def update(self, player: Player, delta_time: float = 1 / LOGIC_FPS) -> None:
         if self.failure_reason is not None:
             self._failure_ticks = max(0, self._failure_ticks - 1)
             return
@@ -209,6 +247,11 @@ class MotionStage(Stage1):
                              if passage.device_id == device_id and passage not in wet
                              and player.overlaps(passage.bounds))
             device.tick(lambda pose: any(not passage.is_open(pose) for passage in affected))
+        if self._ride is not None:
+            ride = self._ride
+            if self._lift_at_floor(self.motion.devices[ride.lift].pose, ride.destination):
+                self._ride = None
+                self._enter_floor(player, ride)
         if any(not passage.is_open(self.motion.devices[passage.device_id].pose)
                and player.overlaps(passage.bounds) for passage in wet):
             self.failure_reason = "수위가 바뀌었습니다 · 안전 발판에서 다음 주기를 기다리세요"
@@ -219,8 +262,11 @@ class MotionStage(Stage1):
             if floor is not self.tile_map:
                 floor.update(delta_time)
         self.tile_map.update(delta_time)
-        if self.tile_map.key_locations:
-            self._collect_keys(player)
+        if not self.has_key:
+            for tile, bounds in self.tile_map.key_locations.items():
+                if tile not in self.collected_keys and player.overlaps(bounds):
+                    self.collected_keys.add(tile)
+            self.has_key = sum(map(len, self._floor_keys.values())) == self._key_count
         self.tile_map.update_exit(self.exit_unlocked, delta_time)
         self.is_complete = self.tile_map.can_exit(player.collision_bounds)
 
@@ -233,9 +279,13 @@ class MotionStage(Stage1):
             if portal.floor == self.floor:
                 x, y = self.tile_map.position_for_tile(portal.tile)
                 sx, sy = camera.world_to_screen(x, y) if camera else (x, y)
-                pico2d.draw_rectangle(sx - 16, sy - 16, sx + 16, sy + 16, 61, 80, 91, filled=True)
+                available = portal.lift is None or self._lift_at_floor(
+                    self.motion.devices[portal.lift].pose, portal.floor)
+                fill = (61, 80, 91) if available else (26, 34, 44)
+                rail = (149, 204, 207) if available else (117, 89, 71)
+                pico2d.draw_rectangle(sx - 16, sy - 16, sx + 16, sy + 16, *fill, filled=True)
                 for offset in (-10, -5, 0, 5, 10):
-                    pico2d.draw_rectangle(sx - 12, sy + offset, sx + 12, sy + offset, 149, 204, 207)
+                    pico2d.draw_rectangle(sx - 12, sy + offset, sx + 12, sy + offset, *rail)
         for control in self.controls:
             device = self.motion.devices[control.device_id]
             x, y = self.tile_map.position_for_tile(control.tile)
@@ -268,6 +318,8 @@ class MotionStage(Stage1):
                     (137, 151, 150), (92, 107, 111), (57, 68, 77))
             if layer:
                 layer.add(bottom, model.block, *args)
+                if not passage.is_open(pose):
+                    layer.gate_occluders.append(Occluder(passage.bounds, 44 * (1 - pose) + 26))
             else:
                 model.block(*args)
             return

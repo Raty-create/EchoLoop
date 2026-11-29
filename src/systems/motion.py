@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+LOGIC_FPS = 60
+
 
 @dataclass(frozen=True)
 class MotionStep:
