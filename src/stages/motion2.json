@@ -59,10 +59,12 @@
   "devices": {
     "rail": {
       "pose": 0,
+      "art": "archive_carriage",
       "pattern": "stop"
     },
     "lift": {
-      "pose": 1
+      "pose": 1,
+      "art": "freight_lift"
     }
   },
   "controls": [

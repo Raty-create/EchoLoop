@@ -35,10 +35,12 @@
   "devices": {
     "source": {
       "pose": 0,
+      "art": "inspection_conveyor",
       "pattern": "conveyor"
     },
     "gate": {
-      "pose": 0
+      "pose": 0,
+      "art": "fire_shutter"
     }
   },
   "controls": [

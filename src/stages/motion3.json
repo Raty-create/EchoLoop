@@ -75,17 +75,21 @@
   "devices": {
     "conveyor": {
       "pose": 0,
+      "art": "inspection_conveyor",
       "pattern": "long"
     },
     "pump": {
       "pose": 0,
+      "art": "reciprocating_pump",
       "pattern": "short"
     },
     "valve": {
-      "pose": 0
+      "pose": 0,
+      "art": "drain_valve"
     },
     "rack": {
-      "pose": 0
+      "pose": 0,
+      "art": "spare_socket"
     }
   },
   "controls": [

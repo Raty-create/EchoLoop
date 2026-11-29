@@ -13,6 +13,7 @@ from camera import Camera
 from entities.player import Player
 from lab_depth import LabDepthRoom, LabModel
 from lift_art import draw_lift_background, draw_lift_platform
+from motion_art import draw_fire_shutter, draw_motion_device, draw_shutter_threshold, draw_transfer_deck
 from perspective import PerspectiveView
 from player_vision import PlayerVision
 from point_light import Occluder
@@ -135,6 +136,7 @@ class MotionStage(Stage1):
             key: MotionDevice(value["pose"], patterns[value["pattern"]] if "pattern" in value else None)
             for key, value in spec["devices"].items()
         })
+        self._device_art = {key: value.get("art", "spare_socket") for key, value in spec["devices"].items()}
         self._controls = tuple(Control(item["name"], tuple(item["tile"]), item["device"], item.get("floor", 0))
                               for item in spec["controls"])
         self._passages = tuple(
@@ -570,6 +572,7 @@ class MotionStage(Stage1):
 
     def draw_floor(self, floor: int, camera: Camera, layer: WorldLayer) -> None:
         tile_map = self.floors[floor]
+        view = camera if isinstance(camera, PerspectiveView) else None
         # The active floor keeps the player-relative wall fade and its own fog.
         if floor == self.floor:
             super().draw(camera, layer)
@@ -581,7 +584,7 @@ class MotionStage(Stage1):
             if passage.floor != floor:
                 continue
             pose = self.motion.devices[passage.device_id].pose
-            self._draw_passage(passage, pose, camera, layer)
+            self._draw_passage(passage, pose, camera, layer, self._device_art[passage.device_id])
         for portal in self.portals:
             if portal.floor == floor and portal.lift is None:
                 center = tile_map.position_for_tile(portal.tile)
@@ -593,8 +596,9 @@ class MotionStage(Stage1):
             device = self.motion.devices[control.device_id]
             x, y = tile_map.position_for_tile(control.tile)
             sx, sy = camera.world_to_screen(x, y)
-            args = sx, sy, device, camera if isinstance(camera, PerspectiveView) else None
-            layer.add(y, self._draw_control, *args)
+            model = LabModel(sx, sy, tile_map.tile_size / 40, view)
+            layer.add(y, draw_motion_device, model, self._device_art[control.device_id],
+                      device.pose, device.pattern is not None)
 
     def draw_lift_background(self, camera: Camera, visibility: float) -> None:
         if self.shaft is not None and self.in_transit:
@@ -623,41 +627,29 @@ class MotionStage(Stage1):
         draw_lift_platform(camera, self.shaft.position(lift.pose), self.tile_map.tile_size, alpha=alpha)
 
     @staticmethod
-    def _draw_control(x: float, y: float, device: MotionDevice, view: PerspectiveView | None) -> None:
-        model = LabModel(x, y, 1, view)
-        active = (123, 225, 196) if device.pattern else (214, 177, 110)
-        model.block(-14, -9, 14, 9, 0, 17, (48, 63, 67), (33, 44, 47), (38, 50, 54))
-        model.panel(-10, 10, 5, 14, -9.2, active)
-        model.panel(-9, -9 + 18 * device.pose, 1.5, 3.5, -9.3, active)
-
-    @staticmethod
-    def _draw_passage(passage: Passage, pose: float, camera: Camera | None,
-                      layer: WorldLayer | None) -> None:
+    def _draw_passage(passage: Passage, pose: float, camera: Camera,
+                      layer: WorldLayer, art: str) -> None:
         left, right, bottom, top = passage.bounds
         x, y = (left + right) / 2, (bottom + top) / 2
-        sx, sy = camera.world_to_screen(x, y) if camera else (x, y)
+        sx, sy = camera.world_to_screen(x, y)
         w, h = (right - left) / 2, (top - bottom) / 2
-        if passage.kind == "shutter":
+        if passage.kind in ("shutter", "bridge"):
             view = camera if isinstance(camera, PerspectiveView) else None
             model = LabModel(sx, sy, 1, view)
-            args = (-w, -h, w, h, 44 * pose, 44 * pose + 26,
-                    (137, 151, 150), (92, 107, 111), (57, 68, 77))
-            if layer:
-                layer.add(bottom, model.block, *args)
-                if not passage.is_open(pose):
-                    layer.gate_occluders.append(Occluder(passage.bounds, 44 * (1 - pose) + 26))
-            else:
-                model.block(*args)
+            extension = min(1.0, pose / passage.lower) if passage.lower > 0 else 1.0
+            if passage.kind == "bridge":
+                draw_transfer_deck(model, 2 * w, 2 * h, extension, art)
+                return
+            passable = passage.is_open(pose)
+            draw_shutter_threshold(model, 2 * h, passable)
+            layer.add(bottom, draw_fire_shutter, model, 2 * h, extension)
+            if not passable:
+                layer.gate_occluders.append(Occluder((x - 7, x + 7, bottom, top), 44 * (1 - extension)))
             return
         open_now = passage.is_open(pose)
-        color = (63, 89, 94) if open_now else (18, 35, 51)
-        if passage.kind in ("channel", "float"):
-            color = (22, round(58 + 35 * (1 - pose)), round(73 + 56 * (1 - pose)))
+        color = (22, round(58 + 35 * (1 - pose)), round(73 + 56 * (1 - pose)))
         pico2d.draw_rectangle(sx - w, sy - h, sx + w, sy + h, *color, filled=True)
-        if passage.kind == "bridge":
-            pico2d.draw_rectangle(sx - w, sy - h + 3, sx - w + 2 * w * pose, sy + h - 3,
-                                  118, 152, 145, filled=True)
-        elif open_now:
+        if open_now:
             pico2d.draw_rectangle(sx - w + 4, sy - h + 4, sx + w - 4, sy + h - 4,
                                   99, 140, 130, filled=True)
         line = (126, 192, 180) if open_now else (54, 106, 137)
