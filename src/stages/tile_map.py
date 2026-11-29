@@ -11,7 +11,10 @@ import pico2d.pico2d as sdl
 
 from camera import Camera
 from door_art import DoorArt, door_leaf_pose
-from exit_art import EXIT_THRESHOLD_LIFT, ExitArt
+from exit_art import (
+    EXIT_FRAME_HALF_WIDTH, EXIT_JAMB_BACK, EXIT_JAMB_FRONT, EXIT_LEAF_BACK,
+    EXIT_LEAF_FRONT, EXIT_OPENING_HALF_WIDTH, EXIT_THRESHOLD_LIFT, ExitArt,
+)
 from lab_art import (
     LAB_FIXTURES_PATH, LAB_LANDMARKS_PATH, LAB_OBJECTS_PATH,
     draw_lab_fixture, draw_lab_landmark, draw_lab_object,
@@ -111,7 +114,15 @@ class TileMap:
         self.exit_position = exits[0]
         self._door_positions = tuple(self._find_tiles(self.DOOR))
         self.key_bounds = self.interaction_bounds(self.key_position)
-        self.exit_bounds = self.interaction_bounds(self.exit_position)
+        x, y = self.position_for_tile(self.exit_position)
+        scale = tile_size / 40
+        threshold = y + EXIT_THRESHOLD_LIFT * scale
+        outer, inner = EXIT_FRAME_HALF_WIDTH * scale, EXIT_OPENING_HALF_WIDTH * scale
+        front, back = threshold + EXIT_JAMB_FRONT * scale, threshold + EXIT_JAMB_BACK * scale
+        self._exit_jambs = ((x - outer, x - inner, front, back),
+                            (x + inner, x + outer, front, back))
+        self.exit_bounds = (x - inner, x + inner, threshold + EXIT_LEAF_FRONT * scale,
+                            threshold + EXIT_LEAF_BACK * scale)
         self.stage_tileset_path = stage_tileset_path or self.STAGE_TILESET_PATH
         self.environment_tint = (255, 255, 255)
         self.wall_landmarks: tuple[tuple[int, int, int], ...] = ()
@@ -174,6 +185,17 @@ class TileMap:
         return self._exit_elapsed
 
     @property
+    def exit_solid_bounds(self) -> tuple[AABB, ...]:
+        """The jambs always block movement. The leaves clear when fully open."""
+        return self._exit_jambs if self.exit_animation_finished else (*self._exit_jambs, self.exit_bounds)
+
+    def can_exit(self, bounds: AABB) -> bool:
+        """Require the actor's whole footprint width to fit inside the doorway."""
+        left, right, bottom, top = bounds
+        lo, hi, front, back = self.exit_bounds
+        return self.exit_animation_finished and lo <= left < right <= hi and top > front and bottom < back
+
+    @property
     def environment_elapsed(self) -> float:
         return self._environment_elapsed
 
@@ -197,7 +219,10 @@ class TileMap:
         """Return whether a world position is inside a wall tile."""
         column = int(x // self.tile_size)
         row = int(y // self.tile_size)
-        return self.is_wall_at(column, row, door_open)
+        return self.is_wall_at(column, row, door_open) or any(
+            left <= x < right and bottom <= y < top
+            for left, right, bottom, top in self.exit_solid_bounds
+        )
 
     def intersects_solid(self, bounds: AABB, door_open: bool = False) -> bool:
         """Check each tile the box enters, allowing contact along a tile edge."""
@@ -210,6 +235,9 @@ class TileMap:
         return any(
             self.is_wall_at(column, row, door_open)
             for row in rows for column in columns
+        ) or any(
+            left < hi and right > lo and bottom < ceiling and top > floor
+            for lo, hi, floor, ceiling in self.exit_solid_bounds
         )
 
     def position_for_tile(self, tile: tuple[int, int]) -> tuple[float, float]:

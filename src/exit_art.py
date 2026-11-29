@@ -30,6 +30,12 @@ EXIT_COLORS = (
     (235, 205, 137), (242, 182, 132), (168, 154, 247),
 )
 EXIT_THRESHOLD_LIFT = 7
+EXIT_FRAME_HALF_WIDTH = 29
+EXIT_OPENING_HALF_WIDTH = 17
+EXIT_JAMB_FRONT = -2
+EXIT_JAMB_BACK = 17
+EXIT_LEAF_FRONT = 7
+EXIT_LEAF_BACK = 11
 
 
 def exit_light_strength(elapsed: float) -> float:
@@ -84,7 +90,7 @@ class ExitArt:
                       for material, accent in zip((157, 179, 160), self._color))
         outer = crown, (112, 134, 128), (84, 105, 105)
         trim = (198, 211, 187), (142, 164, 151), (101, 126, 121)
-        block(-29, -5, 29, 17, 0, 3, *trim)
+        block(-EXIT_FRAME_HALF_WIDTH, -5, EXIT_FRAME_HALF_WIDTH, EXIT_JAMB_BACK, 0, 3, *trim)
         panel(-19, 19, 3, 49, 17, (16, 26, 32))
         glow_strength = exit_light_strength(elapsed)
         if glow_strength:
@@ -104,16 +110,18 @@ class ExitArt:
             exposed = width - round(width * eased)
             if exposed == 0:
                 continue
-            span = 17 * exposed / width
-            left, right = (-17, -17 + span) if left_leaf else (17 - span, 17)
+            half_width = EXIT_OPENING_HALF_WIDTH
+            span = half_width * exposed / width
+            left, right = (-half_width, -half_width + span) if left_leaf else (half_width - span, half_width)
             inset = width - exposed if left_leaf else left_width
-            block(left, 7, right, 11, 3, 46, *outer)
-            draw_surface(model.front_face(left, right, 3, 46, 7), (238, 249, 232),
+            block(left, EXIT_LEAF_FRONT, right, EXIT_LEAF_BACK, 3, 46, *outer)
+            draw_surface(model.front_face(left, right, 3, 46, EXIT_LEAF_FRONT), (238, 249, 232),
                          image=self._atlas, region=(source_x + inset, source_y, exposed, source_height))
 
-        for left, right in ((-29, -17), (17, 29)):
-            block(left, 0, right, 17, 3, 47, *outer)
-            block(left + 1, -2, right - 1, 3, 3, 47, *trim)
+        for left, right in ((-EXIT_FRAME_HALF_WIDTH, -EXIT_OPENING_HALF_WIDTH),
+                            (EXIT_OPENING_HALF_WIDTH, EXIT_FRAME_HALF_WIDTH)):
+            block(left, 0, right, EXIT_JAMB_BACK, 3, 47, *outer)
+            block(left + 1, EXIT_JAMB_FRONT, right - 1, 3, 3, 47, *trim)
         block(-29, 0, 29, 17, 46, 54, *outer)
         block(-28, -2, 28, 4, 50, 54, *trim)
         panel(-8, 8, 48, 50, 0, (72, 97, 87))

@@ -94,4 +94,7 @@ class Stage4Tests(unittest.TestCase):
         self.assertTrue(self.stage.door_open)
         self.assertEqual(self.stage.active_switches, frozenset(self.stage.switch_positions))
         self.assertTrue(self.stage.has_key)
+        self._walk(3, pico2d.SDLK_DOWN)
+        self._walk(11, pico2d.SDLK_RIGHT)
+        self._walk(8, pico2d.SDLK_UP)
         self.assertTrue(self.stage.is_complete)

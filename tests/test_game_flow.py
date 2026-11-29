@@ -123,6 +123,18 @@ class GameFlowTests(unittest.TestCase):
         main.update(1 / 60)
         self.assertIsNone(main.fade_remaining)
 
+    def _enter_exit(self) -> None:
+        if main.stage.is_complete:
+            return
+        x, y = main.stage_map.position_for_tile(main.stage_map.exit_position)
+        step = main.player.SPEED / 60
+        approach_y = y - 12 - main.player.SPRITE_FOOT_OFFSET
+        self._step(round(abs(approach_y - main.player.y) / step),
+                   pico2d.SDLK_UP if approach_y > main.player.y else pico2d.SDLK_DOWN)
+        self._step(round(abs(x - main.player.x) / step),
+                   pico2d.SDLK_RIGHT if x > main.player.x else pico2d.SDLK_LEFT)
+        self._step(24, pico2d.SDLK_UP)
+
     def _save_switch_recording(self) -> None:
         self._key(pico2d.SDLK_SPACE)
         self._key(pico2d.SDLK_RETURN)
@@ -205,23 +217,45 @@ class GameFlowTests(unittest.TestCase):
         tile_map = main.stage_map
         x, y = tile_map.position_for_tile(tile_map.exit_position)
         main.player.move_to(x, y - main.player.SPRITE_FOOT_OFFSET)
-        self._step(1)
+        self._step(8, pico2d.SDLK_UP)
         self.assertFalse(main.stage.is_complete)
         self.assertEqual(tile_map.exit_elapsed, 0)
+        self.assertLessEqual(main.player.collision_bounds[3], tile_map.exit_bounds[2])
 
         main.stage.has_key = True
-        self._step(1)
-        self.assertTrue(main.stage.is_complete)
-        self.assertFalse(tile_map.exit_animation_finished)
-        self.assertIsNone(main.fade_target)
-        self._key(pico2d.SDLK_r)
-        self.assertTrue(main.stage.is_complete)
-        for _ in range(16):
-            main.update(1 / 60)
-
+        self._step(15, pico2d.SDLK_UP)
+        self.assertTrue(main.intersects_solid(tile_map.exit_bounds))
+        self.assertFalse(main.stage.is_complete)
+        self._step(2)
         self.assertTrue(tile_map.exit_animation_finished)
+        self.assertFalse(main.stage.is_complete)
+        self.assertIsNone(main.fade_target)
+        self._key(pico2d.SDLK_UP)
+        self._step(1)
+        self._key(pico2d.SDLK_UP, pico2d.SDL_KEYUP)
+        self.assertTrue(main.stage.is_complete)
         self.assertEqual(main.fade_target, 2)
         self.assertEqual(main.fade_remaining, main.SCENE_FADE_OUT_SECONDS)
+
+    def test_open_exit_requires_the_whole_actor_width_between_the_jambs(self) -> None:
+        for number in range(1, 7):
+            with self.subTest(stage=number):
+                main.load_stage(number)
+                tile_map = main.stage_map
+                left, right, front, back = tile_map.exit_bounds
+                half_width = main.player.COLLISION_WIDTH / 2
+                half_height = main.player.COLLISION_HEIGHT / 2
+                x = left + half_width
+                y = front + 2 - half_height - main.player.SPRITE_FOOT_OFFSET
+                center = main.player._collision_bounds(x, y)
+                rubbing_jamb = main.player._collision_bounds(x - 1, y)
+                self.assertTrue(main.intersects_solid(center))
+                self.assertFalse(tile_map.can_exit(center))
+                tile_map.update_exit(True, tile_map.EXIT_OPEN_SECONDS)
+                self.assertFalse(main.intersects_solid(center))
+                self.assertTrue(tile_map.can_exit(center))
+                self.assertTrue(main.intersects_solid(rubbing_jamb))
+                self.assertFalse(tile_map.can_exit(rubbing_jamb))
 
     def test_stage1_raised_room_fades_only_nearby_foreground_walls(self) -> None:
         tile_map = main.stage_map
@@ -432,6 +466,7 @@ class GameFlowTests(unittest.TestCase):
         self._step(5, pico2d.SDLK_DOWN)
         self._step(50, pico2d.SDLK_LEFT)
         self._step(210, pico2d.SDLK_RIGHT)
+        self._enter_exit()
         self._verify_stage_transition(2)
 
         self._step(30, pico2d.SDLK_RIGHT)
@@ -442,6 +477,7 @@ class GameFlowTests(unittest.TestCase):
         self._step(1, pico2d.SDLK_UP)
         self._step(50, pico2d.SDLK_LEFT)
         self._step(210, pico2d.SDLK_RIGHT)
+        self._enter_exit()
         self._verify_stage_transition(3)
         self.assertEqual((main.camera.world_width, main.camera.world_height), (1440, 880))
 
@@ -474,6 +510,7 @@ class GameFlowTests(unittest.TestCase):
         self._step(30, pico2d.SDLK_DOWN)
         self._step(40, pico2d.SDLK_RIGHT)
         self._step(80, pico2d.SDLK_UP)
+        self._enter_exit()
         self.assertTrue(main.stage.is_complete)
         self.assertEqual(Hud.status(3, main.stage).title, "STAGE 3 CLEAR")
         self._verify_stage_transition(4)
@@ -494,6 +531,7 @@ class GameFlowTests(unittest.TestCase):
         self.assertIn("재생 2/2", Hud.status(4, main.stage).title)
         self._step(1, pico2d.SDLK_UP)
         self._step(220, pico2d.SDLK_RIGHT)
+        self._enter_exit()
         self.assertTrue(main.stage.is_complete)
         self.assertEqual(Hud.status(4, main.stage).title, "STAGE 4 CLEAR")
         self._verify_stage_transition(5)
@@ -538,6 +576,7 @@ class GameFlowTests(unittest.TestCase):
         self.assertFalse(main.stage.has_key)
         self._step(30, pico2d.SDLK_UP)
         self._step(120, pico2d.SDLK_RIGHT)
+        self._enter_exit()
         self.assertTrue(main.stage.is_complete)
         self.assertEqual(Hud.status(5, main.stage).title, "STAGE 5 CLEAR")
         self._verify_stage_transition(6)
@@ -593,6 +632,7 @@ class GameFlowTests(unittest.TestCase):
         self.assertTrue(main.stage.exit_unlocked)
         self._step(30, pico2d.SDLK_DOWN)
         self._step(20, pico2d.SDLK_RIGHT)
+        self._enter_exit()
         self.assertTrue(main.stage.is_complete)
         self.assertEqual(Hud.status(6, main.stage).title, "STAGE 6 CLEAR")
         self.assertIn("연구소 탈출 성공", Hud.status(6, main.stage).hint)
@@ -619,6 +659,7 @@ class GameFlowTests(unittest.TestCase):
         self.assertTrue(main.stage.wall.is_open)
         self.assertFalse(main.stage.door_open)
         self._step(155, pico2d.SDLK_RIGHT)
+        self._enter_exit()
         self.assertTrue(main.stage.door_open)
         self.assertTrue(main.stage.is_complete)
         self.assertTrue(main.stage.clones[0].replay_finished)

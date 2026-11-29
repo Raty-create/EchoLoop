@@ -62,7 +62,7 @@ class Stage1:
             self.has_key = True
 
         self.tile_map.update_exit(self.exit_unlocked, delta_time)
-        if self.exit_unlocked and player.overlaps(self.tile_map.exit_bounds):
+        if self.tile_map.can_exit(player.collision_bounds):
             self.is_complete = True
 
     @property

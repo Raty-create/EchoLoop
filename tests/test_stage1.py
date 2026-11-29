@@ -55,9 +55,11 @@ class Stage1Tests(unittest.TestCase):
         stage = Stage1(self.tile_map)
         player = Player(*self.tile_map.position_for_tile(self.tile_map.key_position), 800, 600)
         stage.update(player)
-        player.x, player.y = self.tile_map.position_for_tile(self.tile_map.exit_position)
+        x, _ = self.tile_map.position_for_tile(self.tile_map.exit_position)
+        threshold = self.tile_map.exit_bounds[2]
+        player.move_to(x, threshold - player.SPRITE_FOOT_OFFSET)
 
-        stage.update(player)
+        stage.update(player, self.tile_map.EXIT_OPEN_SECONDS)
 
         self.assertTrue(stage.is_complete)
 

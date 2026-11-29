@@ -33,6 +33,8 @@ def draw_hitboxes(stage: Stage1 | Stage2, player: Player, camera: Camera) -> Non
     try:
         door_open = stage.door_open if isinstance(stage, (Stage2, Stage3, Stage4)) else False
         _draw_solids(stage.tile_map, door_open, camera)
+        for bounds in stage.tile_map.exit_solid_bounds:
+            _draw_box(bounds, camera, STRUCTURE_COLOR)
         _draw_interactions(stage, camera)
         if isinstance(stage, Stage2):
             clones = stage.clones
@@ -72,8 +74,7 @@ def _draw_solids(tile_map: TileMap, door_open: bool, camera: Camera) -> None:
 def _draw_interactions(stage: Stage1 | Stage2, camera: Camera) -> None:
     if not stage.has_key:
         _draw_box(stage.tile_map.key_bounds, camera, INTERACTION_COLOR)
-    exit_unlocked = stage.has_key if isinstance(stage, Stage2) else stage.exit_unlocked
-    if exit_unlocked:
+    if stage.tile_map.exit_animation_finished:
         _draw_box(stage.tile_map.exit_bounds, camera, INTERACTION_COLOR)
     if isinstance(stage, (Stage2, Stage3)):
         _draw_box(stage.switch_bounds, camera, INTERACTION_COLOR)

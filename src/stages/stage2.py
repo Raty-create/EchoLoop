@@ -114,7 +114,7 @@ class Stage2(Stage1):
             self.has_key = True
 
         self.tile_map.update_exit(self.has_key, delta_time)
-        if self.has_key and player.overlaps(self.tile_map.exit_bounds):
+        if self.tile_map.can_exit(player.collision_bounds):
             self.is_complete = True
 
     def switch_active_for(self, actor: Player) -> bool:

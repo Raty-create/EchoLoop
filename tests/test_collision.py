@@ -171,9 +171,9 @@ class CollisionTests(unittest.TestCase):
     def test_tile_collision_does_not_probe_the_same_tile_twice_or_block_edge_contact(self) -> None:
         tile_map = TileMap(["#####", "#..K#", "#P.E#", "#####"], 40)
         with patch.object(tile_map, "is_wall_at", wraps=tile_map.is_wall_at) as check:
-            self.assertFalse(tile_map.intersects_solid((132, 160, 50, 66)))
+            self.assertFalse(tile_map.intersects_solid((132, 160, 44, 60)))
             check.assert_called_once_with(3, 1, False)
-        self.assertTrue(tile_map.intersects_solid((133, 161, 50, 66)))
+        self.assertTrue(tile_map.intersects_solid((133, 161, 44, 60)))
 
     def test_tile_collision_detects_walls_inside_an_aabb(self) -> None:
         tile_map = TileMap(

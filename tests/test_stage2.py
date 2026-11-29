@@ -151,8 +151,9 @@ class Stage2Tests(unittest.TestCase):
 
         stage.update(player)
         self.assertTrue(stage.has_key)
-        player.move_to(*self.tile_map.position_for_tile(self.tile_map.exit_position))
-        stage.update(player)
+        x, _ = self.tile_map.position_for_tile(self.tile_map.exit_position)
+        player.move_to(x, self.tile_map.exit_bounds[2] - player.SPRITE_FOOT_OFFSET)
+        stage.update(player, self.tile_map.EXIT_OPEN_SECONDS)
 
         self.assertTrue(stage.is_complete)
 
@@ -288,7 +289,9 @@ class Stage2Tests(unittest.TestCase):
         self._wait_for_door(stage, player)
         self._move_to_tile(stage, player, self.tile_map.key_position)
         self.assertTrue(stage.has_key)
+        self._tick(stage, player, {pico2d.SDLK_DOWN}, False, 3)
         self._move_to_tile(stage, player, self.tile_map.exit_position)
+        self._tick(stage, player, {pico2d.SDLK_UP}, False, 20)
 
         self.assertTrue(stage.is_complete)
         self.assertTrue(stage.door_open)

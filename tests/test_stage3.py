@@ -68,7 +68,7 @@ class Stage3Tests(unittest.TestCase):
         self.assertTrue(self.stage.exit_unlocked)
         self._step(30, pico2d.SDLK_DOWN)
         self._step(40, pico2d.SDLK_RIGHT)
-        self._step(80, pico2d.SDLK_UP)
+        self._step(84, pico2d.SDLK_UP)
         self.assertTrue(self.stage.is_complete)
 
     def test_switch_opens_the_door_only_while_held_before_key_collection(self) -> None:
