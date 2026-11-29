@@ -105,7 +105,7 @@ def sync_floor(*, recenter: bool = True, delta_time: float = 0.0) -> None:
     camera.world_width, camera.world_height = stage.scene_size
     stage.observe_player(player, delta_time)
     if recenter:
-        camera.follow(*stage.scene_player_position(player))
+        camera.follow(*stage.scene_camera_position(player))
 
 
 def logical_viewport_for_display(display_width: int, display_height: int) -> tuple[int, int]:
@@ -204,7 +204,7 @@ def update(delta_time: float) -> None:
         if stage_number + 1 in STAGES:
             begin_stage_fade(stage_number + 1)
     else:
-        camera.track(*stage.scene_player_position(player), delta_time,
+        camera.track(*stage.scene_camera_position(player), delta_time,
                      look_ahead=stage.failure_reason is None and not (was_riding or stage.in_transit))
 
 
@@ -247,16 +247,22 @@ def _draw_playfield(view: Camera) -> None:
             _draw_floor(stage.floor, view, draw_player=True)
         else:
             in_shaft_view = stage.near_lift_shaft(player)
+            show_shaft = stage.shaft_visible(player)
+            if show_shaft:
+                stage.draw_storey_wall(view)
             for floor in range(len(stage.floors)):
                 local = view.local_view(*stage.floor_origin(floor))
                 if floor == stage.floor:
                     floor_view = local
                 _draw_floor(floor, local, draw_player=floor == stage.floor and not in_shaft_view)
             player_view = floor_view
-            stage.draw_shaft(view, player)
             if in_shaft_view:
                 x, y = stage.scene_player_position(player)
                 player_view = view.local_view(x - player.x, y - player.y)
+            on_lift = stage.on_lift(player)
+            if show_shaft:
+                stage.draw_shaft(view, (lambda: player.draw(player_view)) if on_lift else None)
+            if in_shaft_view and not on_lift:
                 player.draw(player_view)
         if show_hitboxes:
             draw_hitboxes(stage, player, floor_view, player_view=player_view)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from math import hypot
 from pathlib import Path
@@ -12,7 +13,7 @@ import pico2d
 from camera import Camera
 from entities.player import Player
 from lab_depth import LabDepthRoom, LabModel
-from lift_art import draw_lift
+from lift_art import draw_lift, draw_storey_wall
 from perspective import PerspectiveView
 from player_vision import PlayerVision
 from point_light import Occluder
@@ -72,7 +73,8 @@ class LiftShaft:
     top: tuple[float, float]
 
     def position(self, pose: float) -> tuple[float, float]:
-        return self.bottom[0], self.bottom[1] + (self.top[1] - self.bottom[1]) * pose
+        travel = pose * pose * (3 - 2 * pose)
+        return self.bottom[0], self.bottom[1] + (self.top[1] - self.bottom[1]) * travel
 
 
 class MotionStage(Stage1):
@@ -87,8 +89,8 @@ class MotionStage(Stage1):
         rows = spec["floors"] if "floors" in spec else (spec["rows"],)
         self.floors = tuple(TileMap(layout, size, TileMap.LAB_TILESET_PATH, require_goal=False)
                             for layout in rows)
-        for tile_map in self.floors:
-            tile_map.zone_style = style
+        for index, tile_map in enumerate(self.floors):
+            tile_map.zone_style = spec.get("floor_styles", (style,) * len(self.floors))[index]
             tile_map.environment_tint = tint
         self.floor = spec.get("start_floor", 0)
         super().__init__(self.floors[self.floor])
@@ -141,7 +143,7 @@ class MotionStage(Stage1):
         top_x, top_y = upper.position_for_tile(docks[1].tile)
         horizontal_offset = bottom_x - top_x
         lower_origin = max(0.0, -horizontal_offset), 0.0
-        upper_origin = max(0.0, horizontal_offset), lower.height * lower.tile_size + lower.tile_size
+        upper_origin = max(0.0, horizontal_offset), (lower.height + 2.5) * lower.tile_size
         shaft_x = lower_origin[0] + bottom_x
         return LiftShaft(docks[0].lift, (docks[0], docks[1]), (lower_origin, upper_origin),
                          (shaft_x, bottom_y), (shaft_x, top_y + upper_origin[1]))
@@ -165,6 +167,19 @@ class MotionStage(Stage1):
             return x + dx, y + dy - player.SPRITE_FOOT_OFFSET
         x, y = self.floor_origin(self.floor)
         return player.x + x, player.y + y
+
+    def scene_camera_position(self, player: Player) -> tuple[float, float]:
+        x, y = self.scene_player_position(player)
+        if self.shaft is None:
+            return x, y
+        lower, upper = self.shaft.bottom[1], self.shaft.top[1]
+        if self.in_transit:
+            weight = 1.0
+        else:
+            dock_y = (lower, upper)[self.floor]
+            distance = hypot(x - self.shaft.bottom[0], y + player.SPRITE_FOOT_OFFSET - dock_y)
+            weight = max(0.0, 1.0 - distance / (3 * self.tile_map.tile_size))
+        return x, y + ((lower + upper) / 2 - y) * (0.43 * weight)
 
     def fresh(self) -> MotionStage:
         stage = type(self)(*self._layout)
@@ -460,15 +475,24 @@ class MotionStage(Stage1):
             args = sx, sy, device, camera if isinstance(camera, PerspectiveView) else None
             layer.add(y, self._draw_control, *args)
 
-    def draw_shaft(self, camera: Camera, player: Player) -> None:
+    def shaft_visible(self, player: Player) -> bool:
         if self.shaft is None:
-            return
+            return False
         dock = self.shaft.docks[self.floor]
         local = self.tile_map.position_for_tile(dock.tile)
-        if self.vision_enabled and not self.on_lift(player) and not self.vision.is_explored(*local):
-            return
+        return not self.vision_enabled or self.on_lift(player) or self.vision.is_explored(*local)
+
+    def draw_storey_wall(self, camera: Camera) -> None:
+        assert self.shaft is not None
+        lower_edge = self.floors[0].height * self.floors[0].tile_size
+        draw_storey_wall(camera, self.shaft.bottom[0], lower_edge, self.shaft.origins[1][1])
+
+    def draw_shaft(self, camera: Camera, draw_rider: Callable[[], None] | None = None) -> None:
+        assert self.shaft is not None
         lift = self.motion.devices[self.shaft.device_id]
-        draw_lift(camera, self.shaft.bottom, self.shaft.top, lift.pose, lift.pattern is not None)
+        _, deck_y = self.shaft.position(lift.pose)
+        draw_lift(camera, self.shaft.bottom, self.shaft.top, deck_y - self.shaft.bottom[1],
+                  lift.pose, lift.pattern is not None, draw_rider)
 
     @staticmethod
     def _draw_control(x: float, y: float, device: MotionDevice, view: PerspectiveView | None) -> None:

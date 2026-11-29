@@ -120,11 +120,11 @@ class PerspectiveView(Camera):
         return x + self._pad_x, y + self._pad_y
 
     def world_clip(self) -> sdl.SDL_Rect:
-        left = max(0, -self.x)
-        top = max(0, self.viewport_height - (self.world_height - self.y))
-        right = min(self.viewport_width, self.world_width - self.x)
-        bottom = min(self.viewport_height, self.viewport_height + self.y)
-        return sdl.SDL_Rect(left, top, right - left, bottom - top)
+        left = max(0, floor(-self.x))
+        top = max(0, floor(self.viewport_height - (self.world_height - self.y)))
+        right = min(self.viewport_width, ceil(self.world_width - self.x))
+        bottom = min(self.viewport_height, ceil(self.viewport_height + self.y))
+        return sdl.SDL_Rect(left, top, max(0, right - left), max(0, bottom - top))
 
     def draw_billboard(
         self, image: pico2d.Image, source: Region, ground: Point,
