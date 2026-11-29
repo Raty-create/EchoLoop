@@ -159,12 +159,13 @@ class Player:
         self.x = x
         self.y = y
 
-    def enter_map(self, x: float, y: float, width: int, height: int) -> None:
-        """Move to a floor entrance without carrying over held inputs."""
+    def enter_map(self, x: float, y: float, width: int, height: int, *, keep_input: bool = False) -> None:
+        """Move to a floor entrance and update the movement bounds."""
         self.move_to(x, y)
         self._canvas_width, self._canvas_height = width, height
-        self._pressed_keys.clear()
-        self.is_interacting = False
+        if not keep_input:
+            self._pressed_keys.clear()
+            self.is_interacting = False
 
     def update(self, delta_time: float) -> None:
         """Move using the currently pressed keys."""

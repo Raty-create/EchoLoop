@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import copy
 from math import expm1, hypot
 
 
@@ -92,6 +93,13 @@ class Camera:
         """Convert a world position to a screen position."""
         # Keep the camera translation on whole pixels for all world layers.
         return x - round(self.x), y - round(self.y)
+
+    def local_view(self, origin_x: float, origin_y: float) -> Camera:
+        """Keep the projection and viewport while drawing a local world layer."""
+        view = copy(self)
+        view.x -= origin_x
+        view.y -= origin_y
+        return view
 
     def set_viewport(self, width: int, height: int) -> None:
         """Reframe the tracked target for the new viewport."""

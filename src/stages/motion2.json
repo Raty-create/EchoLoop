@@ -45,12 +45,12 @@
       "steps": [
         [
           1,
-          105,
+          180,
           150
         ],
         [
           0,
-          105,
+          180,
           150
         ]
       ]
@@ -62,7 +62,7 @@
       "pattern": "stop"
     },
     "lift": {
-      "pose": 0
+      "pose": 1
     }
   },
   "controls": [
@@ -104,12 +104,12 @@
       "floor": 0,
       "tile": [
         19,
-        6
+        1
       ],
       "destination": 1,
       "arrival": [
         4,
-        6
+        12
       ],
       "lift": "lift"
     },
@@ -117,12 +117,12 @@
       "floor": 1,
       "tile": [
         4,
-        6
+        12
       ],
       "destination": 0,
       "arrival": [
         19,
-        6
+        1
       ],
       "lift": "lift"
     },

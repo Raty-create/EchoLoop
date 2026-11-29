@@ -40,9 +40,12 @@ class MotionDevice:
         if pattern is not None:
             self.connect(pattern)
 
-    def connect(self, pattern: MotionPattern) -> None:
+    def connect(self, pattern: MotionPattern, *, depart: bool = False) -> None:
         self.pattern = pattern
         self.phase = self.elapsed = 0
+        if depart:
+            self.phase = next((index for index, step in enumerate(pattern.steps)
+                               if step.target != self.pose), 0)
         self._origin = self.pose
 
     def tick(self, obstructed: Callable[[float], bool]) -> None:
@@ -68,13 +71,13 @@ class MotionNetwork:
         self.devices = devices
         self.carried: MotionPattern | None = None
 
-    def transfer(self, device_id: str) -> bool:
+    def transfer(self, device_id: str, *, depart: bool = False) -> bool:
         device = self.devices[device_id]
         if self.carried is None and device.pattern is not None:
             self.carried, device.pattern = device.pattern, None
             return True
         if self.carried is not None and device.pattern is None:
-            device.connect(self.carried)
+            device.connect(self.carried, depart=depart)
             self.carried = None
             return True
         return False

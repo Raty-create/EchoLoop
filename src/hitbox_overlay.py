@@ -21,7 +21,7 @@ PLAYER_COLOR = (106, 255, 236, 255)
 DANGER_COLOR = (255, 107, 117, 255)
 
 
-def draw_hitboxes(stage: MotionStage, player: Player, camera: Camera) -> None:
+def draw_hitboxes(stage: MotionStage, player: Player, camera: Camera, *, player_view: Camera | None = None) -> None:
     """Show the stage's current solid tiles, trigger ranges, and actor hitboxes."""
     sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, sdl.SDL_BLENDMODE_BLEND)
     try:
@@ -32,7 +32,12 @@ def draw_hitboxes(stage: MotionStage, player: Player, camera: Camera) -> None:
         for passage in stage.blocked_passages():
             color = DANGER_COLOR if passage.kind in ("channel", "float") else STRUCTURE_COLOR
             _draw_box(passage.bounds, camera, color)
-        _draw_box(player.collision_bounds, camera, PLAYER_COLOR)
+        if stage.shaft is not None:
+            dock = stage.shaft.docks[stage.floor]
+            bounds = stage.tile_map.bounds_for_tile(dock.tile)
+            if stage.intersects_solid(bounds):
+                _draw_box(bounds, camera, STRUCTURE_COLOR)
+        _draw_box(player.collision_bounds, player_view or camera, PLAYER_COLOR)
     finally:
         sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, sdl.SDL_BLENDMODE_NONE)
 

@@ -94,28 +94,47 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(45)
         self.assertEqual(main.stage_number, 2)
 
-    def test_stage_two_lift_waits_for_the_correct_floor_and_reaches_the_exit(self):
+    def start_lift(self):
         main.load_stage(2)
         main.stage.vision_enabled = False
         stage = main.stage
+        lift = stage.motion.devices["lift"]
+        self.assertEqual(lift.pose, 1)
         self.step(1, pico2d.SDLK_UP)
         self.step(30, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: stage.motion.devices["rail"].pose == 1)
         self.press(pico2d.SDLK_SPACE)
         self.step(100, pico2d.SDLK_RIGHT)
         self.press(pico2d.SDLK_SPACE)
+        self.step(1)
+        self.assertLess(lift.pose, 1)
         self.step(20, pico2d.SDLK_RIGHT)
+        self.step(40, pico2d.SDLK_UP)
         self.press(pico2d.SDLK_f)
         self.assertFalse(stage.in_transit)
-        lift = stage.motion.devices["lift"]
-        self.wait_for(lambda: lift.pose <= 0.06)
-        self.press(pico2d.SDLK_f)
+        self.assertTrue(main.intersects_solid(stage.tile_map.bounds_for_tile(stage.shaft.docks[0].tile)))
+        self.wait_for(lambda: lift.pose == 0)
+        return stage, lift
+
+    def test_stage_two_lift_waits_for_the_correct_floor_and_reaches_the_exit(self):
+        stage, lift = self.start_lift()
+        self.step(10, pico2d.SDLK_UP)
+        self.assertTrue(stage.on_lift(main.player))
+        self.assertFalse(stage.in_transit)
+        self.step(60)
+        self.assertEqual(lift.pose, 0)
+        ground_y = stage.scene_player_position(main.player)[1]
+        self.wait_for(lambda: lift.pose >= 0.5)
         self.assertTrue(stage.in_transit)
-        x = main.player.x
-        self.step(10, pico2d.SDLK_RIGHT)
-        self.assertEqual(main.player.x, x)
+        self.assertGreater(stage.scene_player_position(main.player)[1], ground_y)
+        self.assertEqual(stage.floor, 0)
+        self.assertIsNone(main.fade_remaining)
+        self.wait_for(lambda: lift.pose >= 0.99)
+        last_y = main.camera.y
         self.wait_for(lambda: stage.floor == 1)
         self.assertIs(main.stage_map, stage.floors[1])
+        self.assertLess(abs(main.camera.y - last_y), 4)
+        self.step(60, pico2d.SDLK_UP)
         self.step(160, pico2d.SDLK_RIGHT)
         self.step(20, pico2d.SDLK_DOWN)
         self.assertTrue(stage.has_key)
@@ -130,6 +149,39 @@ class MotionCampaignTests(unittest.TestCase):
         self.assertEqual(main.fade_target, 3)
         self.step(45)
         self.assertEqual(main.stage_number, 3)
+
+    def test_lift_carries_the_player_down_without_a_cut(self):
+        stage, lift = self.start_lift()
+        self.press(pico2d.SDLK_f)
+        self.assertTrue(stage.in_transit)
+        self.wait_for(lambda: stage.floor == 1)
+        self.assertFalse(stage.in_transit)
+        self.step(10, pico2d.SDLK_UP)
+        self.assertFalse(stage.on_lift(main.player))
+        self.press(pico2d.SDLK_f)
+        start = stage.scene_player_position(main.player)
+        self.step(60)
+        self.assertEqual(lift.pose, 1)
+        self.wait_for(lambda: lift.pose <= 0.5)
+        self.assertTrue(stage.in_transit)
+        self.assertEqual(stage.floor, 1)
+        self.assertLess(stage.scene_player_position(main.player)[1], start[1])
+        self.assertIsNone(main.fade_remaining)
+        self.wait_for(lambda: stage.floor == 0)
+        self.assertFalse(stage.in_transit)
+        self.assertTrue(stage.on_lift(main.player))
+        self.assertEqual(lift.pose, 0)
+
+    def test_lift_holds_the_landing_while_the_player_is_at_the_edge(self):
+        stage, lift = self.start_lift()
+        self.step(6, pico2d.SDLK_UP)
+        self.assertFalse(stage.on_lift(main.player))
+        self.step(160)
+        self.assertEqual(lift.pose, 0)
+        self.step(4, pico2d.SDLK_UP)
+        self.assertTrue(stage.in_transit)
+        self.wait_for(lambda: stage.floor == 1)
+        self.assertFalse(main.intersects_solid(main.player.collision_bounds))
 
     def test_restart_restores_all_devices_and_the_start_floor(self):
         main.load_stage(3)

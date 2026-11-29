@@ -120,6 +120,15 @@ class PlayerVision:
         step = 255 if delta_time == 0 else max(1, round(255 * delta_time / self.FADE_SECONDS))
         self._advance_fades(step)
 
+    def leave_view(self, delta_time: float) -> None:
+        """Fade a floor back to remembered terrain when the player leaves it."""
+        if self._origin is not None:
+            self._origin = None
+            self._visible = [0] * self._height
+            self._update_shading()
+        step = 255 if delta_time == 0 else max(1, round(255 * delta_time / self.FADE_SECONDS))
+        self._advance_fades(step)
+
     @staticmethod
     @lru_cache(maxsize=64)
     def _fade_table(step: int, target: int) -> bytes:

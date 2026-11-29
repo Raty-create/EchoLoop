@@ -44,7 +44,6 @@ stage_number = 1
 stage = build_stage(stage_number)
 stage_map = stage.tile_map
 floor_lights = {stage.floor: StageLighting(stage_number, stage_map)}
-stage_lighting = floor_lights[stage.floor]
 title_screen: TitleScreen | None = None
 fade_remaining: float | None = None
 fade_target: int | None = None
@@ -69,9 +68,8 @@ def spawn_player() -> Player:
 
 player = spawn_player()
 stage.observe_player(player)
-camera = Camera(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, stage_map.width * TILE_SIZE,
-                stage_map.height * TILE_SIZE, top_inset=Hud.HEIGHT)
-camera.follow(player.x, player.y)
+camera = Camera(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, *stage.scene_size, top_inset=Hud.HEIGHT)
+camera.follow(*stage.scene_player_position(player))
 hud = Hud()
 
 
@@ -99,16 +97,15 @@ def restart_stage() -> None:
     _replace_stage(stage.fresh())
 
 
-def sync_floor() -> None:
-    global stage_map, stage_lighting
+def sync_floor(*, recenter: bool = True, delta_time: float = 0.0) -> None:
+    global stage_map
     stage_map = stage.tile_map
     if stage.floor not in floor_lights:
         floor_lights[stage.floor] = StageLighting(stage_number, stage_map)
-    stage_lighting = floor_lights[stage.floor]
-    camera.world_width = stage_map.width * TILE_SIZE
-    camera.world_height = stage_map.height * TILE_SIZE
-    stage.observe_player(player)
-    camera.follow(player.x, player.y)
+    camera.world_width, camera.world_height = stage.scene_size
+    stage.observe_player(player, delta_time)
+    if recenter:
+        camera.follow(*stage.scene_player_position(player))
 
 
 def logical_viewport_for_display(display_width: int, display_height: int) -> tuple[int, int]:
@@ -190,14 +187,15 @@ def update(delta_time: float) -> None:
         _focus_exit(delta_time)
         return
 
-    if not stage.in_transit:
+    was_riding = stage.in_transit
+    if not was_riding:
         player.update(delta_time)
     stage.update(player, delta_time)
     if stage.restart_ready:
         restart_stage()
         return
     if stage_map is not stage.tile_map:
-        sync_floor()
+        sync_floor(recenter=not was_riding, delta_time=delta_time)
     else:
         stage.observe_player(player, delta_time)
 
@@ -206,12 +204,32 @@ def update(delta_time: float) -> None:
         if stage_number + 1 in STAGES:
             begin_stage_fade(stage_number + 1)
     else:
-        camera.track(player.x, player.y, delta_time, look_ahead=stage.failure_reason is None)
+        camera.track(*stage.scene_player_position(player), delta_time,
+                     look_ahead=stage.failure_reason is None and not (was_riding or stage.in_transit))
 
 
 def _focus_exit(delta_time: float) -> None:
     x, y = stage_map.position_for_tile(stage_map.exit_position)
-    camera.track(x, y + TILE_SIZE * 0.45, delta_time, look_ahead=False)
+    origin_x, origin_y = stage.floor_origin(stage.floor)
+    camera.track(x + origin_x, y + origin_y + TILE_SIZE * 0.45, delta_time, look_ahead=False)
+
+
+def _draw_floor(floor: int, view: Camera, *, draw_player: bool) -> None:
+    tile_map = stage.floors[floor]
+    if (view.x >= tile_map.width * TILE_SIZE or view.y >= tile_map.height * TILE_SIZE
+            or view.x + view.viewport_width <= 0 or view.y + view.playfield_height <= 0):
+        return
+    if floor not in floor_lights:
+        floor_lights[floor] = StageLighting(stage_number, tile_map)
+    lighting = floor_lights[floor]
+    layer = WorldLayer()
+    stage.draw_floor(floor, view, layer)
+    if draw_player:
+        layer.actor(player, view)
+    lighting.draw_point_lights(view, layer)
+    layer.draw()
+    lighting.draw(view, collected_keys=stage.keys_on_floor(floor), active_switches=())
+    stage.draw_floor_visibility(floor, view)
 
 
 def _draw_playfield(view: Camera) -> None:
@@ -223,15 +241,25 @@ def _draw_playfield(view: Camera) -> None:
         pico2d.draw_rectangle(0, 0, view.viewport_width, view.playfield_height, *background, filled=True)
         if isinstance(view, PerspectiveView):
             pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, view.world_clip())
-        layer = WorldLayer()
-        stage.draw(view, layer)
-        layer.actor(player, view)
-        stage_lighting.draw_point_lights(view, layer)
-        layer.draw()
-        stage_lighting.draw(view, collected_keys=stage.collected_keys, active_switches=())
-        stage.draw_visibility(view)
+        floor_view = view
+        player_view = view
+        if stage.shaft is None:
+            _draw_floor(stage.floor, view, draw_player=True)
+        else:
+            in_shaft_view = stage.near_lift_shaft(player)
+            for floor in range(len(stage.floors)):
+                local = view.local_view(*stage.floor_origin(floor))
+                if floor == stage.floor:
+                    floor_view = local
+                _draw_floor(floor, local, draw_player=floor == stage.floor and not in_shaft_view)
+            player_view = floor_view
+            stage.draw_shaft(view, player)
+            if in_shaft_view:
+                x, y = stage.scene_player_position(player)
+                player_view = view.local_view(x - player.x, y - player.y)
+                player.draw(player_view)
         if show_hitboxes:
-            draw_hitboxes(stage, player, view)
+            draw_hitboxes(stage, player, floor_view, player_view=player_view)
     finally:
         pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, None)
 
@@ -242,8 +270,9 @@ def render() -> None:
     if title_screen is not None:
         title_screen.draw(width, height)
     else:
+        x, y = stage.scene_player_position(player)
         projected = perspective_enabled and perspective_renderer.draw(
-            camera, _draw_playfield, focus=(player.x, player.y + player.SPRITE_FOOT_OFFSET),
+            camera, _draw_playfield, focus=(x, y + player.SPRITE_FOOT_OFFSET),
         )
         if not projected:
             _draw_playfield(camera)
@@ -311,7 +340,7 @@ def run() -> None:
 
     viewport_width, viewport_height = open_fullscreen_canvas()
     camera.set_viewport(viewport_width, viewport_height)
-    camera.follow(player.x, player.y)
+    camera.follow(*stage.scene_player_position(player))
     title_screen = TitleScreen()
     fade_remaining = None
     fade_target = None

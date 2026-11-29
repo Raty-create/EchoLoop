@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from math import hypot
 from pathlib import Path
 
 import pico2d
@@ -11,6 +12,7 @@ import pico2d
 from camera import Camera
 from entities.player import Player
 from lab_depth import LabDepthRoom, LabModel
+from lift_art import draw_lift
 from perspective import PerspectiveView
 from player_vision import PlayerVision
 from point_light import Occluder
@@ -61,6 +63,18 @@ class Portal:
     lift: str | None = None
 
 
+@dataclass(frozen=True)
+class LiftShaft:
+    device_id: str
+    docks: tuple[Portal, Portal]
+    origins: tuple[tuple[float, float], tuple[float, float]]
+    bottom: tuple[float, float]
+    top: tuple[float, float]
+
+    def position(self, pose: float) -> tuple[float, float]:
+        return self.bottom[0], self.bottom[1] + (self.top[1] - self.bottom[1]) * pose
+
+
 class MotionStage(Stage1):
     """Use the same timing pattern to drive different kinds of traversal."""
 
@@ -85,6 +99,7 @@ class MotionStage(Stage1):
         self.failure_reason: str | None = None
         self._failure_ticks = 0
         self._ride: Portal | None = None
+        self._ride_offset = (0.0, 0.0)
         self.name = spec["name"]
         self.hint = spec["hint"]
         self.floor_hints = spec.get("floor_hints", [self.hint] * len(self.floors))
@@ -107,6 +122,49 @@ class MotionStage(Stage1):
         )
         self.portals = tuple(Portal(item["floor"], tuple(item["tile"]), item["destination"],
                                     tuple(item["arrival"]), item.get("lift")) for item in spec.get("portals", ()))
+        self.shaft = self._build_shaft()
+        if self.shaft is not None:
+            self._floor_view(1 - self.floor)
+
+    def _build_shaft(self) -> LiftShaft | None:
+        docks = sorted((portal for portal in self.portals if portal.lift is not None),
+                       key=lambda portal: portal.floor)
+        if not docks:
+            return None
+        if (len(self.floors) != 2 or len(docks) != 2 or docks[0].lift != docks[1].lift
+                or tuple(dock.floor for dock in docks) != (0, 1)
+                or any(dock.destination != other.floor or dock.arrival != other.tile
+                       for dock, other in (docks, docks[::-1]))):
+            raise ValueError("A freight lift needs matching lower and upper docks.")
+        lower, upper = self.floors
+        bottom_x, bottom_y = lower.position_for_tile(docks[0].tile)
+        top_x, top_y = upper.position_for_tile(docks[1].tile)
+        horizontal_offset = bottom_x - top_x
+        lower_origin = max(0.0, -horizontal_offset), 0.0
+        upper_origin = max(0.0, horizontal_offset), lower.height * lower.tile_size + lower.tile_size
+        shaft_x = lower_origin[0] + bottom_x
+        return LiftShaft(docks[0].lift, (docks[0], docks[1]), (lower_origin, upper_origin),
+                         (shaft_x, bottom_y), (shaft_x, top_y + upper_origin[1]))
+
+    def floor_origin(self, floor: int) -> tuple[float, float]:
+        return self.shaft.origins[floor] if self.shaft is not None else (0.0, 0.0)
+
+    @property
+    def scene_size(self) -> tuple[float, float]:
+        if self.shaft is None:
+            return self.tile_map.width * self.tile_map.tile_size, self.tile_map.height * self.tile_map.tile_size
+        return (
+            max(x + floor.width * floor.tile_size for floor, (x, _) in zip(self.floors, self.shaft.origins)),
+            max(y + floor.height * floor.tile_size for floor, (_, y) in zip(self.floors, self.shaft.origins)),
+        )
+
+    def scene_player_position(self, player: Player) -> tuple[float, float]:
+        if self._ride is not None:
+            x, y = self.shaft.position(self.motion.devices[self.shaft.device_id].pose)
+            dx, dy = self._ride_offset
+            return x + dx, y + dy - player.SPRITE_FOOT_OFFSET
+        x, y = self.floor_origin(self.floor)
+        return player.x + x, player.y + y
 
     def fresh(self) -> MotionStage:
         stage = type(self)(*self._layout)
@@ -138,8 +196,17 @@ class MotionStage(Stage1):
         return self.tile_map.exit_position is not None and self.has_key
 
     def nearby_portal(self, player: Player) -> Portal | None:
-        return next((portal for portal in self.portals if portal.floor == self.floor
-                     and player.overlaps(self.tile_map.interaction_bounds(portal.tile))), None)
+        for portal in self.portals:
+            if portal.floor != self.floor:
+                continue
+            if portal.lift is None:
+                if player.overlaps(self.tile_map.interaction_bounds(portal.tile)):
+                    return portal
+            else:
+                x, y = self.tile_map.position_for_tile(portal.tile)
+                if hypot(player.x - x, player.y + player.SPRITE_FOOT_OFFSET - y) <= self.tile_map.tile_size * 1.2:
+                    return portal
+        return None
 
     def use_portal(self, player: Player) -> bool:
         portal = self.nearby_portal(player)
@@ -148,7 +215,7 @@ class MotionStage(Stage1):
         if portal.lift is not None:
             lift = self.motion.devices[portal.lift]
             if lift.pattern is not None and self._lift_at_floor(lift.pose, portal.floor):
-                self._ride = portal
+                self._board(player, portal, center=True)
                 return True
             return False
         self._enter_floor(player, portal)
@@ -156,18 +223,80 @@ class MotionStage(Stage1):
 
     @staticmethod
     def _lift_at_floor(pose: float, floor: int) -> bool:
-        return pose <= 0.06 if floor == 0 else pose >= 0.94
+        return pose == floor
 
-    def _enter_floor(self, player: Player, portal: Portal) -> None:
+    def _dock_bounds(self) -> AABB:
+        assert self.shaft is not None
+        return self.tile_map.bounds_for_tile(self.shaft.docks[self.floor].tile)
+
+    def _foot_over_dock(self, player: Player) -> bool:
+        bounds = self._dock_bounds()
+        left, right, bottom, top = player.collision_bounds
+        return bounds[0] <= left and right <= bounds[1] and bounds[2] <= bottom and top <= bounds[3]
+
+    def near_lift_shaft(self, player: Player) -> bool:
+        if self.shaft is None:
+            return False
+        if self.in_transit:
+            return True
+        x, y = self.tile_map.position_for_tile(self.shaft.docks[self.floor].tile)
+        size = self.tile_map.tile_size
+        foot_y = player.y + player.SPRITE_FOOT_OFFSET
+        return abs(player.x - x) < size and abs(foot_y - y) < size * 1.5
+
+    def on_lift(self, player: Player) -> bool:
+        return self._ride is not None or (
+            self.shaft is not None
+            and self._lift_at_floor(self.motion.devices[self.shaft.device_id].pose, self.floor)
+            and self._foot_over_dock(player)
+        )
+
+    def _board(self, player: Player, portal: Portal, *, center: bool = False) -> None:
+        x, y = self.tile_map.position_for_tile(portal.tile)
+        if center and not self._foot_over_dock(player):
+            player.move_to(x, y - player.SPRITE_FOOT_OFFSET)
+        self._ride = portal
+        self._ride_offset = player.x - x, player.y + player.SPRITE_FOOT_OFFSET - y
+
+    def _enter_floor(self, player: Player, portal: Portal, *, riding: bool = False) -> None:
         self.floor = portal.destination
         self.tile_map = self.floors[self.floor]
         self.collected_keys = self._floor_keys[self.floor]
-        if self.floor not in self._views:
-            self._views[self.floor] = PlayerVision(self.tile_map), LabDepthRoom(self.tile_map)
-        self.vision, self.lab_depth = self._views[self.floor]
+        self.vision, self.lab_depth = self._floor_view(self.floor)
         x, y = self.tile_map.position_for_tile(portal.arrival)
+        if riding:
+            dx, dy = self._ride_offset
+            x, y = x + dx, y + dy
         size = self.tile_map.tile_size
-        player.enter_map(x, y - player.SPRITE_FOOT_OFFSET, self.tile_map.width * size, self.tile_map.height * size)
+        player.enter_map(x, y - player.SPRITE_FOOT_OFFSET, self.tile_map.width * size,
+                         self.tile_map.height * size, keep_input=riding)
+
+    def _floor_view(self, floor: int) -> tuple[PlayerVision, LabDepthRoom]:
+        if floor not in self._views:
+            tile_map = self.floors[floor]
+            self._views[floor] = PlayerVision(tile_map), LabDepthRoom(tile_map)
+        return self._views[floor]
+
+    def observe_player(self, player: Player, delta_time: float = 0.0) -> None:
+        super().observe_player(player, delta_time)
+        if self.shaft is None or not self.vision_enabled:
+            return
+        floor = 1 - self.floor
+        vision, _ = self._floor_view(floor)
+        current_dock = self.shaft.docks[self.floor]
+        x, y = self.tile_map.position_for_tile(current_dock.tile)
+        near_shaft = hypot(player.x - x, player.y + player.SPRITE_FOOT_OFFSET - y) < 3 * self.tile_map.tile_size
+        if self.in_transit or near_shaft:
+            x, y = self.floors[floor].position_for_tile(self.shaft.docks[floor].tile)
+            vision.update(x, y, False, delta_time)
+        else:
+            vision.leave_view(delta_time)
+
+    def draw_floor_visibility(self, floor: int, camera: Camera) -> None:
+        if self.vision_enabled:
+            vision, _ = self._floor_view(floor)
+            vision.draw(camera)
+            vision.draw_remembered_controls(camera)
 
     def nearby_control(self, player: Player) -> Control | None:
         foot_y = player.y + player.SPRITE_FOOT_OFFSET
@@ -184,7 +313,12 @@ class MotionStage(Stage1):
         if self.failure_reason is not None:
             return self.failure_reason
         if self._ride is not None:
-            return f"화물 리프트 · {self._ride.destination + 1}층으로 이동 중"
+            ride = self._ride
+            pose = self.motion.devices[ride.lift].pose
+            if self._lift_at_floor(pose, ride.floor):
+                return "화물 리프트 · 정차 중, 출발을 기다리세요"
+            direction = "상승" if ride.destination > ride.floor else "하강"
+            return f"화물 리프트 · {ride.destination + 1}층으로 {direction} 중"
         portal = self.nearby_portal(player)
         if portal is not None:
             if portal.lift is not None:
@@ -193,6 +327,9 @@ class MotionStage(Stage1):
                     return "화물 리프트 · 패턴을 연결하세요"
                 if not self._lift_at_floor(lift.pose, portal.floor):
                     return "화물 리프트가 이 층에 도착할 때까지 기다리세요"
+                if self._foot_over_dock(player):
+                    return "화물 리프트 · 정차 중, 방향키로 내리거나 출발을 기다리세요"
+                return f"화물 리프트 · 발판에 올라가거나 F로 탑승 · {portal.destination + 1}층"
             return f"F · {portal.destination + 1}층으로 이동"
         control = self.nearby_control(player)
         if control is None:
@@ -203,7 +340,11 @@ class MotionStage(Stage1):
             if carried is None:
                 return f"{control.name} · 연결부 비어 있음"
             target = carried.steps[0].target
-            direction = "열림 방향" if target > device.pose else "닫힘 방향" if target < device.pose else "현재 위치"
+            lift_control = self.shaft is not None and control.device_id == self.shaft.device_id
+            if lift_control:
+                target = next((step.target for step in carried.steps if step.target != device.pose), target)
+            opening, closing = ("상승", "하강") if lift_control else ("열림 방향", "닫힘 방향")
+            direction = opening if target > device.pose else closing if target < device.pose else "현재 위치"
             holds = " / ".join(f"{step.hold_ticks / LOGIC_FPS:.2g}초" for step in carried.steps)
             return f"Space 연결 · {control.name} · 첫 동작 {direction} · 정지 {holds}"
         if carried is not None:
@@ -223,13 +364,18 @@ class MotionStage(Stage1):
             and player.overlaps(passage.bounds) for passage in self.passages
         ):
             return False
-        return self.motion.transfer(control.device_id)
+        return self.motion.transfer(control.device_id,
+                                    depart=self.shaft is not None and control.device_id == self.shaft.device_id)
 
     def blocked_passages(self) -> tuple[Passage, ...]:
         return tuple(passage for passage in self.passages
                      if not passage.is_open(self.motion.devices[passage.device_id].pose))
 
     def intersects_solid(self, bounds: AABB) -> bool:
+        if self.shaft is not None:
+            pose = self.motion.devices[self.shaft.device_id].pose
+            if not self._lift_at_floor(pose, self.floor) and overlaps(bounds, self._dock_bounds()):
+                return True
         return self.tile_map.intersects_solid(bounds) or any(
             overlaps(bounds, passage.bounds) for passage in self.blocked_passages()
         )
@@ -246,12 +392,15 @@ class MotionStage(Stage1):
             affected = tuple(passage for passage in self.passages
                              if passage.device_id == device_id and passage not in wet
                              and player.overlaps(passage.bounds))
-            device.tick(lambda pose: any(not passage.is_open(pose) for passage in affected))
+            if self.shaft is not None and device_id == self.shaft.device_id:
+                self._tick_lift(player, device)
+            else:
+                device.tick(lambda pose: any(not passage.is_open(pose) for passage in affected))
         if self._ride is not None:
             ride = self._ride
             if self._lift_at_floor(self.motion.devices[ride.lift].pose, ride.destination):
                 self._ride = None
-                self._enter_floor(player, ride)
+                self._enter_floor(player, ride, riding=True)
         if any(not passage.is_open(self.motion.devices[passage.device_id].pose)
                and player.overlaps(passage.bounds) for passage in wet):
             self.failure_reason = "수위가 바뀌었습니다 · 안전 발판에서 다음 주기를 기다리세요"
@@ -270,31 +419,56 @@ class MotionStage(Stage1):
         self.tile_map.update_exit(self.exit_unlocked, delta_time)
         self.is_complete = self.tile_map.can_exit(player.collision_bounds)
 
-    def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
-        super().draw(camera, layer)
-        for passage in self.passages:
+    def _tick_lift(self, player: Player, device: MotionDevice) -> None:
+        docked = self._lift_at_floor(device.pose, self.floor)
+        at_edge = (docked and self._ride is None and player.overlaps(self._dock_bounds())
+                   and not self._foot_over_dock(player))
+        device.tick(lambda pose: at_edge and not self._lift_at_floor(pose, self.floor))
+        if docked and not self._lift_at_floor(device.pose, self.floor) and self._ride is None:
+            if self._foot_over_dock(player):
+                self._board(player, self.shaft.docks[self.floor])
+
+    def keys_on_floor(self, floor: int) -> set[tuple[int, int]]:
+        return self._floor_keys[floor]
+
+    def draw_floor(self, floor: int, camera: Camera, layer: WorldLayer) -> None:
+        tile_map = self.floors[floor]
+        # The active floor keeps the player-relative wall fade and its own fog.
+        if floor == self.floor:
+            super().draw(camera, layer)
+        else:
+            _, depth = self._floor_view(floor)
+            tile_map.draw(collected_keys=self.keys_on_floor(floor), camera=camera, layer=layer,
+                          lab_depth=depth)
+        for passage in self._passages:
+            if passage.floor != floor:
+                continue
             pose = self.motion.devices[passage.device_id].pose
             self._draw_passage(passage, pose, camera, layer)
         for portal in self.portals:
-            if portal.floor == self.floor:
-                x, y = self.tile_map.position_for_tile(portal.tile)
-                sx, sy = camera.world_to_screen(x, y) if camera else (x, y)
-                available = portal.lift is None or self._lift_at_floor(
-                    self.motion.devices[portal.lift].pose, portal.floor)
-                fill = (61, 80, 91) if available else (26, 34, 44)
-                rail = (149, 204, 207) if available else (117, 89, 71)
-                pico2d.draw_rectangle(sx - 16, sy - 16, sx + 16, sy + 16, *fill, filled=True)
+            if portal.floor == floor and portal.lift is None:
+                sx, sy = camera.world_to_screen(*tile_map.position_for_tile(portal.tile))
+                pico2d.draw_rectangle(sx - 16, sy - 16, sx + 16, sy + 16, 61, 80, 91, filled=True)
                 for offset in (-10, -5, 0, 5, 10):
-                    pico2d.draw_rectangle(sx - 12, sy + offset, sx + 12, sy + offset, *rail)
-        for control in self.controls:
+                    pico2d.draw_rectangle(sx - 12, sy + offset, sx + 12, sy + offset, 149, 204, 207)
+        for control in self._controls:
+            if control.floor != floor:
+                continue
             device = self.motion.devices[control.device_id]
-            x, y = self.tile_map.position_for_tile(control.tile)
-            sx, sy = camera.world_to_screen(x, y) if camera else (x, y)
+            x, y = tile_map.position_for_tile(control.tile)
+            sx, sy = camera.world_to_screen(x, y)
             args = sx, sy, device, camera if isinstance(camera, PerspectiveView) else None
-            if layer:
-                layer.add(y, self._draw_control, *args)
-            else:
-                self._draw_control(*args)
+            layer.add(y, self._draw_control, *args)
+
+    def draw_shaft(self, camera: Camera, player: Player) -> None:
+        if self.shaft is None:
+            return
+        dock = self.shaft.docks[self.floor]
+        local = self.tile_map.position_for_tile(dock.tile)
+        if self.vision_enabled and not self.on_lift(player) and not self.vision.is_explored(*local):
+            return
+        lift = self.motion.devices[self.shaft.device_id]
+        draw_lift(camera, self.shaft.bottom, self.shaft.top, lift.pose, lift.pattern is not None)
 
     @staticmethod
     def _draw_control(x: float, y: float, device: MotionDevice, view: PerspectiveView | None) -> None:
