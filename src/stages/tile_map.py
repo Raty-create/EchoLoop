@@ -87,6 +87,8 @@ class TileMap:
         rows: list[str],
         tile_size: int,
         stage_tileset_path: Path | None = None,
+        *,
+        require_goal: bool = True,
     ) -> None:
         if not rows or any(len(row) != len(rows[0]) for row in rows):
             raise ValueError("Tile map must contain equally sized rows.")
@@ -108,23 +110,18 @@ class TileMap:
 
         keys = self._find_tiles(self.KEY)
         exits = self._find_tiles(self.EXIT)
-        if not keys or len(exits) != 1:
+        if len(exits) > 1 or (require_goal and (not keys or not exits)):
             raise ValueError("Tile map must contain at least one key and exactly one exit.")
 
-        self.key_position = keys[0]
+        self.key_position = keys[0] if keys else None
         self.key_locations = {tile: self.interaction_bounds(tile) for tile in keys}
-        self.exit_position = exits[0]
+        self.exit_position = exits[0] if exits else None
         self._door_positions = tuple(self._find_tiles(self.DOOR))
-        self.key_bounds = self.key_locations[self.key_position]
-        x, y = self.position_for_tile(self.exit_position)
-        scale = tile_size / 40
-        threshold = y + EXIT_THRESHOLD_LIFT * scale
-        outer, inner = EXIT_FRAME_HALF_WIDTH * scale, EXIT_OPENING_HALF_WIDTH * scale
-        front, back = threshold + EXIT_JAMB_FRONT * scale, threshold + EXIT_JAMB_BACK * scale
-        self._exit_jambs = ((x - outer, x - inner, front, back),
-                            (x + inner, x + outer, front, back))
-        self.exit_bounds = (x - inner, x + inner, threshold + EXIT_LEAF_FRONT * scale,
-                            threshold + EXIT_LEAF_BACK * scale)
+        self.key_bounds = self.key_locations.get(self.key_position)
+        self._exit_jambs: tuple[AABB, ...] = ()
+        self.exit_bounds: AABB | None = None
+        if self.exit_position is not None:
+            self._set_exit_bounds(self.exit_position)
         self.stage_tileset_path = stage_tileset_path or self.STAGE_TILESET_PATH
         self.environment_tint = (255, 255, 255)
         self.wall_landmarks: tuple[tuple[int, int, int], ...] = ()
@@ -144,6 +141,17 @@ class TileMap:
         self._lab_landmarks: pico2d.Image | None = None
         self._key_animation_elapsed = 0.0
         self._key_frame = 0
+
+    def _set_exit_bounds(self, tile: tuple[int, int]) -> None:
+        x, y = self.position_for_tile(tile)
+        scale = self.tile_size / 40
+        threshold = y + EXIT_THRESHOLD_LIFT * scale
+        outer, inner = EXIT_FRAME_HALF_WIDTH * scale, EXIT_OPENING_HALF_WIDTH * scale
+        front, back = threshold + EXIT_JAMB_FRONT * scale, threshold + EXIT_JAMB_BACK * scale
+        self._exit_jambs = ((x - outer, x - inner, front, back),
+                            (x + inner, x + outer, front, back))
+        self.exit_bounds = (x - inner, x + inner, threshold + EXIT_LEAF_FRONT * scale,
+                            threshold + EXIT_LEAF_BACK * scale)
 
     def _find_tiles(self, tile_type: str) -> list[tuple[int, int]]:
         return [
@@ -180,7 +188,7 @@ class TileMap:
 
     @property
     def exit_animation_finished(self) -> bool:
-        return self._exit_elapsed >= self.EXIT_OPEN_SECONDS
+        return self.exit_bounds is not None and self._exit_elapsed >= self.EXIT_OPEN_SECONDS
 
     @property
     def exit_elapsed(self) -> float:
@@ -189,10 +197,14 @@ class TileMap:
     @property
     def exit_solid_bounds(self) -> tuple[AABB, ...]:
         """The jambs always block movement. The leaves clear when fully open."""
-        return self._exit_jambs if self.exit_animation_finished else (*self._exit_jambs, self.exit_bounds)
+        if self.exit_bounds is None or self.exit_animation_finished:
+            return self._exit_jambs
+        return (*self._exit_jambs, self.exit_bounds)
 
     def can_exit(self, bounds: AABB) -> bool:
         """Require the actor's whole footprint width to fit inside the doorway."""
+        if self.exit_bounds is None:
+            return False
         left, right, bottom, top = bounds
         lo, hi, front, back = self.exit_bounds
         return self.exit_animation_finished and lo <= left < right <= hi and top > front and bottom < back

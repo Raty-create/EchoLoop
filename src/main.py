@@ -99,8 +99,10 @@ def load_stage(number: int) -> None:
     """Load a fresh stage and size the camera to its world."""
     global player, stage, stage_map, stage_lighting, stage_number, title_screen, fade_remaining, fade_target
     vision_enabled = stage.vision_enabled
-    if number == 0:
-        stage = MotionStage.from_file(STAGES_PATH / "motion1.json", TILE_SIZE, 0, STAGES[1][2])
+    if number <= 0:
+        prototype = 1 if number == 0 else 3
+        stage = MotionStage.from_file(STAGES_PATH / f"motion{prototype}.json",
+                                      TILE_SIZE, prototype - 1, STAGES[prototype][2])
         stage_map = stage.tile_map
     else:
         stage_type, map_name, tint = STAGES[number]
@@ -109,7 +111,7 @@ def load_stage(number: int) -> None:
         stage_map.wall_landmarks = WALL_LANDMARKS[number]
         stage_map.zone_style = number - 1
         stage = stage_type(stage_map)
-    stage_lighting = StageLighting(max(1, number), stage_map)
+    stage_lighting = StageLighting(stage_map.zone_style + 1, stage_map)
     stage.vision_enabled = vision_enabled
     stage_number = number
     player = spawn_player()
@@ -129,12 +131,22 @@ def restart_stage(*, after_failure: bool = False) -> None:
     stage = previous.fresh() if isinstance(previous, MotionStage) else type(previous)(stage_map)
     if isinstance(previous, MotionStage):
         stage_map = stage.tile_map
-        stage_lighting = StageLighting(max(1, stage_number), stage_map)
+        stage_lighting = StageLighting(stage_map.zone_style + 1, stage_map)
     stage.vision_enabled = previous.vision_enabled
     player = spawn_player()
     if (after_failure and isinstance(stage, Stage5) and isinstance(previous, Stage5)
             and stage.restore_recording_checkpoint(previous)):
         player.move_to(*stage.recording_start)
+    stage.observe_player(player)
+    camera.follow(player.x, player.y)
+
+
+def sync_floor() -> None:
+    global stage_map, stage_lighting
+    stage_map = stage.tile_map
+    stage_lighting = StageLighting(stage_map.zone_style + 1, stage_map)
+    camera.world_width = stage_map.width * TILE_SIZE
+    camera.world_height = stage_map.height * TILE_SIZE
     stage.observe_player(player)
     camera.follow(player.x, player.y)
 
@@ -197,6 +209,9 @@ def handle_events() -> bool:
             if event.key == pico2d.SDLK_SPACE and isinstance(stage, MotionStage):
                 if not player.is_interacting:
                     stage.interact(player)
+            elif event.key == pico2d.SDLK_f and isinstance(stage, MotionStage):
+                if stage.use_portal(player):
+                    sync_floor()
             elif event.key == pico2d.SDLK_f and isinstance(stage, Stage5):
                 desk = stage.nearby_desk(player)
                 if desk is not None:
@@ -263,6 +278,9 @@ def update(delta_time: float) -> None:
             moved=(player.x, player.y) != previous_position,
         )
     stage.update(player, delta_time)
+    if isinstance(stage, MotionStage) and stage.restart_ready:
+        restart_stage()
+        return
     stage.observe_player(player, delta_time)
     if isinstance(stage, Stage4) and stage.failure_reason is None:
         awakening_clones = stage.clones
@@ -447,5 +465,8 @@ def run(start_stage: int = 1) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--workbench", action="store_true")
-    run(0 if parser.parse_args().workbench else 1)
+    prototypes = parser.add_mutually_exclusive_group()
+    prototypes.add_argument("--workbench", action="store_true")
+    prototypes.add_argument("--cooling", action="store_true")
+    args = parser.parse_args()
+    run(-1 if args.cooling else 0 if args.workbench else 1)

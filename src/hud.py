@@ -222,7 +222,7 @@ class Hud:
         if key_total > 1:
             key_text = f"열쇠 {len(stage.collected_keys)}/{key_total}"
         if isinstance(stage, MotionStage):
-            status = HudStatus(stage.name, motion_hint or stage.hint, self.TITLE_COLOR)
+            status = HudStatus(f"{stage.name} · {stage.floor + 1}층", motion_hint or stage.hint, self.TITLE_COLOR)
             key_text = f"패턴 · {stage.carried_name}"
         key_color = self.KEY_COLOR if stage.has_key else self.MUTED_COLOR
         key = self._label("key", key_text, key_color)
