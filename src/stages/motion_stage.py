@@ -489,15 +489,25 @@ class MotionStage(Stage1):
             draw_lift_background(camera, self.shaft.bottom[0], lower_edge,
                                  self.shaft.origins[1][1], visibility)
 
-    def draw_lift_platform(self, camera: Camera, player: Player) -> None:
+    def lift_platform_alpha(self, player: Player) -> int:
         if self.shaft is None:
-            return
+            return 0
+        if self.in_transit:
+            return 255
         dock = self.shaft.docks[self.floor]
         local = self.tile_map.position_for_tile(dock.tile)
         if self.vision_enabled and not self.on_lift(player) and not self.vision.is_explored(*local):
+            return 0
+        pose = self.motion.devices[self.shaft.device_id].pose
+        proximity = max(0.0, 1.0 - 2.0 * abs(pose - self.floor))
+        return round(255 * proximity * proximity * (3 - 2 * proximity))
+
+    def draw_lift_platform(self, camera: Camera, player: Player) -> None:
+        alpha = self.lift_platform_alpha(player)
+        if alpha == 0:
             return
         lift = self.motion.devices[self.shaft.device_id]
-        draw_lift_platform(camera, self.shaft.position(lift.pose), self.tile_map.tile_size)
+        draw_lift_platform(camera, self.shaft.position(lift.pose), self.tile_map.tile_size, alpha=alpha)
 
     @staticmethod
     def _draw_control(x: float, y: float, device: MotionDevice, view: PerspectiveView | None) -> None:
