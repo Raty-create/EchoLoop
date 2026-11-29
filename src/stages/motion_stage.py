@@ -12,7 +12,7 @@ import pico2d
 from camera import Camera
 from entities.player import Player
 from lab_depth import LabDepthRoom, LabModel
-from lift_art import draw_lift_platform
+from lift_art import draw_lift_background, draw_lift_platform
 from perspective import PerspectiveView
 from player_vision import PlayerVision
 from point_light import Occluder
@@ -482,6 +482,12 @@ class MotionStage(Stage1):
             sx, sy = camera.world_to_screen(x, y)
             args = sx, sy, device, camera if isinstance(camera, PerspectiveView) else None
             layer.add(y, self._draw_control, *args)
+
+    def draw_lift_background(self, camera: Camera, visibility: float) -> None:
+        if self.shaft is not None and self.in_transit:
+            lower_edge = self.shaft.origins[0][1] + self.floors[0].height * self.tile_map.tile_size
+            draw_lift_background(camera, self.shaft.bottom[0], lower_edge,
+                                 self.shaft.origins[1][1], visibility)
 
     def draw_lift_platform(self, camera: Camera, player: Player) -> None:
         if self.shaft is None:

@@ -111,6 +111,10 @@ class PerspectiveView(Camera):
     def project_plane(self, x: float, y: float) -> Point:
         return self.projection.project(x - self._pad_x, y - self._pad_y)
 
+    def plane_from_screen(self, x: float, y: float) -> Point:
+        px, py = self.projection.unproject_ground(x, y)
+        return px + self._pad_x, py + self._pad_y
+
     def scale_on_plane(self, y: float) -> float:
         return self.projection.scale_at(y - self._pad_y)
 

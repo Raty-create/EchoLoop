@@ -266,12 +266,14 @@ def _draw_playfield(view: Camera) -> None:
             in_shaft_view = stage.near_lift_shaft(player)
             floor_view = view.local_view(*stage.floor_origin(stage.floor))
             room = stage.visible_lift_room()
+            visibility = 0.0
             show_floor_hitboxes = room is not None and room[0] == stage.floor
             if room is not None:
                 floor, visibility = room
                 room_view = view.local_view(*stage.floor_origin(floor))
                 _draw_floor(floor, room_view, draw_player=not in_shaft_view)
                 _occlude_room(view, background, visibility)
+            stage.draw_lift_background(view, 1.0 - visibility)
             stage.draw_lift_platform(view, player)
             player_view = floor_view
             if in_shaft_view:
