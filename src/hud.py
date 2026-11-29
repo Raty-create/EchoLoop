@@ -38,7 +38,10 @@ class Hud:
         if self._get_font() is None:
             return
         right = width - self.PADDING
-        title = f"STAGE {number} · {stage.name} · {stage.floor + 1}층"
+        location = f"{stage.floor + 1}층"
+        if stage.in_transit and stage.visible_lift_room() != (stage.floor, 1.0):
+            location = "승강로"
+        title = f"STAGE {number} · {stage.name} · {location}"
         color = self.TITLE_COLOR
         hint = stage.control_hint(player)
         if stage.is_complete:

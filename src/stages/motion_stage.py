@@ -181,6 +181,17 @@ class MotionStage(Stage1):
             weight = max(0.0, 1.0 - distance / (3 * self.tile_map.tile_size))
         return x, y + ((lower + upper) / 2 - y) * (0.43 * weight)
 
+    def visible_lift_room(self) -> tuple[int, float] | None:
+        """Rooms are visible through their own landing, with solid shaft between them."""
+        if self.shaft is None or not self.in_transit:
+            return self.floor, 1.0
+        pose = self.motion.devices[self.shaft.device_id].pose
+        floor = int(pose > 0.5)
+        proximity = 1.0 - abs(pose - floor) / 0.28
+        if proximity <= 0:
+            return None
+        return floor, proximity * proximity * (3 - 2 * proximity)
+
     def fresh(self) -> MotionStage:
         stage = type(self)(*self._layout)
         stage.vision_enabled = self.vision_enabled
@@ -298,10 +309,8 @@ class MotionStage(Stage1):
             return
         floor = 1 - self.floor
         vision, _ = self._floor_view(floor)
-        current_dock = self.shaft.docks[self.floor]
-        x, y = self.tile_map.position_for_tile(current_dock.tile)
-        near_shaft = hypot(player.x - x, player.y + player.SPRITE_FOOT_OFFSET - y) < 3 * self.tile_map.tile_size
-        if self.in_transit or near_shaft:
+        room = self.visible_lift_room()
+        if room is not None and room[0] == floor:
             x, y = self.floors[floor].position_for_tile(self.shaft.docks[floor].tile)
             vision.update(x, y, False, delta_time)
         else:
@@ -482,17 +491,18 @@ class MotionStage(Stage1):
         local = self.tile_map.position_for_tile(dock.tile)
         return not self.vision_enabled or self.on_lift(player) or self.vision.is_explored(*local)
 
-    def draw_storey_wall(self, camera: Camera) -> None:
+    def draw_storey_wall(self, camera: Camera, enclosure: float) -> None:
         assert self.shaft is not None
         lower_edge = self.floors[0].height * self.floors[0].tile_size
-        draw_storey_wall(camera, self.shaft.bottom[0], lower_edge, self.shaft.origins[1][1])
+        draw_storey_wall(camera, self.shaft.bottom[0], lower_edge, self.shaft.origins[1][1], enclosure)
 
     def draw_shaft(self, camera: Camera, draw_rider: Callable[[], None] | None = None) -> None:
         assert self.shaft is not None
         lift = self.motion.devices[self.shaft.device_id]
         _, deck_y = self.shaft.position(lift.pose)
-        draw_lift(camera, self.shaft.bottom, self.shaft.top, deck_y - self.shaft.bottom[1],
-                  lift.pose, lift.pattern is not None, draw_rider)
+        room = self.visible_lift_room()
+        draw_lift(camera, self.shaft.bottom, self.shaft.top, deck_y, lift.pose,
+                  lift.pattern is not None, room[0] if room is not None else None, draw_rider)
 
     @staticmethod
     def _draw_control(x: float, y: float, device: MotionDevice, view: PerspectiveView | None) -> None:
