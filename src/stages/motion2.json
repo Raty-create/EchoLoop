@@ -70,6 +70,7 @@
   "controls": [
     {
       "name": "보관소 이송기",
+      "task": "archive",
       "tile": [
         7,
         6
@@ -78,6 +79,7 @@
     },
     {
       "name": "화물 리프트",
+      "task": "lift",
       "tile": [
         17,
         6

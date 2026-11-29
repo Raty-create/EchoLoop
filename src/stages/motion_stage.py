@@ -24,6 +24,7 @@ from stair_art import STAIR_RISE, draw_stairs, stair_opening_bounds
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 from systems.collision import AABB
+from systems.device_tasks import DeviceTask, TaskInput
 from systems.motion import LOGIC_FPS, MotionDevice, MotionNetwork, MotionPattern, MotionStep
 from water_art import draw_flood_deck, draw_flood_water
 from world_layer import WorldLayer
@@ -51,6 +52,16 @@ class Control:
     tile: tuple[int, int]
     device_id: str
     bounds: AABB
+    task_id: str
+
+
+@dataclass(frozen=True)
+class DeviceWork:
+    control: Control
+    job: DeviceTask
+    pattern: MotionPattern
+    connecting: bool
+    pose: float
 
 
 @dataclass(frozen=True)
@@ -170,6 +181,7 @@ class MotionStage(Stage1):
         self.collected_keys = self._floor_keys[self.floor]
         self._key_count = sum(len(floor.key_locations) for floor in self.floors)
         self.failure_reason: str | None = None
+        self.device_work: DeviceWork | None = None
         self._failure_ticks = 0
         self._ride: Portal | None = None
         self._stairs: StairTravel | None = None
@@ -197,7 +209,8 @@ class MotionStage(Stage1):
             device_id = item["device"]
             bounds = motion_device_bounds(self._device_art[device_id], tile_map.position_for_tile(tile),
                                           tile_map.tile_size)
-            controls_by_floor[floor].append(Control(item["name"], tile, device_id, bounds))
+            controls_by_floor[floor].append(Control(item["name"], tile, device_id, bounds,
+                                                     item.get("task", "socket")))
         self._controls_by_floor = tuple(map(tuple, controls_by_floor))
         self._passages = tuple(
             Passage(item["kind"], area(self.floors[item.get("floor", 0)], item["area"]),
@@ -381,7 +394,8 @@ class MotionStage(Stage1):
         return None
 
     def _interaction_blocked(self) -> bool:
-        return self.failure_reason is not None or self.is_complete or self.in_transit or self.on_stairs
+        return (self.failure_reason is not None or self.is_complete or self.in_transit
+                or self.on_stairs or self.device_work is not None)
 
     def _boardable_lift(self, player: Player) -> Portal | None:
         if self._interaction_blocked():
@@ -595,10 +609,10 @@ class MotionStage(Stage1):
             opening, closing = ("상승", "하강") if lift_control else ("열림 방향", "닫힘 방향")
             direction = opening if target > device.pose else closing if target < device.pose else "현재 위치"
             holds = " / ".join(f"{step.hold_ticks / LOGIC_FPS:.2g}초" for step in carried.steps)
-            return f"F 연결 · {control.name} · 첫 동작 {direction} · 정지 {holds}"
+            return f"F 연결 작업 · {control.name} · 첫 동작 {direction} · 정지 {holds}"
         if carried is not None:
             return f"{control.name} · 휴대 중인 패턴을 빈 장치에 연결하세요"
-        return f"F 추출 · {control.name} · {device.pattern.name}"
+        return f"F 추출 작업 · {control.name} · {device.pattern.name}"
 
     def preview_pattern(self, player: Player) -> MotionPattern | None:
         control = self.nearby_control(player)
@@ -611,8 +625,22 @@ class MotionStage(Stage1):
         if prompt is None or not prompt[1]:
             return False
         control, _ = prompt
-        return self.motion.transfer(control.device_id,
-                                    depart=self.shaft is not None and control.device_id == self.shaft.device_id)
+        device = self.motion.devices[control.device_id]
+        pattern = device.pattern or self.motion.carried
+        assert pattern is not None
+        self.device_work = DeviceWork(control, DeviceTask(control.task_id), pattern,
+                                      device.pattern is None, device.pose)
+        return True
+
+    def do_device_task(self, action: TaskInput) -> None:
+        work = self.device_work
+        if work is None:
+            return
+        work.job.press(action)
+        if work.job.complete:
+            device_id = work.control.device_id
+            self.motion.transfer(device_id, depart=self.shaft is not None and device_id == self.shaft.device_id)
+            self.device_work = None
 
     def blocked_passages(self) -> tuple[Passage, ...]:
         return tuple(passage for passage in self.passages

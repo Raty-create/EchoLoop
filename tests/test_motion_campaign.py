@@ -58,6 +58,42 @@ class MotionCampaignTests(unittest.TestCase):
         self.key(key)
         self.key(key, pico2d.SDL_KEYUP)
 
+    def finish_device_work(self):
+        work = main.stage.device_work
+        self.assertIsNotNone(work)
+        if work.control.task_id == "pump":
+            self.press(pico2d.SDLK_SPACE)
+            self.assertEqual(work.job.progress, 0)
+            self.step(72)
+            for pulse in range(3):
+                if pulse:
+                    self.step(108)
+                self.press(pico2d.SDLK_SPACE)
+                if pulse == 0:
+                    self.press(pico2d.SDLK_SPACE)
+                    self.assertEqual(work.job.progress, 1)
+        else:
+            # The letters are the actual keypad presses, including each confirmation.
+            solutions = {
+                "inspection": "rrcrrrcrrc",
+                "shutter": "urdruc",
+                "archive": "uruuc",
+                "lift": "llc",
+                "cold_inspection": "lclllclcllc",
+                "socket": "uurdruuc",
+                "valve": "uurdc",
+            }
+            keys = dict(l=pico2d.SDLK_LEFT, r=pico2d.SDLK_RIGHT, u=pico2d.SDLK_UP,
+                        d=pico2d.SDLK_DOWN, c=pico2d.SDLK_SPACE)
+            for action in solutions[work.control.task_id]:
+                self.press(keys[action])
+        self.assertTrue(work.job.complete)
+        self.assertIsNone(main.stage.device_work)
+
+    def operate_device(self):
+        self.press(pico2d.SDLK_f)
+        self.finish_device_work()
+
     def walk_around_device(self, frames_right):
         self.step(6, pico2d.SDLK_UP)
         self.step(frames_right, pico2d.SDLK_RIGHT)
@@ -100,12 +136,14 @@ class MotionCampaignTests(unittest.TestCase):
         pattern = source.pattern
         self.press(pico2d.SDLK_SPACE)
         self.assertIs(source.pattern, pattern)
-        self.assertFalse(main.player.is_interacting)
         self.key(pico2d.SDLK_f)
-        self.assertTrue(main.player.is_interacting)
+        work = main.stage.device_work
+        self.assertIsNotNone(work)
+        self.assertIs(source.pattern, pattern)
         self.key(pico2d.SDLK_f)
+        self.assertIs(main.stage.device_work, work)
         self.key(pico2d.SDLK_f, pico2d.SDL_KEYUP)
-        self.assertFalse(main.player.is_interacting)
+        self.finish_device_work()
         self.assertIs(main.stage.motion.carried, pattern)
         self.assertIsNone(source.pattern)
         self.walk_around_device(20)
@@ -114,7 +152,7 @@ class MotionCampaignTests(unittest.TestCase):
         prompt = main.stage.control_prompt(main.player)
         self.assertEqual(prompt[0].device_id, "gate")
         self.assertTrue(prompt[1])
-        self.press(pico2d.SDLK_f)
+        self.operate_device()
         self.assertIs(main.stage.motion.devices["gate"].pattern, pattern)
         self.assertIsNone(main.stage.motion.carried)
         self.step(70)
@@ -129,6 +167,30 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(45)
         self.assertEqual(main.stage_number, 2)
 
+    def test_open_task_pauses_motion_and_escape_cancels_without_a_transfer(self):
+        main.load_stage(1)
+        stage = main.stage
+        stage.vision_enabled = False
+        self.step(1, pico2d.SDLK_UP)
+        self.step(20, pico2d.SDLK_RIGHT)
+        source = stage.motion.devices["source"]
+        pattern, elapsed = source.pattern, source.elapsed
+        self.key(pico2d.SDLK_RIGHT)
+        self.press(pico2d.SDLK_f)
+        self.assertIsNotNone(stage.device_work)
+        self.assertFalse(main.player.pressed_keys)
+        self.press(pico2d.SDLK_SPACE)
+        self.assertIsNotNone(stage.device_work)
+        self.step(110)
+        self.assertEqual(source.elapsed, elapsed)
+        self.assertIs(source.pattern, pattern)
+        self.press(pico2d.SDLK_ESCAPE)
+        self.assertIsNone(stage.device_work)
+        self.assertIsNone(stage.motion.carried)
+        self.step(1)
+        self.assertNotEqual(source.elapsed, elapsed)
+        self.key(pico2d.SDLK_RIGHT, pico2d.SDL_KEYUP)
+
     def start_lift(self):
         main.load_stage(2)
         main.stage.vision_enabled = False
@@ -138,10 +200,10 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(1, pico2d.SDLK_UP)
         self.step(30, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: stage.motion.devices["rail"].pose == 1)
-        self.press(pico2d.SDLK_f)
+        self.operate_device()
         self.walk_around_device(20)
         self.step(82, pico2d.SDLK_RIGHT)
-        self.press(pico2d.SDLK_f)
+        self.operate_device()
         self.step(1)
         self.assertLess(lift.pose, 1)
         self.walk_around_device(28)
@@ -277,7 +339,7 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(1, pico2d.SDLK_UP)
         self.step(30, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: previous.motion.devices["conveyor"].pose == 1)
-        self.press(pico2d.SDLK_f)
+        self.operate_device()
         self.assertEqual(previous.carried_name, "긴 정지")
         self.press(pico2d.SDLK_r)
         self.assertIsNot(main.stage, previous)
@@ -336,10 +398,10 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(30, pico2d.SDLK_RIGHT)
         conveyor = stage.motion.devices["conveyor"]
         self.wait_for(lambda: conveyor.pose == 1)
-        self.press(pico2d.SDLK_f)
+        self.operate_device()
         self.walk_around_device(20)
         self.step(110, pico2d.SDLK_RIGHT)
-        self.press(pico2d.SDLK_f)
+        self.operate_device()
         valve = stage.motion.devices["valve"]
         pattern = valve.pattern
         self.walk_around_device(20)
@@ -363,18 +425,18 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(1, pico2d.SDLK_UP)
         self.step(30, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: stage.motion.devices["conveyor"].pose == 1)
-        self.press(pico2d.SDLK_f)
+        self.operate_device()
         self.walk_around_device(20)
         self.step(79, pico2d.SDLK_RIGHT)
         self.step(30, pico2d.SDLK_DOWN)
-        self.press(pico2d.SDLK_f)
+        self.operate_device()
         self.step(30, pico2d.SDLK_LEFT)
         self.step(10, pico2d.SDLK_UP)
-        self.press(pico2d.SDLK_f)
+        self.operate_device()
         self.assertEqual(stage.carried_name, "짧은 왕복")
         self.step(60, pico2d.SDLK_RIGHT)
         self.step(20, pico2d.SDLK_UP)
-        self.press(pico2d.SDLK_f)
+        self.operate_device()
         self.step(30, pico2d.SDLK_RIGHT)
         self.step(5, pico2d.SDLK_UP)
         self.assertTrue(stage.on_stairs)

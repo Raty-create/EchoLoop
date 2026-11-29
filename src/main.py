@@ -17,6 +17,7 @@ from perspective import PerspectiveRenderer, PerspectiveView
 from stage_lighting import StageLighting
 from stages.motion_stage import MotionStage
 from systems.collision import AABB
+from systems.device_tasks import TaskInput
 from systems.motion import LOGIC_FPS
 from title_screen import TitleScreen
 from world_layer import WorldLayer
@@ -51,6 +52,11 @@ show_hitboxes = False
 perspective_enabled = True
 perspective_renderer = PerspectiveRenderer()
 _interaction_key_down = False
+TASK_KEYS: dict[int, TaskInput] = {
+    pico2d.SDLK_LEFT: "left", pico2d.SDLK_RIGHT: "right",
+    pico2d.SDLK_UP: "up", pico2d.SDLK_DOWN: "down",
+    pico2d.SDLK_SPACE: "confirm",
+}
 
 
 def intersects_solid(bounds: AABB) -> bool:
@@ -133,8 +139,15 @@ def handle_events() -> bool:
         if key == pico2d.SDLK_f:
             interaction_pressed = key_down and not _interaction_key_down
             _interaction_key_down = key_down
-            if not key_down:
-                player.is_interacting = False
+        if stage.device_work is not None:
+            if key_down:
+                if key == pico2d.SDLK_ESCAPE:
+                    stage.device_work = None
+                elif key == pico2d.SDLK_r:
+                    restart_stage()
+                elif key in TASK_KEYS:
+                    stage.do_device_task(TASK_KEYS[key])
+            continue
         if key_down and key == pico2d.SDLK_ESCAPE:
             return False
         if fade_remaining is not None:
@@ -158,8 +171,8 @@ def handle_events() -> bool:
             stage.vision_enabled = not stage.vision_enabled
             stage.observe_player(player)
         elif not stage.is_complete:
-            if interaction_pressed and not stage.use_portal(player):
-                player.is_interacting = stage.interact(player)
+            if interaction_pressed and not stage.use_portal(player) and stage.interact(player):
+                player.clear_input()
             if not stage.on_stairs or not key_down:
                 player.handle_key_event(event.type, key)
     return True
@@ -182,6 +195,9 @@ def update(delta_time: float) -> None:
                 fade_remaining = None
         return
     if title_screen is not None:
+        return
+    if stage.device_work is not None:
+        stage.device_work.job.update(delta_time)
         return
     if stage.is_complete:
         stage_map.update_exit(True, delta_time)
@@ -309,6 +325,8 @@ def render() -> None:
             _draw_playfield(camera)
         stage.draw_control_prompt(player, view or camera)
         hud.draw(stage_number, stage, player, width, height, final_stage=stage_number == max(STAGES))
+        if stage.device_work is not None:
+            hud.draw_task(stage.device_work, width, height)
     if fade_remaining is not None:
         draw_scene_fade(fade_remaining)
     elif stage.stairs_fade > 0:

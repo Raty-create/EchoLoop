@@ -44,7 +44,7 @@ TASKS = {
         "Space 펄스 기록", (130, 219, 192),
     ),
     "socket": TaskSpec(
-        "wave", "예비 신호 동기화", "크기·주기·위치를 조절해 두 파형을 겹치세요.",
+        "wave", "예비 신호 동기화", "크기·주파수·위치를 조절해 두 파형을 겹치세요.",
         "← → 항목 선택    ↑ ↓ 값 조절    Space 대조", (190, 169, 239), (1, 2, 0), (3, 1, 2),
     ),
     "valve": TaskSpec(
@@ -139,4 +139,4 @@ class DeviceTask:
             self.feedback = "압력 펄스 기록됨"
         else:
             self.complete = tuple(self.values) == self.spec.target
-            self.feedback = "아직 기준과 일치하지 않습니다. 설정을 다시 확인하세요."
+            self.feedback = "" if self.complete else "아직 기준과 일치하지 않습니다. 설정을 다시 확인하세요."

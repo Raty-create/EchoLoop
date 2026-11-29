@@ -8,8 +8,9 @@ from pathlib import Path
 import pico2d
 import pico2d.pico2d as sdl
 
+from device_task_panel import draw_device_task_panel
 from entities.player import Player
-from stages.motion_stage import MotionStage
+from stages.motion_stage import DeviceWork, MotionStage
 from systems.motion import MotionPattern
 
 Color = tuple[int, int, int]
@@ -85,8 +86,20 @@ class Hud:
             py = y + round(15 * step.target)
             if end > start:
                 pico2d.draw_rectangle(start, py, end, py + 2, 125, 234, 169, filled=True)
-            previous = step.target
             elapsed += step.hold_ticks
+            previous = step.target
+
+    def draw_task(self, work: DeviceWork, width: int, height: int) -> None:
+        if self._get_font() is not None:
+            draw_device_task_panel(work, width, height, self._draw_task_text)
+
+    def _draw_task_text(self, slot: str, text: str, x: float, y: float, available: float,
+                        color: Color, scale: float) -> None:
+        label = self._label(f"task-{slot}", text, color)
+        if label is not None:
+            width = min(label.w * scale, available)
+            if width > 0:
+                label.draw(x + width / 2, y, width, label.h * width / label.w)
 
     @staticmethod
     def _width(label: pico2d.Image | None) -> int:

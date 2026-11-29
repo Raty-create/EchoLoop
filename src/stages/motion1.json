@@ -46,6 +46,7 @@
   "controls": [
     {
       "name": "점검 이송기",
+      "task": "inspection",
       "tile": [
         6,
         4
@@ -54,6 +55,7 @@
     },
     {
       "name": "방화 셔터",
+      "task": "shutter",
       "tile": [
         13,
         4

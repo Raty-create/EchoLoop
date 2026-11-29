@@ -158,8 +158,11 @@ class Player:
         self.move_to(x, y)
         self._canvas_width, self._canvas_height = width, height
         if not keep_input:
-            self._pressed_keys.clear()
-            self.is_interacting = False
+            self.clear_input()
+
+    def clear_input(self) -> None:
+        self._pressed_keys.clear()
+        self.is_interacting = False
 
     def walk_scripted_to(self, x: float, y: float, delta_time: float) -> None:
         """Animate movement controlled by a scene, such as a stair transition."""
