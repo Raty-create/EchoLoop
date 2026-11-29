@@ -1,5 +1,7 @@
 import sys
 import unittest
+from collections import deque
+from itertools import groupby
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -19,8 +21,15 @@ from wall_lanterns import LANTERN_TILES, mounted_lantern_tiles
 from world_layer import WorldLayer
 
 
+CAMPAIGN_MAPS = main.STAGES_PATH
+
+
 class GameFlowTests(unittest.TestCase):
     def setUp(self) -> None:
+        fixtures = Path(__file__).with_name("fixtures")
+        maps = patch.object(main, "STAGES_PATH", fixtures)
+        maps.start()
+        self.addCleanup(maps.stop)
         main.load_stage(1)
 
     def test_render_deadlines_follow_logic_ticks_across_a_late_frame(self) -> None:
@@ -139,6 +148,184 @@ class GameFlowTests(unittest.TestCase):
         self._key(pico2d.SDLK_SPACE)
         self._key(pico2d.SDLK_RETURN)
         self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
+
+    def _walk_to(self, goal: tuple[int, int]) -> None:
+        tile_map = main.stage_map
+        player = main.player
+        size = tile_map.tile_size
+        offset = player.SPRITE_FOOT_OFFSET
+        start = int(player.x // size), tile_map.height - 1 - int((player.y + offset) // size)
+        speed = player.SPEED / main.LOGIC_FPS
+        x, y = tile_map.position_for_tile(start)
+        if x != player.x:
+            self._step(round(abs(x - player.x) / speed),
+                       pico2d.SDLK_RIGHT if x > player.x else pico2d.SDLK_LEFT)
+        if y != player.y + offset:
+            self._step(round(abs(y - player.y - offset) / speed),
+                       pico2d.SDLK_UP if y > player.y + offset else pico2d.SDLK_DOWN)
+        self.assertEqual((player.x, player.y + offset), (x, y))
+
+        steps = ((1, 0, pico2d.SDLK_RIGHT), (0, 1, pico2d.SDLK_DOWN),
+                 (-1, 0, pico2d.SDLK_LEFT), (0, -1, pico2d.SDLK_UP))
+        pending = deque([start])
+        routes = {start: None}
+        while pending and goal not in routes:
+            current = pending.popleft()
+            x, y = tile_map.position_for_tile(current)
+            for dx, dy, key in steps:
+                tile = current[0] + dx, current[1] + dy
+                if tile in routes or tile == tile_map.exit_position:
+                    continue
+                column, row = tile
+                if not (0 <= column < tile_map.width and 0 <= row < tile_map.height):
+                    continue
+                if tile_map.rows[row][column] == "T":
+                    continue
+                if any(main.intersects_solid(player._collision_bounds(
+                    x + dx * distance, y - dy * distance - offset,
+                )) for distance in (size / 2, size)):
+                    continue
+                routes[tile] = current, key
+                pending.append(tile)
+
+        self.assertTrue(goal in routes, (main.stage_number, start, goal))
+        path = []
+        cursor = goal
+        while cursor != start:
+            cursor, key = routes[cursor]
+            path.append(key)
+        for key, run in groupby(reversed(path)):
+            self._step(round(size / speed) * sum(1 for _ in run), key)
+        self.assertIs(main.player, player)
+        self.assertEqual((player.x, player.y + offset), tile_map.position_for_tile(goal))
+
+    def _finish_new_stage(self, next_stage: int | None = None) -> None:
+        self.assertTrue(main.stage.exit_unlocked)
+        x, row = main.stage_map.exit_position
+        self._walk_to((x, row + 1))
+        self._step(18)
+        self._step(15, pico2d.SDLK_UP)
+        self.assertTrue(main.stage.is_complete)
+        if next_stage is not None:
+            self._verify_stage_transition(next_stage)
+
+    @patch.object(main, "play_awakening_warning")
+    def test_rebuilt_campaign_clears_all_six_maps(self, play_warning) -> None:
+        with patch.object(main, "STAGES_PATH", CAMPAIGN_MAPS):
+            self._run_rebuilt_campaign()
+
+    def _run_rebuilt_campaign(self) -> None:
+        # The visibility mask is exercised in separate tests. All movement,
+        # switches, echoes and transitions here use the normal event loop.
+        main.stage.vision_enabled = False
+        main.load_stage(1)
+        for index, key in enumerate(((6, 8), (5, 46), (59, 7)), 1):
+            self._walk_to(key)
+            self.assertEqual(len(main.stage.collected_keys), index)
+            self.assertEqual(main.stage.exit_unlocked, index == 3)
+        self._finish_new_stage(2)
+
+        self._walk_to((8, 7))
+        self._walk_to((30, 42))
+        self._save_switch_recording()
+        self.assertEqual(main.stage.collected_keys, set())
+        self._walk_to((8, 7))
+        self._walk_to((40, 27))
+        self._wait_for(lambda: main.stage.door_open, 900)
+        self._walk_to((73, 21))
+        self._finish_new_stage(3)
+
+        self._walk_to((15, 24))
+        self._save_switch_recording()
+        self._walk_to((11, 43))
+        self._walk_to((22, 24))
+        self._wait_for(lambda: main.stage.door_open)
+        self._walk_to((31, 24))
+        self._walk_to((33, 27))
+        self._walk_to((39, 27))
+        self._walk_to((39, 24))
+        self._wait_for(lambda: main.stage.echo_disarmed, 1200)
+        self._finish_new_stage(4)
+
+        self._walk_to((13, 22))
+        self._step(1, pico2d.SDLK_SPACE)
+        self._step(15)
+        self._walk_to((23, 31))
+        self._save_switch_recording()
+        self._walk_to((17, 26))
+        self._wait_for(lambda: main.stage.wall.is_open)
+        self._walk_to((29, 26))
+        self._wait_for(lambda: main.stage.door_open)
+        for key in ((48, 6), (69, 26), (45, 47)):
+            self._walk_to(key)
+        self._finish_new_stage(5)
+
+        for tile in ((29, 8), (7, 50), (7, 31)):
+            self._walk_to(tile)
+            self._key(pico2d.SDLK_f)
+            self.assertIsNotNone(main.stage.open_document)
+            self._key(pico2d.SDLK_f)
+        self.assertFalse(main.stage.can_record)
+        for tile in main.stage.sequence_tiles:
+            self._walk_to(tile)
+            self._step(1, pico2d.SDLK_SPACE)
+        self.assertTrue(main.stage.sequence.is_complete)
+        self.assertEqual(main.stage.recorder.frame_count, 0)
+        self._wait_for(lambda: main.stage.wall.is_open)
+        self._walk_to((38, 29))
+        self.assertTrue(main.stage.can_record)
+        self._walk_to((41, 29))
+        self._save_switch_recording()
+        self._walk_to((45, 29))
+        self._wait_for(lambda: main.stage.walls[1].is_open)
+        self._walk_to((51, 29))
+        self._save_switch_recording()
+        self._walk_to((45, 29))
+        self._wait_for(lambda: main.stage.walls[1].is_open)
+        self._walk_to((55, 29))
+        self._wait_for(lambda: main.stage.door_open)
+        for key in ((62, 29), (74, 51)):
+            self._walk_to(key)
+        self._finish_new_stage(6)
+
+        self._walk_to((13, 30))
+        self._save_switch_recording()
+        self._through_wall(0, (17, 30))
+        self._walk_to((23, 30))
+        self._save_switch_recording()
+        self._through_wall(0, (17, 30))
+        self._through_wall(1, (27, 30))
+        self._walk_to((34, 24))
+        self._key(pico2d.SDLK_f)
+        self.assertIsNotNone(main.stage.open_document)
+        self._key(pico2d.SDLK_f)
+        self._walk_to((36, 32))
+        self._save_switch_recording()
+        self._through_wall(0, (17, 30))
+        self._through_wall(1, (27, 30))
+        self._walk_to((33, 30))
+        self._step(1, pico2d.SDLK_SPACE)
+        self.assertTrue(main.stage.route_transferred)
+        self._walk_to((39, 30))
+        self._wait_for(lambda: main.stage.door_open)
+        for key in ((44, 30), (69, 27)):
+            self._walk_to(key)
+        self._walk_to((53, 32))
+        self._walk_to((53, 30))
+        self._wait_for(lambda: main.stage.echo_disarmed, 1200)
+        self._finish_new_stage()
+        self.assertIsNone(main.fade_remaining)
+
+    def _wait_for(self, condition, frames: int = 240) -> None:
+        for _ in range(frames):
+            if condition():
+                return
+            self._step(1)
+        self.assertTrue(condition(), (main.stage_number, main.player.x, main.player.y))
+
+    def _through_wall(self, index: int, approach: tuple[int, int]) -> None:
+        self._walk_to(approach)
+        self._wait_for(lambda: main.stage.walls[index].is_open)
 
     def test_debug_stage_navigation_uses_fades_and_respects_bounds(self) -> None:
         self._key(pico2d.SDLK_b)
@@ -326,6 +513,47 @@ class GameFlowTests(unittest.TestCase):
                 mounts = mounted_lantern_tiles(stage_number, main.stage_map)
                 self.assertTrue(mounts)
                 self.assertEqual(mounts, LANTERN_TILES[stage_number])
+
+    def test_rebuilt_maps_have_an_exit_wall_and_authored_light_mounts(self) -> None:
+        with patch.object(main, "STAGES_PATH", CAMPAIGN_MAPS):
+            for number in range(1, 7):
+                with self.subTest(stage=number):
+                    main.load_stage(number)
+                    tile_map = main.stage_map
+                    column, row = tile_map.exit_position
+                    self.assertEqual(tile_map.rows[row - 1][column], tile_map.WALL)
+                    mounts = {(x, y - 1) for marker in ("L", "F")
+                              for x, y in tile_map._find_tiles(marker)}
+                    self.assertGreater(len(mounts), 10)
+                    self.assertEqual(set(mounted_lantern_tiles(number, tile_map)), mounts)
+
+    def test_stage5_failure_restarts_at_the_unlocked_recording_pad(self) -> None:
+        with patch.object(main, "STAGES_PATH", CAMPAIGN_MAPS):
+            main.load_stage(5)
+            stage = main.stage
+            stage.vision_enabled = False
+            for tile in stage.sequence_tiles:
+                x, y = main.stage_map.position_for_tile(tile)
+                main.player.move_to(x, y - main.player.SPRITE_FOOT_OFFSET)
+                self._step(1, pico2d.SDLK_SPACE)
+                self._step(1)
+            self._wait_for(lambda: stage.wall.is_open)
+            self._walk_to(stage.recording_pad)
+            origin = stage.recording_start
+            self._walk_to((41, 29))
+            self._save_switch_recording()
+            self.assertEqual(len(stage.clones), 1)
+            stage._fail(main.player, "테스트")
+            self._step(stage.FAILURE_DISPLAY_FRAMES)
+            self.assertIsNot(main.stage, stage)
+            self.assertTrue(main.stage.sequence.is_complete)
+            self.assertTrue(main.stage.wall.is_open)
+            self.assertTrue(main.stage.can_record)
+            self.assertEqual(main.stage.clones, [])
+            self.assertEqual((main.player.x, main.player.y), origin)
+            self._key(pico2d.SDLK_r)
+            self.assertFalse(main.stage.sequence.is_complete)
+            self.assertEqual((main.player.x, main.player.y), main.stage_map.player_start_position())
 
     def test_stage3_remembers_exploration_across_recordings_and_hides_occluded_echoes(self) -> None:
         main.load_stage(3)

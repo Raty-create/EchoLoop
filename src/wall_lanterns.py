@@ -46,11 +46,13 @@ LIGHT_TINTS = ((240, 215, 170), (232, 169, 109), (104, 211, 213),
 
 
 def mounted_lantern_tiles(number: int, tile_map: TileMap) -> tuple[tuple[int, int], ...]:
+    authored = tuple((column, row - 1) for marker in ("L", "F")
+                     for column, row in tile_map._find_tiles(marker))
     return tuple(
-        (column, row) for column, row in LANTERN_TILES[number]
+        (column, row) for column, row in authored or LANTERN_TILES[number]
         if 0 <= column < tile_map.width and 0 <= row < tile_map.height - 1
         and tile_map.rows[row][column] == tile_map.WALL
-        and tile_map.rows[row + 1][column] == tile_map.FLOOR
+        and tile_map.rows[row + 1][column] in (tile_map.FLOOR, "L", "F")
     )
 
 
@@ -61,8 +63,9 @@ class WallLanterns:
         self._height = HEIGHTS[style]
         self._tint = LIGHT_TINTS[style]
         self._scale = tile_map.tile_size / 40
+        fan_tiles = {(column, row - 1) for column, row in tile_map._find_tiles("F")} or COOLANT_FAN_MOUNTS
         mounts = [
-            (*tile_map.position_for_tile(tile), number == 3 and tile in COOLANT_FAN_MOUNTS)
+            (*tile_map.position_for_tile(tile), number == 3 and tile in fan_tiles)
             for tile in mounted_lantern_tiles(number, tile_map)
         ]
         # Leave the central hinge clear while lighting the moving leaf from its side.

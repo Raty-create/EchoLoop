@@ -15,7 +15,7 @@ class CollisionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.stage = TileMap.from_file(
-            Path(__file__).parents[1] / "src" / "stages" / "test_map.txt",
+            Path(__file__).parent / "fixtures" / "test_map.txt",
             40,
         )
 

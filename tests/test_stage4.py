@@ -13,7 +13,7 @@ from stages.tile_map import TileMap
 
 class Stage4Tests(unittest.TestCase):
     def setUp(self) -> None:
-        path = Path(__file__).parents[1] / "src" / "stages" / "stage4_map.txt"
+        path = Path(__file__).parent / "fixtures" / "stage4_map.txt"
         tile_map = TileMap.from_file(path, 40)
         self.stage = Stage4(tile_map)
         self.spawn = tile_map.player_start_position()

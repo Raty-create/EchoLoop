@@ -115,13 +115,16 @@ def load_stage(number: int) -> None:
     fade_target = None
 
 
-def restart_stage() -> None:
+def restart_stage(*, after_failure: bool = False) -> None:
     """Restart the active stage from its first round."""
     global player, stage
-    vision_enabled = stage.vision_enabled
-    stage = type(stage)(stage_map)
-    stage.vision_enabled = vision_enabled
+    previous = stage
+    stage = type(previous)(stage_map)
+    stage.vision_enabled = previous.vision_enabled
     player = spawn_player()
+    if (after_failure and isinstance(stage, Stage5) and isinstance(previous, Stage5)
+            and stage.restore_recording_checkpoint(previous)):
+        player.move_to(*stage.recording_start)
     stage.observe_player(player)
     camera.follow(player.x, player.y)
 
@@ -132,7 +135,7 @@ def finish_recording() -> bool:
         return False
     if not stage.finish_recording(player):
         return False
-    player.move_to(*stage_map.player_start_position())
+    player.move_to(*stage.recording_start)
     stage.observe_player(player)
     camera.follow(player.x, player.y)
     return True
@@ -233,7 +236,7 @@ def update(delta_time: float) -> None:
         player.update(delta_time)
         stage.update(player, delta_time)
         if stage.restart_ready:
-            restart_stage()
+            restart_stage(after_failure=True)
         else:
             camera.track(player.x, player.y, delta_time, look_ahead=False)
         return

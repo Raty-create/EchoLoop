@@ -40,6 +40,12 @@ class Stage5(Stage4):
         super().__init__(tile_map, alternate_switches=self.sequence_tiles[:1])
         self.sequence = None
         self.open_document: ClueDocument | None = None
+        pads = tile_map._find_tiles(tile_map.RECORDING_PAD)
+        if len(pads) > 1 or (pads and not self.sequence_tiles):
+            raise ValueError("A sequence may be followed by one recording pad.")
+        self.recording_pad = pads[0] if pads else None
+        self._recording_pad_bounds = tile_map.interaction_bounds(pads[0]) if pads else None
+        self.recording_ready = self.recording_pad is None
         self._desks = {
             tile_map.position_for_tile(tile): document
             for marker, document in self.DOCUMENTS.items()
@@ -53,6 +59,23 @@ class Stage5(Stage4):
             self._switch_marks[self._wall_tiles[0]] = SwitchMark.SEQUENCE_GATE
             if len(self._desks) != len(self.DOCUMENTS):
                 raise ValueError("The sequence puzzle needs one desk for each document.")
+        if self.recording_pad is not None:
+            self._switch_marks[self.recording_pad] = SwitchMark.ROUTER
+
+    @property
+    def can_record(self) -> bool:
+        return self.recording_ready and super().can_record
+
+    def restore_recording_checkpoint(self, previous: Stage5) -> bool:
+        """Keep the solved sequence when a later echo ends the attempt."""
+        if self.recording_pad is None or not previous.recording_ready:
+            return False
+        self.recording_start = previous.recording_start
+        self.recording_ready = True
+        self.sequence = previous.sequence
+        self.walls = (previous.wall, *self.walls[1:])
+        self.active_switches = frozenset((*self.sequence_tiles, self.recording_pad))
+        return True
 
     def nearby_desk(self, player: Player) -> tuple[tuple[float, float], ClueDocument] | None:
         if self.open_document is not None or self.failure_reason is not None or self.is_complete:
@@ -82,6 +105,12 @@ class Stage5(Stage4):
             return active
         player = actors[0]
         self.sequence.update(player)
+        if self.recording_pad is not None and self.sequence.is_complete:
+            if not self.recording_ready and player.overlaps(self._recording_pad_bounds):
+                self.recording_start = player.x, player.y
+                self.recording_ready = True
+            if self.recording_ready:
+                active |= {self.recording_pad}
         return (active - {self.sequence_tiles[0]}) | frozenset(
             self.sequence_tiles[index] for index in self.sequence.entered
         )

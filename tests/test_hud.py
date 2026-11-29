@@ -17,11 +17,11 @@ class HudTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.stage1_map = TileMap.from_file(
-            Path(__file__).parents[1] / "src" / "stages" / "test_map.txt",
+            Path(__file__).parent / "fixtures" / "test_map.txt",
             40,
         )
         cls.stage2_map = TileMap.from_file(
-            Path(__file__).parents[1] / "src" / "stages" / "stage2_map.txt",
+            Path(__file__).parent / "fixtures" / "stage2_map.txt",
             40,
             TileMap.STAGE2_TILESET_PATH,
         )

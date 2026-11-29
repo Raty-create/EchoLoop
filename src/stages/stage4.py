@@ -82,7 +82,7 @@ class Stage4(Stage1):
         recordings.append(self.recorder.finish(end_interacting=player.is_interacting))
         tile_map = self.tile_map
         self.clones = [
-            Clone(recording, *tile_map.player_start_position(),
+            Clone(recording, *self.recording_start,
                   tile_map.width * tile_map.tile_size, tile_map.height * tile_map.tile_size,
                   self.intersects_solid)
             for recording in recordings

@@ -105,6 +105,11 @@ class Hud:
                     entered = len(stage.sequence.entered)
                     total = len(stage.sequence_tiles)
                     hint = f"발판 {entered}/{total}  ·  책상에서 F로 단서 읽기  ·  Space로 입력"
+                if not stage.recording_ready:
+                    return HudStatus(f"{title}  ·  순서 회로", hint, cls.TITLE_COLOR)
+            elif not stage.recording_ready:
+                return HudStatus(f"{title}  ·  장벽 개방",
+                                 "첫 장벽 너머 기록 발판으로 이동하세요", cls.CLEAR_COLOR)
             elif not count:
                 hint = "장벽 개방  ·  건너편 압력판에서 Space를 누른 채 Enter"
             elif count == 1:
@@ -130,6 +135,8 @@ class Hud:
                 hint = f"연동 압력판 {stage.linked_pressure_count}/2  ·  A와 B에서 동시에 Space"
             else:
                 hint = "연동 2/2  ·  장벽 너머 책상에서 전원 전환 절차를 확인하세요"
+        elif stage.has_key:
+            hint = "열쇠를 모두 모았습니다  ·  출구로 이동하세요"
         if any(clone.clone_state is CloneState.CHASE for clone in stage.clones):
             return HudStatus(f"{title}  ·  추격 중", hint, cls.WARNING_COLOR)
         if not stage.clones or (stage.can_record and isinstance(stage, Stage5)):
@@ -147,16 +154,19 @@ class Hud:
         if stage.failure_reason is not None:
             return HudStatus(f"{title}  ·  실패", stage.failure_reason, cls.WARNING_COLOR)
         if stage.can_record:
+            hint = "냉각실 열쇠 위치를 확인하고 스위치까지의 경로를 기록하세요"
+            if len(stage.tile_map.key_locations) == 1:
+                hint = cls.RECORDING_HINT
             return HudStatus(
                 f"{title}  ·  기록",
-                cls.RECORDING_HINT,
+                hint,
                 cls.REPLAY_COLOR,
                 ("예상 각성", stage.recorder.awakening_seconds),
             )
         if stage.echo_disarmed:
             return HudStatus(
                 f"{title}  ·  분신 소멸",
-                "오른쪽 벽 아래를 돌아 출구로 이동하세요",
+                "냉각 통로를 따라 출구로 이동하세요" if stage.has_key else "남은 열쇠를 찾으세요",
                 cls.CLEAR_COLOR,
             )
 
@@ -166,6 +176,8 @@ class Hud:
             hint = "가시를 돌아 반대편의 같은 줄에서 분신을 기다리세요"
         elif not stage.door_open and (clone.replay_finished or clone.clone_state is CloneState.CHASE):
             hint = "열쇠가 필요합니다. 문이 막히면 R로 다시 기록하세요"
+        elif len(stage.tile_map.key_locations) > 1 and not stage.collected_keys:
+            hint = "장벽을 넘기 전에 아래쪽 냉각실 열쇠를 챙기세요"
         else:
             hint = "분신이 문을 열면 안쪽의 열쇠를 얻으세요"
         if clone.clone_state is CloneState.CHASE:

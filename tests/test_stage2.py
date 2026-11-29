@@ -15,7 +15,7 @@ class Stage2Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.tile_map = TileMap.from_file(
-            Path(__file__).parents[1] / "src" / "stages" / "stage2_map.txt",
+            Path(__file__).parent / "fixtures" / "stage2_map.txt",
             40,
             TileMap.STAGE2_TILESET_PATH,
         )

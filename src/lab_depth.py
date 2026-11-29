@@ -133,6 +133,7 @@ class LabDepthRoom:
             current = self.wall_opacity[tile]
             coverage = 0.0
             if (self.opacity_at(*tile, perspective is not None) is not None
+                    and abs(wall_x - player.x) < 5 * self._size
                     and wall_y - self._size / 2 < foot_y < wall_y + 3 * self._size):
                 px, py = camera.world_to_screen(wall_x, wall_y) if camera else (wall_x, wall_y)
                 faces = partition_faces(px, py, self._size, edges, perspective)

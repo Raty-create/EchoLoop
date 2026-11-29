@@ -17,6 +17,7 @@ class Stage1:
 
     def __init__(self, tile_map: TileMap) -> None:
         self.tile_map = tile_map
+        self.recording_start = tile_map.player_start_position()
         self.tile_map.update_exit(False)
         self.has_key = False
         self.collected_keys: set[tuple[int, int]] = set()
