@@ -91,12 +91,14 @@ class LabDepthRoom:
 
     def __init__(self, tile_map: TileMap) -> None:
         self._size = tile_map.tile_size
+        self._height = tile_map.height
         self._entry_lab = tile_map.zone_style == 0
         self._wall_positions = {
             tile: (*tile_map.position_for_tile(tile), tile_map.wall_edges(*tile))
             for tile in tile_map._find_tiles(tile_map.WALL)
         }
         self.wall_opacity = dict.fromkeys(self._wall_positions, 1.0)
+        self._fading: set[tuple[int, int]] = set()
         self._player: Player | None = None
         self._elapsed = 0.0
 
@@ -129,10 +131,17 @@ class LabDepthRoom:
         body_area = (body[1] - body[0]) * (body[3] - body[2])
         step = self._elapsed * self.FADE_PER_SECOND
         self._elapsed = 0.0
-        for tile, (wall_x, wall_y, edges) in self._wall_positions.items():
+        column = int(player.x // self._size)
+        row = self._height - 1 - int(foot_y // self._size)
+        nearby = {
+            (c, r) for c in range(column - 5, column + 6) for r in range(row - 1, row + 4)
+            if (c, r) in self._wall_positions
+        }
+        for tile in nearby | self._fading:
+            wall_x, wall_y, edges = self._wall_positions[tile]
             current = self.wall_opacity[tile]
             coverage = 0.0
-            if (self.opacity_at(*tile, perspective is not None) is not None
+            if (tile in nearby and self.opacity_at(*tile, perspective is not None) is not None
                     and abs(wall_x - player.x) < 5 * self._size
                     and wall_y - self._size / 2 < foot_y < wall_y + 3 * self._size):
                 px, py = camera.world_to_screen(wall_x, wall_y) if camera else (wall_x, wall_y)
@@ -146,7 +155,12 @@ class LabDepthRoom:
                 self.FULL_FADE_COVERAGE - self.FADE_START_COVERAGE
             )
             target = 1.0 - (1.0 - self.MIN_OPACITY) * max(0.0, min(1.0, fraction))
-            self.wall_opacity[tile] = current + max(-step, min(step, target - current))
+            opacity = current + max(-step, min(step, target - current))
+            self.wall_opacity[tile] = opacity
+            if opacity < 1.0:
+                self._fading.add(tile)
+            else:
+                self._fading.discard(tile)
 
 
 class LabModel:
