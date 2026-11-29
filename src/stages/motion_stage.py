@@ -61,7 +61,8 @@ class DeviceWork:
     job: DeviceTask
     pattern: MotionPattern
     connecting: bool
-    pose: float
+    outcome: str
+    warning: bool = False
 
 
 @dataclass(frozen=True)
@@ -614,11 +615,24 @@ class MotionStage(Stage1):
             return f"{control.name} · 휴대 중인 패턴을 빈 장치에 연결하세요"
         return f"F 추출 작업 · {control.name} · {device.pattern.name}"
 
-    def preview_pattern(self, player: Player) -> MotionPattern | None:
-        control = self.nearby_control(player)
-        if self.motion.carried is not None:
-            return self.motion.carried
-        return self.motion.devices[control.device_id].pattern if control is not None else None
+    def _work_outcome(self, control: Control, connecting: bool, pose: float) -> tuple[str, bool]:
+        passages = tuple(passage for passage in self._passages if passage.device_id == control.device_id)
+        bridge = next((passage for passage in passages if passage.kind == "bridge"), None)
+        if not connecting:
+            if bridge is not None and not bridge.is_open(pose):
+                return "지금 꺼내면 길이 막힌 채 멈춰요. Esc로 닫고 발판이 맞닿을 때 다시 여세요.", True
+            if bridge is not None:
+                return "완료하면 발판이 통로에 맞닿은 채 멈추고, 움직임을 들고 갈 수 있어요.", False
+            return "완료하면 장치가 이 위치에서 멈추고, 움직임을 들고 갈 수 있어요.", False
+        if self.shaft is not None and control.device_id == self.shaft.device_id:
+            return "완료하면 화물 리프트가 움직여 2층에 올라갈 수 있어요.", False
+        if self.flood is not None and control.device_id == self.flood.device_id:
+            return "완료하면 1층의 물이 주기적으로 빠져 바닥을 건널 수 있어요.", False
+        if any(passage.kind == "shutter" for passage in passages):
+            return "완료하면 방화 셔터가 주기적으로 열려 오른쪽 방에 갈 수 있어요.", False
+        if bridge is not None:
+            return "완료하면 멈춰 있던 발판이 다시 움직여요.", False
+        return "완료하면 움직임이 장치에 들어가요. 나중에 다시 꺼낼 수 있어요.", False
 
     def interact(self, player: Player) -> bool:
         prompt = self.control_prompt(player)
@@ -628,8 +642,10 @@ class MotionStage(Stage1):
         device = self.motion.devices[control.device_id]
         pattern = device.pattern or self.motion.carried
         assert pattern is not None
+        connecting = device.pattern is None
+        outcome, warning = self._work_outcome(control, connecting, device.pose)
         self.device_work = DeviceWork(control, DeviceTask(control.task_id), pattern,
-                                      device.pattern is None, device.pose)
+                                      connecting, outcome, warning)
         return True
 
     def do_device_task(self, action: TaskInput) -> None:

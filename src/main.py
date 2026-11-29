@@ -14,7 +14,9 @@ from entities.player import Player
 from hitbox_overlay import draw_hitboxes
 from hud import Hud
 from perspective import PerspectiveRenderer, PerspectiveView
+from stage_guidance import current_objective
 from stage_lighting import StageLighting
+from surface_geometry import Point, draw_surface
 from stages.motion_stage import MotionStage
 from systems.collision import AABB
 from systems.device_tasks import TaskInput
@@ -311,6 +313,16 @@ def _draw_playfield(view: Camera) -> None:
         pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, None)
 
 
+def _draw_objective_marker(target: Point, view: Camera) -> None:
+    local = view.local_view(*stage.floor_origin(stage.floor))
+    x, y = local.world_to_screen(*target)
+    if isinstance(local, PerspectiveView):
+        x, y = local.project_plane(x, y)
+    x, y = round(x), round(y) - 23
+    draw_surface(((x - 10, y), (x, y - 7), (x + 10, y), (x, y + 7)), (13, 26, 33))
+    draw_surface(((x - 6, y), (x, y - 4), (x + 6, y), (x, y + 4)), hud.CLEAR_COLOR)
+
+
 def render() -> None:
     pico2d.clear_canvas()
     width, height = camera.viewport_width, camera.viewport_height
@@ -323,8 +335,11 @@ def render() -> None:
             view = perspective_renderer.draw(camera, _draw_playfield, focus=(x, y + player.SPRITE_FOOT_OFFSET))
         if view is None:
             _draw_playfield(camera)
+        objective = current_objective(stage_number, stage, player)
+        if objective.target is not None and not (stage.is_complete or stage.device_work):
+            _draw_objective_marker(objective.target, view or camera)
         stage.draw_control_prompt(player, view or camera)
-        hud.draw(stage_number, stage, player, width, height, final_stage=stage_number == max(STAGES))
+        hud.draw(stage_number, stage, objective, width, height, final_stage=stage_number == max(STAGES))
         if stage.device_work is not None:
             hud.draw_task(stage.device_work, width, height)
     if fade_remaining is not None:

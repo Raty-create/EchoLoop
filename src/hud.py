@@ -9,18 +9,16 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from device_task_panel import draw_device_task_panel
-from entities.player import Player
+from stage_guidance import Objective
 from stages.motion_stage import DeviceWork, MotionStage
-from systems.motion import MotionPattern
 
 Color = tuple[int, int, int]
 
 
 class Hud:
-    HEIGHT = 62
+    HEIGHT = 83
     FONT_SIZE = 17
     PADDING = 16
-    TITLE_COLOR: Color = (235, 242, 255)
     TEXT_COLOR: Color = (201, 213, 229)
     MUTED_COLOR: Color = (159, 178, 202)
     CLEAR_COLOR: Color = (125, 234, 169)
@@ -31,7 +29,7 @@ class Hud:
         self._font_loaded = False
         self._labels: dict[str, tuple[tuple[str, Color], pico2d.Image]] = {}
 
-    def draw(self, number: int, stage: MotionStage, player: Player, width: int, height: int,
+    def draw(self, number: int, stage: MotionStage, objective: Objective, width: int, height: int,
              *, final_stage: bool = False) -> None:
         base = height - self.HEIGHT
         pico2d.draw_rectangle(0, base, width, height, 13, 18, 29, filled=True)
@@ -42,52 +40,27 @@ class Hud:
         location = f"{stage.floor + 1}층"
         if stage.in_transit and stage.visible_lift_room() != (stage.floor, 1.0):
             location = "승강로"
-        title = f"STAGE {number} · {stage.name} · {location}"
-        color = self.TITLE_COLOR
-        hint = stage.control_hint(player)
+        title = f"{number} · {stage.name} · {location}"
+        color = self.CLEAR_COLOR
+        goal, hint = objective.title, objective.detail
         if stage.is_complete:
-            title, color = f"STAGE {number} CLEAR · {stage.name}", self.CLEAR_COLOR
+            goal = f"{stage.name} 탈출 성공"
             hint = "스테이지 1~3 완료 · Esc 종료" if final_stage else "다음 스테이지로 이동합니다"
         elif stage.failure_reason is not None:
             color = self.WARNING_COLOR
 
-        carried = self._label("slot", f"패턴 · {stage.carried_name}", self.MUTED_COLOR)
+        carried_name = stage.motion.carried.name if stage.motion.carried is not None else "없음"
+        carried = self._label("slot", f"휴대 중인 움직임 · {carried_name}", self.MUTED_COLOR)
         slot_left = right - self._width(carried)
-        self._draw_label(carried, slot_left, base + 43)
-        chart = stage.preview_pattern(player) if not stage.is_complete else None
-        title_right = slot_left - self.PADDING
-        if chart is not None:
-            title_right -= 112
-            self._draw_chart(chart, title_right, base + 34)
-        self._draw_label(self._label("title", title, color), self.PADDING, base + 43,
-                         title_right - self.PADDING)
+        self._draw_label(carried, slot_left, base + 65)
+        self._draw_label(self._label("title", title, self.MUTED_COLOR), self.PADDING, base + 65,
+                         slot_left - 2 * self.PADDING)
+        self._draw_label(self._label("goal", goal, color), self.PADDING, base + 42, width - 2 * self.PADDING)
         restart = self._label("restart", "R  재시작", self.MUTED_COLOR)
         hint_right = right - self._width(restart)
         self._draw_label(restart, hint_right, base + 17)
         self._draw_label(self._label("hint", hint, self.TEXT_COLOR), self.PADDING, base + 17,
                          hint_right - 2 * self.PADDING)
-
-    @staticmethod
-    def _draw_chart(pattern: MotionPattern, x: int, y: int) -> None:
-        total = sum(step.travel_ticks + step.hold_ticks for step in pattern.steps)
-        previous = pattern.steps[-1].target
-        elapsed = 0
-        pico2d.draw_rectangle(x, y - 3, x + 96, y + 18, 49, 68, 83)
-        for step in pattern.steps:
-            interval = max(1, step.travel_ticks // 16)
-            for tick in range(0, step.travel_ticks, interval):
-                ratio = tick / step.travel_ticks
-                px = x + round(96 * (elapsed + tick) / total)
-                py = y + round(15 * (previous + (step.target - previous) * ratio))
-                pico2d.draw_rectangle(px, py, px + 2, py + 1, 113, 161, 177, filled=True)
-            elapsed += step.travel_ticks
-            start = x + round(96 * elapsed / total)
-            end = x + round(96 * (elapsed + step.hold_ticks) / total)
-            py = y + round(15 * step.target)
-            if end > start:
-                pico2d.draw_rectangle(start, py, end, py + 2, 125, 234, 169, filled=True)
-            elapsed += step.hold_ticks
-            previous = step.target
 
     def draw_task(self, work: DeviceWork, width: int, height: int) -> None:
         if self._get_font() is not None:

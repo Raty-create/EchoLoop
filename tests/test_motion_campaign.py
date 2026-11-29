@@ -12,6 +12,7 @@ import pico2d
 
 import main
 from entities.player import PlayerState
+from stage_guidance import current_objective
 from systems.motion import MotionDevice, MotionNetwork, MotionPattern, MotionStep
 
 
@@ -126,8 +127,11 @@ class MotionCampaignTests(unittest.TestCase):
 
     def test_stage_one_transfers_motion_and_advances(self):
         main.load_stage(1)
-        main.stage.vision_enabled = False
-        self.assertIsNone(main.stage.control_prompt(main.player))
+        stage = main.stage
+        stage.vision_enabled = False
+        self.assertIsNone(stage.control_prompt(main.player))
+        first_goal = current_objective(1, stage, main.player)
+        self.assertEqual(first_goal.target, stage.tile_map.position_for_tile((6, 4)))
         self.step(1, pico2d.SDLK_UP)
         self.step(20, pico2d.SDLK_RIGHT)
         self.step(70)
@@ -139,6 +143,8 @@ class MotionCampaignTests(unittest.TestCase):
         self.key(pico2d.SDLK_f)
         work = main.stage.device_work
         self.assertIsNotNone(work)
+        self.assertFalse(work.warning)
+        self.assertIn("맞닿은 채 멈추고", work.outcome)
         self.assertIs(source.pattern, pattern)
         self.key(pico2d.SDLK_f)
         self.assertIs(main.stage.device_work, work)
@@ -146,12 +152,14 @@ class MotionCampaignTests(unittest.TestCase):
         self.finish_device_work()
         self.assertIs(main.stage.motion.carried, pattern)
         self.assertIsNone(source.pattern)
+        self.assertIn("발판을 건너세요", current_objective(1, stage, main.player).title)
         self.walk_around_device(20)
         self.step(58, pico2d.SDLK_RIGHT)
         self.assertEqual(source.pose, 1)
         prompt = main.stage.control_prompt(main.player)
         self.assertEqual(prompt[0].device_id, "gate")
         self.assertTrue(prompt[1])
+        self.assertIn("셔터에 움직임", current_objective(1, stage, main.player).title)
         self.operate_device()
         self.assertIs(main.stage.motion.devices["gate"].pattern, pattern)
         self.assertIsNone(main.stage.motion.carried)
@@ -161,6 +169,8 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(30, pico2d.SDLK_DOWN)
         self.step(20, pico2d.SDLK_RIGHT)
         self.assertTrue(main.stage.has_key)
+        self.assertEqual(current_objective(1, stage, main.player).target,
+                         stage.tile_map.position_for_tile(stage.tile_map.exit_position))
         self.step(25, pico2d.SDLK_UP)
         self.assertTrue(main.stage.is_complete)
         self.assertEqual(main.fade_target, 2)
@@ -178,6 +188,8 @@ class MotionCampaignTests(unittest.TestCase):
         self.key(pico2d.SDLK_RIGHT)
         self.press(pico2d.SDLK_f)
         self.assertIsNotNone(stage.device_work)
+        self.assertTrue(stage.device_work.warning)
+        self.assertIn("길이 막힌", stage.device_work.outcome)
         self.assertFalse(main.player.pressed_keys)
         self.press(pico2d.SDLK_SPACE)
         self.assertIsNotNone(stage.device_work)
@@ -190,6 +202,10 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(1)
         self.assertNotEqual(source.elapsed, elapsed)
         self.key(pico2d.SDLK_RIGHT, pico2d.SDL_KEYUP)
+        self.operate_device()
+        self.assertIn("다시 연결", current_objective(1, stage, main.player).title)
+        self.operate_device()
+        self.assertIs(source.pattern, pattern)
 
     def start_lift(self):
         main.load_stage(2)

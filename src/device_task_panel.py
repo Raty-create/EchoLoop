@@ -10,6 +10,7 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from systems.device_tasks import DeviceTask
+from systems.motion import LOGIC_FPS
 
 if TYPE_CHECKING:
     from stages.motion_stage import DeviceWork
@@ -28,7 +29,7 @@ class Panel:
     def __init__(self, width: int, height: int, color: Color, text: Text) -> None:
         self.width = min(width - 32, 640)
         self.x = (width - self.width) // 2
-        self.y = (height - 390) // 2
+        self.y = (height - 422) // 2
         self.color, self.text = color, text
 
     def box(self, x: float, y: float, w: float, h: float, color: Color, *, fill: bool = True) -> None:
@@ -176,15 +177,18 @@ def draw_device_task_panel(work: DeviceWork, width: int, height: int, text: Text
     job = work.job
     panel = Panel(width, height, job.spec.color, text)
     w = panel.width
-    panel.box(-4, -5, w + 8, 398, DARK)
-    panel.box(0, 0, w, 390, SURFACE)
-    panel.box(0, 388, w, 3, panel.color)
+    panel.box(-4, -5, w + 8, 430, DARK)
+    panel.box(0, 0, w, 422, SURFACE)
+    panel.box(0, 420, w, 3, panel.color)
     panel.box(24, 96, w - 48, 178, DARK)
-    mode = "연결" if work.connecting else "추출"
-    panel.label("device", f"{work.control.name}  ·  {mode}  ·  {work.pattern.name}", 25, 363, w - 190, panel.color)
-    panel.label("position", f"고정 위치  {work.pose:.0%}", w - 139, 363, 113, MUTED)
-    panel.label("title", job.spec.title, 25, 327, w - 50, TEXT, 1.55)
-    panel.label("objective", job.spec.objective, 25, 296, w - 50)
+    mode = "움직임 넣기" if work.connecting else "움직임 꺼내기"
+    panel.label("device", f"{work.control.name}  ·  {mode}", 25, 395, w - 195, panel.color)
+    stop_time = max(step.hold_ticks for step in work.pattern.steps) / LOGIC_FPS
+    panel.label("motion", f"최대 정지 {stop_time:g}초", w - 150, 395, 125, MUTED)
+    panel.label("title", job.spec.title, 25, 359, w - 50, TEXT, 1.55)
+    tint = (251, 184, 137) if work.warning else panel.color
+    panel.label("outcome", work.outcome, 25, 327, w - 50, tint)
+    panel.label("objective", job.spec.objective, 25, 297, w - 50)
     INSTRUMENTS[job.spec.kind](panel, job)
     if job.feedback:
         panel.label("feedback", job.feedback, 25, 76, w - 50, panel.color)
