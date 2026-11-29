@@ -43,6 +43,7 @@ class TileMap:
     TOGGLE_SWITCH = "B"
     POWER_ROUTER = "V"
     SEQUENCE_SWITCHES = ("X", "G", "Y", "Z")
+    LIFT_OPENING = "-"
     SWITCH_TILES = (SWITCH, TOGGLE_SWITCH, POWER_ROUTER, *SEQUENCE_SWITCHES)
     CLUE_DESKS = ("?", "!", "%")
     DOOR = "D"
@@ -327,6 +328,8 @@ class TileMap:
             y = (self.height - row - 0.5) * self.tile_size
             for column in range(first_col, last_col):
                 tile = self.rows[row][column]
+                if tile == self.LIFT_OPENING:
+                    continue
                 x = (column + 0.5) * self.tile_size
                 screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
                 lateral_depth = abs(screen_x - eye_x) if eye_x is not None else 0

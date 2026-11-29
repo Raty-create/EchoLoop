@@ -141,7 +141,16 @@ class MotionCampaignTests(unittest.TestCase):
         self.assertIs(main.stage_map, stage.floors[1])
         self.assertEqual(stage.visible_lift_room(), (1, 1.0))
         self.assertLess(abs(main.camera.y - last_y), 4)
-        self.step(60, pico2d.SDLK_UP)
+        column, row = stage.shaft.docks[1].tile
+        tile_map = main.stage_map
+        self.assertEqual(row, tile_map.height - 1)
+        self.assertEqual(tile_map.rows[row][column], tile_map.LIFT_OPENING)
+        self.assertEqual(tile_map.rows[row - 1][column], tile_map.FLOOR)
+        self.assertEqual(tile_map.rows[row][column - 1], tile_map.WALL)
+        self.assertEqual(tile_map.rows[row][column + 1], tile_map.WALL)
+        self.assertEqual(stage.scene_player_position(main.player)[1] + main.player.SPRITE_FOOT_OFFSET,
+                         stage.shaft.top[1])
+        self.step(70, pico2d.SDLK_UP)
         self.step(160, pico2d.SDLK_LEFT)
         self.step(20, pico2d.SDLK_DOWN)
         self.assertTrue(stage.has_key)
@@ -175,6 +184,8 @@ class MotionCampaignTests(unittest.TestCase):
         self.assertLess(stage.scene_player_position(main.player)[1], start[1])
         self.assertIsNone(main.fade_remaining)
         self.assertIsNone(stage.visible_lift_room())
+        upper_landing = stage.tile_map.bounds_for_tile(stage.shaft.docks[1].tile)
+        self.assertTrue(main.intersects_solid(upper_landing))
         self.wait_for(lambda: stage.floor == 0)
         self.assertFalse(stage.in_transit)
         self.assertTrue(stage.on_lift(main.player))
