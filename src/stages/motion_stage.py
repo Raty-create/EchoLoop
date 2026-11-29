@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from dataclasses import dataclass
 from math import hypot
 from pathlib import Path
@@ -13,7 +12,7 @@ import pico2d
 from camera import Camera
 from entities.player import Player
 from lab_depth import LabDepthRoom, LabModel
-from lift_art import draw_lift, draw_storey_wall
+from lift_art import draw_lift_platform
 from perspective import PerspectiveView
 from player_vision import PlayerVision
 from point_light import Occluder
@@ -484,25 +483,15 @@ class MotionStage(Stage1):
             args = sx, sy, device, camera if isinstance(camera, PerspectiveView) else None
             layer.add(y, self._draw_control, *args)
 
-    def shaft_visible(self, player: Player) -> bool:
+    def draw_lift_platform(self, camera: Camera, player: Player) -> None:
         if self.shaft is None:
-            return False
+            return
         dock = self.shaft.docks[self.floor]
         local = self.tile_map.position_for_tile(dock.tile)
-        return not self.vision_enabled or self.on_lift(player) or self.vision.is_explored(*local)
-
-    def draw_storey_wall(self, camera: Camera, enclosure: float) -> None:
-        assert self.shaft is not None
-        lower_edge = self.floors[0].height * self.floors[0].tile_size
-        draw_storey_wall(camera, self.shaft.bottom[0], lower_edge, self.shaft.origins[1][1], enclosure)
-
-    def draw_shaft(self, camera: Camera, draw_rider: Callable[[], None] | None = None) -> None:
-        assert self.shaft is not None
+        if self.vision_enabled and not self.on_lift(player) and not self.vision.is_explored(*local):
+            return
         lift = self.motion.devices[self.shaft.device_id]
-        _, deck_y = self.shaft.position(lift.pose)
-        room = self.visible_lift_room()
-        draw_lift(camera, self.shaft.bottom, self.shaft.top, deck_y, lift.pose,
-                  lift.pattern is not None, room[0] if room is not None else None, draw_rider)
+        draw_lift_platform(camera, self.shaft.position(lift.pose), self.tile_map.tile_size)
 
     @staticmethod
     def _draw_control(x: float, y: float, device: MotionDevice, view: PerspectiveView | None) -> None:

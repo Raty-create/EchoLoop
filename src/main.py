@@ -235,7 +235,7 @@ def _draw_floor(floor: int, view: Camera, *, draw_player: bool) -> None:
 def _occlude_room(view: Camera, color: tuple[int, int, int], visibility: float) -> None:
     if visibility >= 1.0:
         return
-    # Structure and cabin are drawn afterward, in front of the room.
+    # The moving platform and rider are drawn afterward.
     pico2d_backend.SDL_SetRenderDrawBlendMode(
         pico2d_backend.renderer, pico2d_backend.SDL_BLENDMODE_BLEND,
     )
@@ -264,34 +264,19 @@ def _draw_playfield(view: Camera) -> None:
             _draw_floor(stage.floor, view, draw_player=True)
         else:
             in_shaft_view = stage.near_lift_shaft(player)
-            show_shaft = stage.shaft_visible(player)
             floor_view = view.local_view(*stage.floor_origin(stage.floor))
             room = stage.visible_lift_room()
-            visibility = 0.0
             show_floor_hitboxes = room is not None and room[0] == stage.floor
             if room is not None:
                 floor, visibility = room
                 room_view = view.local_view(*stage.floor_origin(floor))
                 _draw_floor(floor, room_view, draw_player=not in_shaft_view)
                 _occlude_room(view, background, visibility)
-            if show_shaft:
-                pico2d_backend.SDL_SetRenderDrawBlendMode(
-                    pico2d_backend.renderer, pico2d_backend.SDL_BLENDMODE_BLEND,
-                )
-                try:
-                    stage.draw_storey_wall(view, 1.0 - visibility)
-                finally:
-                    pico2d_backend.SDL_SetRenderDrawBlendMode(
-                        pico2d_backend.renderer, pico2d_backend.SDL_BLENDMODE_NONE,
-                    )
+            stage.draw_lift_platform(view, player)
             player_view = floor_view
             if in_shaft_view:
                 x, y = stage.scene_player_position(player)
                 player_view = view.local_view(x - player.x, y - player.y)
-            on_lift = stage.on_lift(player)
-            if show_shaft:
-                stage.draw_shaft(view, (lambda: player.draw(player_view)) if on_lift else None)
-            if in_shaft_view and not on_lift:
                 player.draw(player_view)
         if show_hitboxes:
             draw_hitboxes(stage, player, floor_view, player_view=player_view,
