@@ -55,16 +55,22 @@ def mounted_lantern_tiles(number: int, tile_map: TileMap) -> tuple[tuple[int, in
 
 
 class WallLanterns:
-    def __init__(self, number: int, tile_map: TileMap, static_casters: tuple[Occluder, ...]) -> None:
+    def __init__(
+        self, number: int, tile_map: TileMap, static_casters: tuple[Occluder, ...],
+        *, lantern_tiles: tuple[tuple[int, int], ...] | None = None,
+    ) -> None:
         style = number - 1
         self._region = REGIONS[style]
         self._height = HEIGHTS[style]
         self._tint = LIGHT_TINTS[style]
         self._scale = tile_map.tile_size / 40
-        mounts = [
-            (*tile_map.position_for_tile(tile), number == 3 and tile in COOLANT_FAN_MOUNTS)
-            for tile in mounted_lantern_tiles(number, tile_map)
-        ]
+        if lantern_tiles is None:
+            mounts = [
+                (*tile_map.position_for_tile(tile), number == 3 and tile in COOLANT_FAN_MOUNTS)
+                for tile in mounted_lantern_tiles(number, tile_map)
+            ]
+        else:
+            mounts = [(*tile_map.position_for_tile(tile), False) for tile in lantern_tiles]
         # Leave the central hinge clear while lighting the moving leaf from its side.
         for marker in (tile_map.DOOR, tile_map.SLIDING_WALL):
             for column, row in tile_map._find_tiles(marker):

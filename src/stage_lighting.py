@@ -79,9 +79,15 @@ class StageLighting:
 
     SAMPLE_SIZE = 8
 
-    def __init__(self, number: int, tile_map: TileMap) -> None:
-        self._number = number
+    def __init__(
+        self, number: int, tile_map: TileMap, *,
+        lantern_tiles: tuple[tuple[int, int], ...] | None = None,
+    ) -> None:
         self._map = tile_map
+        self._ambient, self._pools = LIGHTING[number]
+        if lantern_tiles is not None:
+            self._ambient = tuple(channel + 30 for channel in self._ambient)
+            self._pools = ()
         self._textures: tuple[pico2d.Image, pico2d.Image] | None = None
         self._signal: pico2d.Image | None = None
         scale = tile_map.tile_size / 40
@@ -92,7 +98,7 @@ class StageLighting:
             for row, tiles in enumerate(tile_map.rows)
             for column, tile in enumerate(tiles) if tile in heights
         )
-        self._lanterns = WallLanterns(number, tile_map, static_casters)
+        self._lanterns = WallLanterns(number, tile_map, static_casters, lantern_tiles=lantern_tiles)
         x, y = tile_map.position_for_tile(tile_map.exit_position)
         self._exit_light = PointLight(x, y + 6 * scale, scale, EXIT_COLORS[number - 1],
                                       static_casters, reach=96, strength=0.54)
@@ -145,9 +151,9 @@ class StageLighting:
 
     def _bake(self) -> tuple[pico2d.Image, pico2d.Image]:
         tile_map = self._map
-        width = math.ceil(tile_map.width * tile_map.tile_size / self.SAMPLE_SIZE)
-        height = math.ceil(tile_map.height * tile_map.tile_size / self.SAMPLE_SIZE)
-        ambient, pools = LIGHTING[self._number]
+        ambient, pools = self._ambient, self._pools
+        width = math.ceil(tile_map.width * tile_map.tile_size / self.SAMPLE_SIZE) if pools else 1
+        height = math.ceil(tile_map.height * tile_map.tile_size / self.SAMPLE_SIZE) if pools else 1
         pixels = (ctypes.c_ubyte * (width * height * 4))()
         glow = (ctypes.c_ubyte * (width * height * 4))()
         for row in range(height):

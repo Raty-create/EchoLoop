@@ -11,6 +11,7 @@ import pico2d.pico2d as sdl
 
 from clue_document import ClueDocument
 from entities.clone import CloneState
+from stages.maintenance import MaintenanceSector
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2, Stage2Phase
 from stages.stage3 import Stage3
@@ -55,10 +56,21 @@ class Hud:
     def status(cls, stage_number: int, stage: Stage1 | Stage2) -> HudStatus:
         title = f"STAGE {stage_number}"
         if stage.is_complete:
-            hint = "연구소 탈출 성공  ·  Esc 종료" if isinstance(stage, Stage6) else (
-                f"스테이지 {stage_number + 1}로 이동합니다"
-            )
+            if not isinstance(stage, MaintenanceSector):
+                hint = "정비 구역으로 이동합니다"
+            elif stage_number == 6:
+                hint = "연구소 탈출 성공  ·  Esc 종료"
+            else:
+                hint = f"스테이지 {stage_number + 1}로 이동합니다"
             return HudStatus(f"{title} CLEAR", hint, cls.CLEAR_COLOR)
+        if isinstance(stage, MaintenanceSector):
+            if stage.has_key:
+                hint = "열린 출구로 이동하세요"
+            elif stage_number == 1:
+                hint = "Space로 발판 조작  ·  같은 기호의 문이 바뀝니다"
+            else:
+                hint = "Space로 회로 전환  ·  같은 기호의 다른 문도 확인하세요"
+            return HudStatus(f"{title}  ·  정비 구역", hint, cls.TITLE_COLOR)
         if isinstance(stage, Stage3):
             return cls._stage3_status(title, stage)
         if isinstance(stage, Stage4):

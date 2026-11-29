@@ -10,6 +10,7 @@ import pico2d.pico2d as sdl
 from camera import Camera
 from entities.clone import CloneState
 from entities.player import Player
+from stages.maintenance import MaintenanceSector
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
 from stages.stage3 import Stage3
@@ -36,7 +37,11 @@ def draw_hitboxes(stage: Stage1 | Stage2, player: Player, camera: Camera) -> Non
         for bounds in stage.tile_map.exit_solid_bounds:
             _draw_box(bounds, camera, STRUCTURE_COLOR)
         _draw_interactions(stage, camera)
-        if isinstance(stage, Stage2):
+        if isinstance(stage, MaintenanceSector):
+            for bounds in stage.closed_gate_bounds:
+                _draw_box(bounds, camera, STRUCTURE_COLOR)
+            clones = ()
+        elif isinstance(stage, Stage2):
             clones = stage.clones
         elif isinstance(stage, Stage4):
             for wall in stage.walls:
@@ -76,7 +81,10 @@ def _draw_interactions(stage: Stage1 | Stage2, camera: Camera) -> None:
         _draw_box(stage.tile_map.key_bounds, camera, INTERACTION_COLOR)
     if stage.tile_map.exit_animation_finished:
         _draw_box(stage.tile_map.exit_bounds, camera, INTERACTION_COLOR)
-    if isinstance(stage, (Stage2, Stage3)):
+    if isinstance(stage, MaintenanceSector):
+        for _, switch in stage.controls.values():
+            _draw_box(switch.bounds, camera, INTERACTION_COLOR)
+    elif isinstance(stage, (Stage2, Stage3)):
         _draw_box(stage.switch_bounds, camera, INTERACTION_COLOR)
     elif isinstance(stage, Stage4):
         for bounds in stage.switch_bounds:
