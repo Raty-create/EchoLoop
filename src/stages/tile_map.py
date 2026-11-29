@@ -107,13 +107,14 @@ class TileMap:
 
         keys = self._find_tiles(self.KEY)
         exits = self._find_tiles(self.EXIT)
-        if len(keys) != 1 or len(exits) != 1:
-            raise ValueError("Tile map must contain exactly one key and exit.")
+        if not keys or len(exits) != 1:
+            raise ValueError("Tile map must contain at least one key and exactly one exit.")
 
         self.key_position = keys[0]
+        self.key_locations = {tile: self.interaction_bounds(tile) for tile in keys}
         self.exit_position = exits[0]
         self._door_positions = tuple(self._find_tiles(self.DOOR))
-        self.key_bounds = self.interaction_bounds(self.key_position)
+        self.key_bounds = self.key_locations[self.key_position]
         x, y = self.position_for_tile(self.exit_position)
         scale = tile_size / 40
         threshold = y + EXIT_THRESHOLD_LIFT * scale
@@ -261,12 +262,12 @@ class TileMap:
 
     def draw(
         self,
-        key_collected: bool = False,
         exit_unlocked: bool = False,
         door_open: bool = False,
         switch_active: bool = False,
         camera: Camera | None = None,
         *,
+        collected_keys: frozenset[tuple[int, int]] = frozenset(),
         active_switches: frozenset[tuple[int, int]] | None = None,
         door_fraction: float | None = None,
         layer: WorldLayer | None = None,
@@ -388,6 +389,7 @@ class TileMap:
                     else:
                         layer.add(y + rise, draw, *args)
                     continue
+                key_collected = (column, row) in collected_keys
                 tile_index = self._tile_index(
                     column,
                     row,

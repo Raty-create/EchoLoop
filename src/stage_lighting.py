@@ -121,7 +121,7 @@ class StageLighting:
         texture.draw(x, y, width, height)
 
     def draw(
-        self, camera: Camera, *, key_visible: bool,
+        self, camera: Camera, *, collected_keys: set[tuple[int, int]],
         active_switches: Iterable[tuple[int, int]],
     ) -> None:
         if self._textures is None:
@@ -130,8 +130,9 @@ class StageLighting:
             self._draw_world_texture(texture, camera)
         if self._signal is None:
             self._signal = soft_glow_texture()
-        if key_visible:
-            self._draw_signal(camera, self._map.key_position, (76, 53, 11), 1.6)
+        for tile in self._map.key_locations:
+            if tile not in collected_keys:
+                self._draw_signal(camera, tile, (76, 53, 11), 1.6)
         for tile in active_switches:
             self._draw_signal(camera, tile, (16, 67, 66), 1.7)
 

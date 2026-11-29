@@ -19,6 +19,7 @@ class Stage1:
         self.tile_map = tile_map
         self.tile_map.update_exit(False)
         self.has_key = False
+        self.collected_keys: set[tuple[int, int]] = set()
         self.is_complete = False
         self.door_open = False
         self._door_motion: DoorMotion | None = None
@@ -58,12 +59,22 @@ class Stage1:
     def update(self, player: Player, delta_time: float = 1.0 / 60.0) -> None:
         """Collect the key and complete the stage at the unlocked exit."""
         self.tile_map.update(delta_time)
-        if not self.has_key and player.overlaps(self.tile_map.key_bounds):
-            self.has_key = True
+        self._collect_keys(player)
 
         self.tile_map.update_exit(self.exit_unlocked, delta_time)
         if self.tile_map.can_exit(player.collision_bounds):
             self.is_complete = True
+
+    def _collect_keys(self, player: Player) -> None:
+        if not self.has_key:
+            for tile, bounds in self.tile_map.key_locations.items():
+                if tile not in self.collected_keys and player.overlaps(bounds):
+                    self.collected_keys.add(tile)
+            self.has_key = len(self.collected_keys) == len(self.tile_map.key_locations)
+
+    def _reset_keys(self) -> None:
+        self.collected_keys.clear()
+        self.has_key = False
 
     @property
     def exit_unlocked(self) -> bool:
@@ -77,7 +88,7 @@ class Stage1:
         if self.lab_depth is not None:
             self.lab_depth.prepare(camera)
         self.tile_map.draw(
-            key_collected=self.has_key,
+            collected_keys=frozenset(self.collected_keys),
             exit_unlocked=self.exit_unlocked,
             camera=camera,
             layer=layer,

@@ -205,6 +205,9 @@ class Hud:
         top_line, bottom_line = base + 43, base + 17
 
         key_text = "열쇠 획득" if stage.has_key else "열쇠 필요"
+        key_total = len(stage.tile_map.key_locations)
+        if key_total > 1:
+            key_text = f"열쇠 {len(stage.collected_keys)}/{key_total}"
         key_color = self.KEY_COLOR if stage.has_key else self.MUTED_COLOR
         key = self._label("key", key_text, key_color)
         key_left = right - self._width(key)

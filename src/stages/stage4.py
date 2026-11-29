@@ -93,7 +93,7 @@ class Stage4(Stage1):
             switch.reset()
         self.door_open = False
         self._door_motion.reset()
-        self.has_key = False
+        self._reset_keys()
         self.tile_map.update_exit(False)
         return True
 

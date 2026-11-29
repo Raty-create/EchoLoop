@@ -73,7 +73,7 @@ class Stage3(Stage1):
         self.switch_active = False
         self.door_open = False
         self._door_motion.reset()
-        self.has_key = False
+        self._reset_keys()
         self.tile_map.update_exit(False)
         return True
 
@@ -95,7 +95,7 @@ class Stage3(Stage1):
                 clone.remove()
                 self.clone = None
                 if not self.echo_disarmed:
-                    self.has_key = False
+                    self._reset_keys()
                     player.move_to(*self.tile_map.player_start_position())
             elif clone.clone_state is CloneState.CHASE and player.overlaps(
                 clone.collision_bounds

@@ -77,7 +77,7 @@ class Stage2(Stage1):
         )
         self.phase = Stage2Phase.REPLAY
         self.round_number += 1
-        self.has_key = False
+        self._reset_keys()
         self.switch_active = False
         self.door_open = False
         self._door_motion.reset()
@@ -90,7 +90,7 @@ class Stage2(Stage1):
         self.recorder.clear()
         self.phase = Stage2Phase.RECORDING
         self.round_number = 1
-        self.has_key = False
+        self._reset_keys()
         self.switch_active = False
         self.door_open = False
         self._door_motion.reset()
@@ -110,8 +110,7 @@ class Stage2(Stage1):
             delta_time, self.switch_active, self.door_open, actors,
         )
 
-        if not self.has_key and player.overlaps(self.tile_map.key_bounds):
-            self.has_key = True
+        self._collect_keys(player)
 
         self.tile_map.update_exit(self.has_key, delta_time)
         if self.tile_map.can_exit(player.collision_bounds):

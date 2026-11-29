@@ -307,7 +307,7 @@ def _draw_playfield(view: Camera, clue_position: tuple[float, float] | None = No
             active_switches = stage.active_switches
         elif isinstance(stage, (Stage2, Stage3)) and stage.switch_active:
             active_switches = (stage.switch_position,)
-        stage_lighting.draw(view, key_visible=not stage.has_key, active_switches=active_switches)
+        stage_lighting.draw(view, collected_keys=stage.collected_keys, active_switches=active_switches)
         stage.draw_visibility(view)
         if show_hitboxes:
             draw_hitboxes(stage, player, view)

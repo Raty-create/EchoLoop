@@ -72,8 +72,9 @@ def _draw_solids(tile_map: TileMap, door_open: bool, camera: Camera) -> None:
 
 
 def _draw_interactions(stage: Stage1 | Stage2, camera: Camera) -> None:
-    if not stage.has_key:
-        _draw_box(stage.tile_map.key_bounds, camera, INTERACTION_COLOR)
+    for tile, bounds in stage.tile_map.key_locations.items():
+        if tile not in stage.collected_keys:
+            _draw_box(bounds, camera, INTERACTION_COLOR)
     if stage.tile_map.exit_animation_finished:
         _draw_box(stage.tile_map.exit_bounds, camera, INTERACTION_COLOR)
     if isinstance(stage, (Stage2, Stage3)):
