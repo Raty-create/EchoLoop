@@ -16,7 +16,7 @@ from lift_art import draw_lift_background, draw_lift_platform
 from perspective import PerspectiveView
 from player_vision import PlayerVision
 from point_light import Occluder
-from stair_art import STAIR_RISE, draw_stairs
+from stair_art import STAIR_RISE, draw_stairs, stair_opening_bounds
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 from systems.collision import AABB
@@ -299,15 +299,13 @@ class MotionStage(Stage1):
 
     def use_portal(self, player: Player) -> bool:
         portal = self.nearby_portal(player)
-        if portal is None or self.failure_reason is not None or self.in_transit or self.on_stairs:
+        if (portal is None or portal.lift is None or self.failure_reason is not None
+                or self.in_transit or self.on_stairs):
             return False
-        if portal.lift is not None:
-            lift = self.motion.devices[portal.lift]
-            if lift.pattern is not None and self._lift_at_floor(lift.pose, portal.floor):
-                self._board(player, portal, center=True)
-                return True
+        lift = self.motion.devices[portal.lift]
+        if lift.pattern is None or not self._lift_at_floor(lift.pose, portal.floor):
             return False
-        self._start_stairs(player, portal)
+        self._board(player, portal, center=True)
         return True
 
     def _stair_threshold(self, portal: Portal, player: Player) -> tuple[float, float]:
@@ -322,12 +320,20 @@ class MotionStage(Stage1):
 
     def _tick_stairs(self, player: Player, delta_time: float) -> None:
         if self._stairs is None:
-            portal = self.nearby_portal(player)
-            if portal is not None and portal.lift is None and player.pressed_keys:
-                x, y = self.tile_map.position_for_tile(portal.tile)
-                # Use the feet, so brushing against the side of a stair is safe.
-                if hypot(player.x - x, player.y + player.SPRITE_FOOT_OFFSET - y) <= self.tile_map.tile_size * 0.14:
+            left, right, bottom, top = player.collision_bounds
+            half_area = (right - left) * (top - bottom) / 2
+            for portal in self._stair_connections:
+                if portal.floor != self.floor:
+                    continue
+                center = self.tile_map.position_for_tile(portal.tile)
+                stair_left, stair_right, stair_bottom, stair_top = stair_opening_bounds(
+                    center, portal.stair_outside, self.tile_map.tile_size,
+                )
+                width = max(0.0, min(right, stair_right) - max(left, stair_left))
+                height = max(0.0, min(top, stair_top) - max(bottom, stair_bottom))
+                if width * height >= half_area:
                     self._start_stairs(player, portal)
+                    break
             return
 
         travel = self._stairs
@@ -459,7 +465,7 @@ class MotionStage(Stage1):
                 if self._foot_over_dock(player):
                     return "화물 리프트 · 정차 중, 방향키로 내리거나 출발을 기다리세요"
                 return f"화물 리프트 · 발판에 올라가거나 F로 탑승 · {portal.destination + 1}층"
-            return f"계단 · 진입 또는 F로 {portal.destination + 1}층 이동"
+            return f"계단 · 입구로 걸어 들어가면 {portal.destination + 1}층으로 이동"
         control = self.nearby_control(player)
         if control is None:
             return self.floor_hints[self.floor] if not self.exit_unlocked else "열린 출구를 통과하세요"

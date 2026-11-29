@@ -8,6 +8,7 @@ import pico2d.pico2d as sdl
 from camera import Camera
 from perspective import PerspectiveView
 from surface_geometry import Point, draw_surface
+from systems.collision import AABB, centered_bounds
 
 STAIR_RISE = 31.0
 STAIR_STEPS = 5
@@ -19,6 +20,13 @@ def stair_point(view: Camera, x: float, y: float, height: float) -> Point:
     return x, y + height * 0.72
 
 
+def stair_opening_bounds(center: Point, outside: Point, size: float) -> AABB:
+    dx, dy = outside
+    half_width = size * (0.5 if dx else 0.47)
+    half_height = size * (0.5 if dy else 0.47)
+    return centered_bounds(*center, half_width, half_height)
+
+
 def draw_stairs(view: Camera, center: Point, outside: Point, size: float, ascending: bool) -> None:
     position = view.world_to_screen(*center)
     if ascending:
@@ -27,14 +35,11 @@ def draw_stairs(view: Camera, center: Point, outside: Point, size: float, ascend
 
     # The deck remains visible outside the well even when perspective shifts
     # the projected treads beyond the tile's ground footprint.
-    x, y = position
-    dx, dy = outside
-    half_x = size * (0.5 if dx else 0.47)
-    half_y = size * (0.5 if dy else 0.47)
-    left = ceil(x - half_x)
-    top = ceil(sdl.canvas_height - y - half_y)
-    opening = sdl.SDL_Rect(left, top, floor(x + half_x) - left,
-                           floor(sdl.canvas_height - y + half_y) - top)
+    left, right, bottom, top = stair_opening_bounds(position, outside, size)
+    clip_x = ceil(left)
+    clip_y = ceil(sdl.canvas_height - top)
+    opening = sdl.SDL_Rect(clip_x, clip_y, floor(right) - clip_x,
+                           floor(sdl.canvas_height - bottom) - clip_y)
     renderer = sdl.renderer
     previous = None
     clip = opening
