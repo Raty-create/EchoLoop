@@ -6,18 +6,11 @@ from math import ceil, floor
 import pico2d.pico2d as sdl
 
 from camera import Camera
-from perspective import PerspectiveView
 from surface_geometry import Point, draw_surface
 from systems.collision import AABB, centered_bounds
 
 STAIR_RISE = 31.0
 STAIR_STEPS = 5
-
-
-def stair_point(view: Camera, x: float, y: float, height: float) -> Point:
-    if isinstance(view, PerspectiveView):
-        return view.raised_point(x, y, height)
-    return x, y + height * 0.72
 
 
 def stair_opening_bounds(center: Point, outside: Point, size: float) -> AABB:
@@ -27,10 +20,11 @@ def stair_opening_bounds(center: Point, outside: Point, size: float) -> AABB:
     return centered_bounds(*center, half_width, half_height)
 
 
-def draw_stairs(view: Camera, center: Point, outside: Point, size: float, ascending: bool) -> None:
+def draw_stairs(view: Camera, center: Point, outside: Point, size: float, ascending: bool,
+                base_height: float = 0.0) -> None:
     position = view.world_to_screen(*center)
     if ascending:
-        _draw_flight(view, position, outside, size, STAIR_RISE)
+        _draw_flight(view, position, outside, size, STAIR_RISE, base_height)
         return
 
     # The deck remains visible outside the well even when perspective shifts
@@ -51,17 +45,19 @@ def draw_stairs(view: Camera, center: Point, outside: Point, size: float, ascend
             return
     sdl.SDL_RenderSetClipRect(renderer, clip)
     try:
-        _draw_flight(view, position, outside, size, -STAIR_RISE)
+        _draw_flight(view, position, outside, size, -STAIR_RISE, base_height)
     finally:
         sdl.SDL_RenderSetClipRect(renderer, previous)
 
 
-def _draw_flight(view: Camera, position: Point, outside: Point, size: float, rise: float) -> None:
+def _draw_flight(view: Camera, position: Point, outside: Point, size: float, rise: float,
+                 base_height: float) -> None:
     x, y = position
     dx, dy = outside
 
     def point(cross: float, along: float, height: float) -> Point:
-        return stair_point(view, x - dy * cross - dx * along, y + dx * cross - dy * along, height)
+        return view.raised_point(x - dy * cross - dx * along, y + dx * cross - dy * along,
+                                 base_height + height)
 
     start, end = -size / 2, size / 2
     inside, side = size * 0.36, size * 0.47

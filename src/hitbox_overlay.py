@@ -33,8 +33,11 @@ def draw_hitboxes(stage: MotionStage, player: Player, camera: Camera, *,
             _draw_interactions(stage, camera)
             for control in stage.controls:
                 _draw_box(control.bounds, camera, STRUCTURE_COLOR)
+            if stage.flood is not None and stage.flood.floor == stage.floor:
+                for deck in stage.flood.decks:
+                    _draw_box(deck, camera, INTERACTION_COLOR)
             for passage in stage.blocked_passages():
-                color = DANGER_COLOR if passage.kind in ("channel", "float") else STRUCTURE_COLOR
+                color = DANGER_COLOR if passage.kind == "float" else STRUCTURE_COLOR
                 _draw_box(passage.bounds, camera, color)
             if stage.shaft is not None:
                 dock = stage.shaft.docks[stage.floor]

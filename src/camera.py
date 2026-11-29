@@ -94,6 +94,10 @@ class Camera:
         # Keep the camera translation on whole pixels for all world layers.
         return x - round(self.x), y - round(self.y)
 
+    def raised_point(self, x: float, y: float, height: float) -> tuple[float, float]:
+        """Place an elevated surface above its ground-plane coordinates."""
+        return x, y + height * 0.72
+
     def local_view(self, origin_x: float, origin_y: float) -> Camera:
         """Keep the projection and viewport while drawing a local world layer."""
         view = copy(self)

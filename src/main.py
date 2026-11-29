@@ -15,7 +15,6 @@ from hitbox_overlay import draw_hitboxes
 from hud import Hud
 from perspective import PerspectiveRenderer, PerspectiveView
 from stage_lighting import StageLighting
-from stair_art import stair_point
 from stages.motion_stage import MotionStage
 from systems.collision import AABB
 from systems.motion import LOGIC_FPS
@@ -228,10 +227,10 @@ def _draw_floor(floor: int, view: Camera, *, draw_player: bool) -> None:
     layer = WorldLayer()
     stage.draw_floor(floor, view, layer)
     if draw_player:
-        height = stage.stair_player_height(player)
+        height = stage.player_draw_height(player)
         if height:
             base_x, base_y = view.world_to_screen(player.x, player.y + player.SPRITE_FOOT_OFFSET)
-            x, y = stair_point(view, base_x, base_y, height)
+            x, y = view.raised_point(base_x, base_y, height)
             layer.actor(player, view.local_view(x - base_x, y - base_y))
         else:
             layer.actor(player, view)
