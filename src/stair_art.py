@@ -1,5 +1,10 @@
 """Pixel-edged industrial stairs, projected on the same plane as the actors."""
 
+from ctypes import byref
+from math import ceil, floor
+
+import pico2d.pico2d as sdl
+
 from camera import Camera
 from perspective import PerspectiveView
 from surface_geometry import Point, draw_surface
@@ -15,9 +20,40 @@ def stair_point(view: Camera, x: float, y: float, height: float) -> Point:
 
 
 def draw_stairs(view: Camera, center: Point, outside: Point, size: float, ascending: bool) -> None:
-    x, y = view.world_to_screen(*center)
+    position = view.world_to_screen(*center)
+    if ascending:
+        _draw_flight(view, position, outside, size, STAIR_RISE)
+        return
+
+    # The deck remains visible outside the well even when perspective shifts
+    # the projected treads beyond the tile's ground footprint.
+    x, y = position
     dx, dy = outside
-    rise = STAIR_RISE if ascending else -STAIR_RISE
+    half_x = size * (0.5 if dx else 0.47)
+    half_y = size * (0.5 if dy else 0.47)
+    left = ceil(x - half_x)
+    top = ceil(sdl.canvas_height - y - half_y)
+    opening = sdl.SDL_Rect(left, top, floor(x + half_x) - left,
+                           floor(sdl.canvas_height - y + half_y) - top)
+    renderer = sdl.renderer
+    previous = None
+    clip = opening
+    if sdl.SDL_RenderIsClipEnabled(renderer):
+        previous = sdl.SDL_Rect()
+        sdl.SDL_RenderGetClipRect(renderer, byref(previous))
+        clip = sdl.SDL_Rect()
+        if not sdl.SDL_IntersectRect(byref(previous), byref(opening), byref(clip)):
+            return
+    sdl.SDL_RenderSetClipRect(renderer, clip)
+    try:
+        _draw_flight(view, position, outside, size, -STAIR_RISE)
+    finally:
+        sdl.SDL_RenderSetClipRect(renderer, previous)
+
+
+def _draw_flight(view: Camera, position: Point, outside: Point, size: float, rise: float) -> None:
+    x, y = position
+    dx, dy = outside
 
     def point(cross: float, along: float, height: float) -> Point:
         return stair_point(view, x - dy * cross - dx * along, y + dx * cross - dy * along, height)
@@ -51,5 +87,6 @@ def draw_stairs(view: Camera, center: Point, outside: Point, size: float, ascend
             near = start + step * spacing
             far = near + spacing
             height = rise * (step + 0.5) / STAIR_STEPS
-            draw_surface((point(offset, near, height - 4), point(offset, far, height - 4),
+            underside = max(0, height - 4) if rise > 0 else height - 4
+            draw_surface((point(offset, near, underside), point(offset, far, underside),
                           point(offset, far, height), point(offset, near, height)), (108, 122, 132))
