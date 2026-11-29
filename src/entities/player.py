@@ -90,15 +90,12 @@ class Player:
         canvas_width: int,
         canvas_height: int,
         intersects_solid: Callable[[AABB], bool] | None = None,
-        *,
-        push_obstacle: Callable[[AABB, float, float], bool] | None = None,
     ) -> None:
         self.x = x
         self.y = y
         self._canvas_width = canvas_width
         self._canvas_height = canvas_height
         self._intersects_solid = intersects_solid
-        self._push_obstacle = push_obstacle
         self._pressed_keys: set[int] = set()
         self.is_interacting = False
         self.state = PlayerState.IDLE
@@ -199,9 +196,9 @@ class Player:
 
     def _move(self, movement_x: float, movement_y: float) -> None:
         """Move with wall sliding and keep the collision bounds inside the map."""
-        if movement_x and self._try_step(movement_x, 0):
+        if movement_x and self._can_move_to(self.x + movement_x, self.y):
             self.x += movement_x
-        if movement_y and self._try_step(0, movement_y):
+        if movement_y and self._can_move_to(self.x, self.y + movement_y):
             self.y += movement_y
 
         half_width = self.COLLISION_WIDTH / 2
@@ -210,12 +207,6 @@ class Player:
         minimum_y = half_height - self.SPRITE_FOOT_OFFSET
         maximum_y = self._canvas_height - half_height - self.SPRITE_FOOT_OFFSET
         self.y = max(minimum_y, min(self.y, maximum_y))
-
-    def _try_step(self, dx: float, dy: float) -> bool:
-        x, y = self.x + dx, self.y + dy
-        return self._can_move_to(x, y) or (
-            self._push_obstacle is not None and self._push_obstacle(self._collision_bounds(x, y), dx, dy)
-        )
 
     def set_dead(self) -> None:
         """Switch to the non-looping death animation."""
@@ -382,7 +373,7 @@ class Player:
             *self.SHADOW_SIZE,
         )
 
-    def draw(self, camera: Camera | None = None, *, elevation: float = 0) -> None:
+    def draw(self, camera: Camera | None = None) -> None:
         """Draw the current state, direction, and animation frame."""
         if self._sprite_sheet is None:
             self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
@@ -395,13 +386,6 @@ class Player:
             source_width,
             source_height,
         )
-        if elevation:
-            if isinstance(camera, PerspectiveView):
-                raised = camera.raised_point(*ground, elevation)
-                destination = (destination[0] + raised[0] - ground[0],
-                               destination[1] + raised[1] - ground[1], *destination[2:])
-            else:
-                destination = (destination[0], destination[1] + elevation, *destination[2:])
         if isinstance(camera, PerspectiveView):
             camera.draw_billboard(self._sprite_sheet,
                                   (source_left, source_bottom, source_width, source_height),
