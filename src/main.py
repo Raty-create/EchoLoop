@@ -15,6 +15,7 @@ from hitbox_overlay import draw_hitboxes
 from hud import Hud
 from perspective import PerspectiveRenderer, PerspectiveView
 from stage_lighting import StageLighting
+from stair_art import stair_point
 from stages.motion_stage import MotionStage
 from systems.collision import AABB
 from systems.motion import LOGIC_FPS
@@ -158,9 +159,10 @@ def handle_events() -> bool:
         elif not stage.is_complete:
             if key_down and key == pico2d.SDLK_SPACE and not player.is_interacting:
                 stage.interact(player)
-            if floor_pressed and stage.use_portal(player) and stage_map is not stage.tile_map:
-                sync_floor()
-            player.handle_key_event(event.type, key)
+            if floor_pressed:
+                stage.use_portal(player)
+            if not stage.on_stairs or not key_down:
+                player.handle_key_event(event.type, key)
     return True
 
 
@@ -188,7 +190,7 @@ def update(delta_time: float) -> None:
         return
 
     was_riding = stage.in_transit
-    if not was_riding:
+    if not was_riding and not stage.on_stairs:
         player.update(delta_time)
     stage.update(player, delta_time)
     if stage.restart_ready:
@@ -205,7 +207,8 @@ def update(delta_time: float) -> None:
             begin_stage_fade(stage_number + 1)
     else:
         camera.track(*stage.scene_camera_position(player), delta_time,
-                     look_ahead=stage.failure_reason is None and not (was_riding or stage.in_transit))
+                     look_ahead=stage.failure_reason is None
+                     and not (was_riding or stage.in_transit or stage.on_stairs))
 
 
 def _focus_exit(delta_time: float) -> None:
@@ -225,7 +228,13 @@ def _draw_floor(floor: int, view: Camera, *, draw_player: bool) -> None:
     layer = WorldLayer()
     stage.draw_floor(floor, view, layer)
     if draw_player:
-        layer.actor(player, view)
+        height = stage.stair_player_height(player)
+        if height:
+            base_x, base_y = view.world_to_screen(player.x, player.y + player.SPRITE_FOOT_OFFSET)
+            x, y = stair_point(view, base_x, base_y, height)
+            layer.actor(player, view.local_view(x - base_x, y - base_y))
+        else:
+            layer.actor(player, view)
     lighting.draw_point_lights(view, layer)
     layer.draw()
     lighting.draw(view, collected_keys=stage.keys_on_floor(floor), active_switches=())
@@ -302,6 +311,8 @@ def render() -> None:
         hud.draw(stage_number, stage, player, width, height, final_stage=stage_number == max(STAGES))
     if fade_remaining is not None:
         draw_scene_fade(fade_remaining)
+    elif stage.stairs_fade > 0:
+        _draw_black_overlay(stage.stairs_fade)
     pico2d.update_canvas()
 
 
@@ -311,7 +322,11 @@ def draw_scene_fade(remaining: float) -> None:
         opacity = 1 - remaining / SCENE_FADE_OUT_SECONDS
     else:
         opacity = remaining / STAGE_FADE_IN_SECONDS
-    alpha = round(255 * opacity * opacity * (3 - 2 * opacity))
+    _draw_black_overlay(opacity * opacity * (3 - 2 * opacity))
+
+
+def _draw_black_overlay(opacity: float) -> None:
+    alpha = round(255 * opacity)
     pico2d_backend.SDL_SetRenderDrawBlendMode(
         pico2d_backend.renderer, pico2d.SDL_BLENDMODE_BLEND
     )

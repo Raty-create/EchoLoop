@@ -16,6 +16,7 @@ from lift_art import draw_lift_background, draw_lift_platform
 from perspective import PerspectiveView
 from player_vision import PlayerVision
 from point_light import Occluder
+from stair_art import STAIR_RISE, draw_stairs
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 from systems.collision import AABB
@@ -61,6 +62,22 @@ class Portal:
     destination: int
     arrival: tuple[int, int]
     lift: str | None = None
+    stair_exit: tuple[int, int] | None = None
+
+    @property
+    def stair_outside(self) -> tuple[int, int]:
+        assert self.stair_exit is not None
+        x, row = self.stair_exit
+        return x - self.tile[0], self.tile[1] - row
+
+
+@dataclass
+class StairTravel:
+    entrance: Portal
+    origin: tuple[float, float]
+    target: tuple[float, float]
+    elapsed: float = 0.0
+    emerging: bool = False
 
 
 @dataclass(frozen=True)
@@ -78,6 +95,8 @@ class LiftShaft:
 
 class MotionStage(Stage1):
     """Use the same timing pattern to drive different kinds of traversal."""
+
+    STAIR_TRAVEL_SECONDS = 0.48
 
     @classmethod
     def from_file(cls, path: Path, size: int, style: int, tint: tuple[int, int, int]) -> MotionStage:
@@ -100,6 +119,7 @@ class MotionStage(Stage1):
         self.failure_reason: str | None = None
         self._failure_ticks = 0
         self._ride: Portal | None = None
+        self._stairs: StairTravel | None = None
         self._ride_offset = (0.0, 0.0)
         self.name = spec["name"]
         self.hint = spec["hint"]
@@ -121,11 +141,31 @@ class MotionStage(Stage1):
             Passage(item["kind"], area(self.floors[item.get("floor", 0)], item["area"]),
                     item["device"], *item["open"], item.get("floor", 0)) for item in spec["passages"]
         )
-        self.portals = tuple(Portal(item["floor"], tuple(item["tile"]), item["destination"],
-                                    tuple(item["arrival"]), item.get("lift")) for item in spec.get("portals", ()))
+        self.portals = tuple(
+            Portal(item["floor"], tuple(item["tile"]), item["destination"], tuple(item["arrival"]),
+                   item.get("lift"), tuple(item["stair_exit"]) if "stair_exit" in item else None)
+            for item in spec.get("portals", ())
+        )
+        self._stair_connections = self._build_stairs()
         self.shaft = self._build_shaft()
         if self.shaft is not None:
             self._floor_view(1 - self.floor)
+
+    def _build_stairs(self) -> dict[Portal, Portal]:
+        stairs = {(portal.floor, portal.tile): portal for portal in self.portals if portal.lift is None}
+        connected = {}
+        for portal in stairs.values():
+            if portal.stair_exit is None or sum(map(abs, portal.stair_outside)) != 1:
+                raise ValueError("A staircase needs an adjacent exit tile.")
+            tile_map = self.floors[portal.floor]
+            x, row = portal.stair_exit
+            if tile_map.is_wall_at(x, tile_map.height - row - 1):
+                raise ValueError("A staircase exit must lead to a walkable tile.")
+            destination = stairs.get((portal.destination, portal.arrival))
+            if destination is None or (destination.destination, destination.arrival) != (portal.floor, portal.tile):
+                raise ValueError("A staircase needs a matching landing.")
+            connected[portal] = destination
+        return connected
 
     def _build_shaft(self) -> LiftShaft | None:
         docks = sorted((portal for portal in self.portals if portal.lift is not None),
@@ -217,6 +257,30 @@ class MotionStage(Stage1):
         return self._ride is not None
 
     @property
+    def on_stairs(self) -> bool:
+        return self._stairs is not None
+
+    @property
+    def stairs_fade(self) -> float:
+        if self._stairs is None:
+            return 0.0
+        progress = self._stairs.elapsed / self.STAIR_TRAVEL_SECONDS
+        edge = 1 - progress if self._stairs.emerging else progress
+        fade = max(0.0, min(1.0, (edge - 0.42) / 0.58))
+        return fade * fade * (3 - 2 * fade)
+
+    def stair_player_height(self, player: Player) -> float:
+        if self._stairs is None:
+            return 0.0
+        entrance = self._stairs.entrance
+        x, y = self.tile_map.position_for_tile(entrance.tile)
+        dx, dy = entrance.stair_outside
+        outside_distance = (player.x - x) * dx + (player.y + player.SPRITE_FOOT_OFFSET - y) * dy
+        progress = max(0.0, min(1.0, 0.5 - outside_distance / self.tile_map.tile_size))
+        direction = 1 if entrance.destination > entrance.floor else -1
+        return progress * STAIR_RISE * direction
+
+    @property
     def exit_unlocked(self) -> bool:
         return self.tile_map.exit_position is not None and self.has_key
 
@@ -235,7 +299,7 @@ class MotionStage(Stage1):
 
     def use_portal(self, player: Player) -> bool:
         portal = self.nearby_portal(player)
-        if portal is None or self.failure_reason is not None or self.in_transit:
+        if portal is None or self.failure_reason is not None or self.in_transit or self.on_stairs:
             return False
         if portal.lift is not None:
             lift = self.motion.devices[portal.lift]
@@ -243,8 +307,46 @@ class MotionStage(Stage1):
                 self._board(player, portal, center=True)
                 return True
             return False
-        self._enter_floor(player, portal)
+        self._start_stairs(player, portal)
         return True
+
+    def _stair_threshold(self, portal: Portal, player: Player) -> tuple[float, float]:
+        tile_map = self.floors[portal.floor]
+        x, y = tile_map.position_for_tile(portal.tile)
+        dx, dy = portal.stair_outside
+        depth = tile_map.tile_size * 0.42
+        return x - dx * depth, y - dy * depth - player.SPRITE_FOOT_OFFSET
+
+    def _start_stairs(self, player: Player, portal: Portal) -> None:
+        self._stairs = StairTravel(portal, (player.x, player.y), self._stair_threshold(portal, player))
+
+    def _tick_stairs(self, player: Player, delta_time: float) -> None:
+        if self._stairs is None:
+            portal = self.nearby_portal(player)
+            if portal is not None and portal.lift is None and player.pressed_keys:
+                x, y = self.tile_map.position_for_tile(portal.tile)
+                # Use the feet, so brushing against the side of a stair is safe.
+                if hypot(player.x - x, player.y + player.SPRITE_FOOT_OFFSET - y) <= self.tile_map.tile_size * 0.14:
+                    self._start_stairs(player, portal)
+            return
+
+        travel = self._stairs
+        travel.elapsed = min(self.STAIR_TRAVEL_SECONDS, travel.elapsed + delta_time)
+        progress = travel.elapsed / self.STAIR_TRAVEL_SECONDS
+        x = travel.origin[0] + (travel.target[0] - travel.origin[0]) * progress
+        y = travel.origin[1] + (travel.target[1] - travel.origin[1]) * progress
+        player.walk_scripted_to(x, y, delta_time)
+        if progress < 1.0:
+            return
+        if travel.emerging:
+            self._stairs = None
+            return
+        destination = self._stair_connections[travel.entrance]
+        self._enter_floor(player, travel.entrance)
+        origin = self._stair_threshold(destination, player)
+        x, y = self.tile_map.position_for_tile(destination.stair_exit)
+        player.move_to(*origin)
+        self._stairs = StairTravel(destination, origin, (x, y - player.SPRITE_FOOT_OFFSET), emerging=True)
 
     @staticmethod
     def _lift_at_floor(pose: float, floor: int) -> bool:
@@ -335,6 +437,10 @@ class MotionStage(Stage1):
     def control_hint(self, player: Player) -> str:
         if self.failure_reason is not None:
             return self.failure_reason
+        if self._stairs is not None:
+            travel = self._stairs
+            target = travel.entrance.floor if travel.emerging else travel.entrance.destination
+            return f"계단 · {target + 1}층 {'도착' if travel.emerging else '이동 중'}"
         if self._ride is not None:
             ride = self._ride
             pose = self.motion.devices[ride.lift].pose
@@ -353,7 +459,7 @@ class MotionStage(Stage1):
                 if self._foot_over_dock(player):
                     return "화물 리프트 · 정차 중, 방향키로 내리거나 출발을 기다리세요"
                 return f"화물 리프트 · 발판에 올라가거나 F로 탑승 · {portal.destination + 1}층"
-            return f"F · {portal.destination + 1}층으로 이동"
+            return f"계단 · 진입 또는 F로 {portal.destination + 1}층 이동"
         control = self.nearby_control(player)
         if control is None:
             return self.floor_hints[self.floor] if not self.exit_unlocked else "열린 출구를 통과하세요"
@@ -382,7 +488,7 @@ class MotionStage(Stage1):
 
     def interact(self, player: Player) -> bool:
         control = self.nearby_control(player)
-        if self.failure_reason is not None or self.in_transit or control is None or any(
+        if self.failure_reason is not None or self.in_transit or self.on_stairs or control is None or any(
             passage.device_id == control.device_id and passage.kind != "shutter"
             and player.overlaps(passage.bounds) for passage in self.passages
         ):
@@ -430,6 +536,8 @@ class MotionStage(Stage1):
             self._failure_ticks = 44
             player.set_dead()
             return
+        if not self.in_transit:
+            self._tick_stairs(player, delta_time)
         for floor in self.floors:
             if floor is not self.tile_map:
                 floor.update(delta_time)
@@ -470,10 +578,9 @@ class MotionStage(Stage1):
             self._draw_passage(passage, pose, camera, layer)
         for portal in self.portals:
             if portal.floor == floor and portal.lift is None:
-                sx, sy = camera.world_to_screen(*tile_map.position_for_tile(portal.tile))
-                pico2d.draw_rectangle(sx - 16, sy - 16, sx + 16, sy + 16, 61, 80, 91, filled=True)
-                for offset in (-10, -5, 0, 5, 10):
-                    pico2d.draw_rectangle(sx - 12, sy + offset, sx + 12, sy + offset, 149, 204, 207)
+                center = tile_map.position_for_tile(portal.tile)
+                draw_stairs(camera, center, portal.stair_outside, tile_map.tile_size,
+                            portal.destination > portal.floor)
         for control in self._controls:
             if control.floor != floor:
                 continue

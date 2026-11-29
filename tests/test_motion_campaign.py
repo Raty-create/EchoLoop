@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 import pico2d
 
 import main
+from entities.player import PlayerState
 from systems.motion import MotionDevice, MotionNetwork, MotionPattern, MotionStep
 
 
@@ -159,9 +160,12 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(10, pico2d.SDLK_LEFT)
         self.key(pico2d.SDLK_f)
         self.key(pico2d.SDLK_f)
-        self.assertEqual(stage.floor, 0)
+        self.assertTrue(stage.on_stairs)
+        self.assertEqual(stage.floor, 1)
         self.key(pico2d.SDLK_f, pico2d.SDL_KEYUP)
-        self.step(35, pico2d.SDLK_UP)
+        self.wait_for(lambda: not stage.on_stairs)
+        self.assertEqual(stage.floor, 0)
+        self.step(25, pico2d.SDLK_UP)
         self.assertTrue(stage.is_complete)
         self.assertEqual(main.fade_target, 3)
         self.step(45)
@@ -260,7 +264,8 @@ class MotionCampaignTests(unittest.TestCase):
         x, y = stage.tile_map.position_for_tile(stairs.tile)
         main.player.move_to(x, y - main.player.SPRITE_FOOT_OFFSET)
         self.press(pico2d.SDLK_f)
-        self.step(20, pico2d.SDLK_RIGHT)
+        self.wait_for(lambda: not stage.on_stairs)
+        self.step(10, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: stage.motion.devices["valve"].pose == 1)
         self.step(40, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: stage.failure_reason is not None)
@@ -280,13 +285,14 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(120, pico2d.SDLK_RIGHT)
         self.press(pico2d.SDLK_SPACE)
         valve = stage.motion.devices["valve"]
+        pattern = valve.pattern
         self.step(30, pico2d.SDLK_RIGHT)
-        pose_before = valve.pose
-        self.press(pico2d.SDLK_f)
+        self.assertTrue(stage.on_stairs)
+        self.wait_for(lambda: not stage.on_stairs)
         self.assertEqual(stage.floor, 0)
         self.assertIs(main.stage_map, stage.floors[0])
-        self.assertEqual(valve.pose, pose_before)
-        self.step(20, pico2d.SDLK_RIGHT)
+        self.assertIs(valve.pattern, pattern)
+        self.step(10, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: valve.pose == 1)
         self.step(120, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: valve.pose == 0)
@@ -316,9 +322,10 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(20, pico2d.SDLK_UP)
         self.press(pico2d.SDLK_SPACE)
         self.step(30, pico2d.SDLK_RIGHT)
-        self.press(pico2d.SDLK_f)
+        self.assertTrue(stage.on_stairs)
+        self.wait_for(lambda: not stage.on_stairs)
         self.step(30, pico2d.SDLK_UP)
-        self.step(20, pico2d.SDLK_RIGHT)
+        self.step(10, pico2d.SDLK_RIGHT)
         valve = stage.motion.devices["valve"]
         self.wait_for(lambda: valve.pose < 0.25)
         self.wait_for(lambda: valve.pose >= 0.82)
@@ -334,3 +341,37 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(20, pico2d.SDLK_RIGHT)
         self.step(35, pico2d.SDLK_UP)
         self.assertTrue(stage.is_complete)
+
+    def test_stairs_animate_both_sides_and_exit_at_the_authored_tile(self):
+        main.load_stage(3)
+        stage = main.stage
+        stage.vision_enabled = False
+        entrance = next(portal for portal in stage.portals if portal.floor == 1)
+        x, y = stage.tile_map.position_for_tile(entrance.tile)
+        main.player.move_to(x, y - main.player.SPRITE_FOOT_OFFSET)
+        self.press(pico2d.SDLK_f)
+        self.assertTrue(stage.on_stairs)
+        self.assertEqual(stage.floor, 1)
+        self.step(5)
+        self.assertEqual(main.player.state, PlayerState.MOVE)
+        self.assertLess(stage.stair_player_height(main.player), 0)
+        self.wait_for(lambda: stage.floor == 0)
+        self.assertEqual(stage.stairs_fade, 1.0)
+        self.step(8)
+        self.assertTrue(stage.on_stairs)
+        self.assertEqual(main.player.state, PlayerState.MOVE)
+        self.assertGreater(stage.stair_player_height(main.player), 0)
+        self.wait_for(lambda: not stage.on_stairs)
+        x, y = stage.tile_map.position_for_tile((5, 6))
+        self.assertEqual((main.player.x, main.player.y + main.player.SPRITE_FOOT_OFFSET), (x, y))
+        self.step(10, pico2d.SDLK_LEFT)
+        self.assertTrue(stage.on_stairs)
+        self.step(5)
+        self.assertEqual(stage.floor, 0)
+        self.assertEqual(main.player.state, PlayerState.MOVE)
+        self.wait_for(lambda: not stage.on_stairs)
+        self.assertEqual(stage.floor, 1)
+        x, y = stage.tile_map.position_for_tile((21, 6))
+        self.assertEqual((main.player.x, main.player.y + main.player.SPRITE_FOOT_OFFSET), (x, y))
+        self.step(20)
+        self.assertFalse(stage.on_stairs)

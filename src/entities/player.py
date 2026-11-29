@@ -167,6 +167,16 @@ class Player:
             self._pressed_keys.clear()
             self.is_interacting = False
 
+    def walk_scripted_to(self, x: float, y: float, delta_time: float) -> None:
+        """Animate movement controlled by a scene, such as a stair transition."""
+        dx, dy = x - self.x, y - self.y
+        moving = bool(dx or dy)
+        if moving:
+            self._update_direction((dx > 0) - (dx < 0), (dy > 0) - (dy < 0))
+        self.is_interacting = False
+        self.move_to(x, y)
+        self._update_animation_state(moving, delta_time)
+
     def update(self, delta_time: float) -> None:
         """Move using the currently pressed keys."""
         self.apply_input(self._pressed_keys, self.is_interacting, delta_time)

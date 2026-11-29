@@ -196,6 +196,10 @@
       "arrival": [
         4,
         6
+      ],
+      "stair_exit": [
+        21,
+        6
       ]
     },
     {
@@ -207,6 +211,10 @@
       "destination": 1,
       "arrival": [
         22,
+        6
+      ],
+      "stair_exit": [
+        5,
         6
       ]
     }
