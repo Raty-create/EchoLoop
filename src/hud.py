@@ -11,6 +11,7 @@ import pico2d.pico2d as sdl
 
 from clue_document import ClueDocument
 from entities.clone import CloneState
+from stages.motion_stage import MotionStage
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2, Stage2Phase
 from stages.stage3 import Stage3
@@ -203,7 +204,7 @@ class Hud:
 
     def draw(
         self, stage_number: int, stage: Stage1 | Stage2, width: int, height: int,
-        *, document_nearby: bool = False,
+        *, document_nearby: bool = False, motion_hint: str | None = None,
     ) -> None:
         """Draw the HUD inside the top inset."""
         base = height - self.HEIGHT
@@ -220,6 +221,9 @@ class Hud:
         key_total = len(stage.tile_map.key_locations)
         if key_total > 1:
             key_text = f"열쇠 {len(stage.collected_keys)}/{key_total}"
+        if isinstance(stage, MotionStage):
+            status = HudStatus(stage.name, motion_hint or stage.hint, self.TITLE_COLOR)
+            key_text = f"패턴 · {stage.carried_name}"
         key_color = self.KEY_COLOR if stage.has_key else self.MUTED_COLOR
         key = self._label("key", key_text, key_color)
         key_left = right - self._width(key)

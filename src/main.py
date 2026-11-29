@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import time
 from ctypes import byref, c_int
 from pathlib import Path
@@ -18,6 +19,7 @@ from hud import Hud
 from lab_art import WALL_LANDMARKS
 from perspective import PerspectiveRenderer, PerspectiveView
 from stage_lighting import StageLighting
+from stages.motion_stage import MotionStage
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
 from stages.stage3 import Stage3
@@ -58,6 +60,7 @@ stage_number = 1
 title_screen: TitleScreen | None = None
 fade_remaining: float | None = None
 fade_target: int | None = None
+opening_stage = 1
 show_hitboxes = False
 perspective_enabled = True
 perspective_renderer = PerspectiveRenderer()
@@ -65,7 +68,7 @@ perspective_renderer = PerspectiveRenderer()
 
 def intersects_solid(bounds: AABB) -> bool:
     """Use the active stage's door state for player collision."""
-    if isinstance(stage, Stage4):
+    if isinstance(stage, (Stage4, MotionStage)):
         return stage.intersects_solid(bounds)
     return stage_map.intersects_solid(bounds, getattr(stage, "door_open", False))
 
@@ -95,14 +98,18 @@ hud = Hud()
 def load_stage(number: int) -> None:
     """Load a fresh stage and size the camera to its world."""
     global player, stage, stage_map, stage_lighting, stage_number, title_screen, fade_remaining, fade_target
-    stage_type, map_name, tint = STAGES[number]
-    stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE, TileMap.LAB_TILESET_PATH)
-    stage_map.environment_tint = tint
-    stage_map.wall_landmarks = WALL_LANDMARKS[number]
-    stage_map.zone_style = number - 1
-    stage_lighting = StageLighting(number, stage_map)
     vision_enabled = stage.vision_enabled
-    stage = stage_type(stage_map)
+    if number == 0:
+        stage = MotionStage.from_file(STAGES_PATH / "motion1.json", TILE_SIZE, 0, STAGES[1][2])
+        stage_map = stage.tile_map
+    else:
+        stage_type, map_name, tint = STAGES[number]
+        stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE, TileMap.LAB_TILESET_PATH)
+        stage_map.environment_tint = tint
+        stage_map.wall_landmarks = WALL_LANDMARKS[number]
+        stage_map.zone_style = number - 1
+        stage = stage_type(stage_map)
+    stage_lighting = StageLighting(max(1, number), stage_map)
     stage.vision_enabled = vision_enabled
     stage_number = number
     player = spawn_player()
@@ -117,9 +124,12 @@ def load_stage(number: int) -> None:
 
 def restart_stage(*, after_failure: bool = False) -> None:
     """Restart the active stage from its first round."""
-    global player, stage
+    global player, stage, stage_map, stage_lighting
     previous = stage
-    stage = type(previous)(stage_map)
+    stage = previous.fresh() if isinstance(previous, MotionStage) else type(previous)(stage_map)
+    if isinstance(previous, MotionStage):
+        stage_map = stage.tile_map
+        stage_lighting = StageLighting(max(1, stage_number), stage_map)
     stage.vision_enabled = previous.vision_enabled
     player = spawn_player()
     if (after_failure and isinstance(stage, Stage5) and isinstance(previous, Stage5)
@@ -174,17 +184,20 @@ def handle_events() -> bool:
             continue
         if title_screen is not None:
             if key_down and event.key in (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER):
-                begin_stage_fade(1)
+                begin_stage_fade(opening_stage)
             continue
         if key_down and event.key in (pico2d.SDLK_c, pico2d.SDLK_b):
             target = stage_number + (1 if event.key == pico2d.SDLK_c else -1)
-            if target in STAGES:
+            if stage_number > 0 and target in STAGES:
                 begin_stage_fade(target)
             continue
-        if stage.is_complete and stage_number + 1 in STAGES:
+        if stage.is_complete and stage_number > 0 and stage_number + 1 in STAGES:
             continue
         if key_down:
-            if event.key == pico2d.SDLK_f and isinstance(stage, Stage5):
+            if event.key == pico2d.SDLK_SPACE and isinstance(stage, MotionStage):
+                if not player.is_interacting:
+                    stage.interact(player)
+            elif event.key == pico2d.SDLK_f and isinstance(stage, Stage5):
                 desk = stage.nearby_desk(player)
                 if desk is not None:
                     _, stage.open_document = desk
@@ -274,7 +287,7 @@ def _focus_exit(delta_time: float) -> None:
 
 def _begin_next_stage_when_exit_opens() -> None:
     next_stage = stage_number + 1
-    if stage.is_complete and stage_map.exit_animation_finished and next_stage in STAGES:
+    if stage_number > 0 and stage.is_complete and stage_map.exit_animation_finished and next_stage in STAGES:
         begin_stage_fade(next_stage)
 
 
@@ -338,7 +351,8 @@ def render() -> None:
         if not projected:
             _draw_playfield(camera, clue_position)
         width, height = camera.viewport_width, camera.viewport_height
-        hud.draw(stage_number, stage, width, height, document_nearby=nearby_desk is not None)
+        hud.draw(stage_number, stage, width, height, document_nearby=nearby_desk is not None,
+                 motion_hint=stage.control_hint(player) if isinstance(stage, MotionStage) else None)
         if isinstance(stage, Stage5) and stage.open_document is not None:
             hud.draw_document(stage.open_document, width, height)
     if fade_remaining is not None:
@@ -396,9 +410,10 @@ def open_fullscreen_canvas() -> tuple[int, int]:
     return logical_width, logical_height
 
 
-def run() -> None:
+def run(start_stage: int = 1) -> None:
     """Run the fixed-step game loop until the window is closed."""
-    global title_screen, fade_remaining, fade_target
+    global title_screen, fade_remaining, fade_target, opening_stage
+    opening_stage = start_stage
     logic_step = 1.0 / LOGIC_FPS
 
     viewport_width, viewport_height = open_fullscreen_canvas()
@@ -431,4 +446,6 @@ def run() -> None:
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--workbench", action="store_true")
+    run(0 if parser.parse_args().workbench else 1)
