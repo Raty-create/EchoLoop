@@ -82,6 +82,7 @@ class Stage3(Stage1):
         return True
 
     def update(self, player: Player, delta_time: float = 1.0 / LOGIC_FPS) -> None:
+        self._update_echo_deaths(delta_time)
         if self.failure_reason is not None:
             self._failure_frames_remaining = max(0, self._failure_frames_remaining - 1)
             return
@@ -97,7 +98,7 @@ class Stage3(Stage1):
                 self._awakening_door_latched = True
             if self.trap.touches(clone):
                 self.echo_disarmed = clone.clone_state is CloneState.CHASE
-                clone.remove()
+                self._start_echo_death(clone)
                 self.clone = None
                 if not self.echo_disarmed:
                     self._reset_keys()

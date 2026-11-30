@@ -104,9 +104,9 @@ class Stage6(Stage5):
 
     def _update_clone(self, clone: Clone, player: Player, delta_time: float) -> bool:
         awakening_press = super()._update_clone(clone, player, delta_time)
-        if self.trap.touches(clone):
+        if clone.clone_state is not CloneState.REMOVED and self.trap.touches(clone):
             self.echo_disarmed |= clone.clone_state is CloneState.CHASE
-            clone.remove()
+            self._start_echo_death(clone)
         return awakening_press
 
     def _draw_map(self, camera: Camera | None, layer: WorldLayer | None) -> None:

@@ -931,6 +931,7 @@ class GameFlowTests(unittest.TestCase):
 
         self.assertIsNone(main.stage.failure_reason)
         self.assertNotIn(final_echo, main.stage.clones)
+        self.assertIs(final_echo.clone_state, CloneState.DEAD)
         self.assertTrue(all(wall.is_open for wall in main.stage.walls))
         self.assertTrue(main.stage.exit_unlocked)
         self._step(30, pico2d.SDLK_DOWN)
@@ -1063,11 +1064,16 @@ class GameFlowTests(unittest.TestCase):
         clone.move_to(trap.x, trap.y - clone.SPRITE_FOOT_OFFSET)
         self._step(1)
         self.assertEqual(main.stage.clones, [])
+        self.assertIs(clone.clone_state, CloneState.DEAD)
         self.assertTrue(main.stage.can_record)
         self.assertFalse(main.stage.echo_disarmed)
         self.assertFalse(main.stage.exit_unlocked)
         self._step(1)
         self._key(pico2d.SDLK_RETURN)
+        self.assertEqual(len(main.stage.clones), 1)
+        self.assertIs(clone.clone_state, CloneState.DEAD)
+        self._step(60)
+        self.assertIs(clone.clone_state, CloneState.REMOVED)
         self.assertEqual(len(main.stage.clones), 1)
 
     def test_stage6_trap_kills_the_player_and_restarts_the_stage(self) -> None:

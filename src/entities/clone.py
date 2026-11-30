@@ -8,7 +8,7 @@ from collections.abc import Callable
 from enum import Enum, auto
 
 from camera import Camera
-from entities.player import Player
+from entities.player import Player, PlayerState
 from systems.chase_navigation import Cell, ChaseNavigation, Point
 from systems.collision import AABB
 from systems.input_recorder import LOGIC_FPS, Recording
@@ -20,6 +20,7 @@ class CloneState(Enum):
     REPLAY = auto()
     WARNING = auto()
     CHASE = auto()
+    DEAD = auto()
     REMOVED = auto()
 
 
@@ -34,6 +35,8 @@ class Clone(Player):
     REPLAY_ALPHA = 158
     CHASE_ALPHA = 178
     WARNING_ALPHA = 85
+    DEATH_POSE_SECONDS = Player.STATE_FRAME_COUNTS[PlayerState.DEAD] / Player.FALL_FPS
+    DEATH_FADE_SECONDS = 0.25
 
     def __init__(
         self,
@@ -53,6 +56,8 @@ class Clone(Player):
         self._awakening_frame = round(recording.awakening_seconds * LOGIC_FPS)
         self._elapsed_frames = 0
         self._replay_frame = 0
+        self._death_elapsed = 0.0
+        self._awakened_on_death = False
         self._navigation = (ChaseNavigation(canvas_width, canvas_height, tile_size / 2,
                                             (self.COLLISION_WIDTH, self.COLLISION_HEIGHT),
                                             intersects_solid, chase_hazards)
@@ -80,6 +85,12 @@ class Clone(Player):
     def update(self, delta_time: float, target: Player | None = None) -> bool:
         """Advance one frame and return whether awakening just interrupted a held press."""
         if self.clone_state is CloneState.REMOVED:
+            return False
+        if self.clone_state is CloneState.DEAD:
+            super().update(delta_time)
+            self._death_elapsed += delta_time
+            if self._death_elapsed + 1e-9 >= self.DEATH_POSE_SECONDS + self.DEATH_FADE_SECONDS:
+                self.remove()
             return False
 
         if self.clone_state is CloneState.CHASE:
@@ -161,8 +172,16 @@ class Clone(Player):
             self._route.popleft()
         return self._route[0]
 
+    def set_dead(self) -> None:
+        """Stop playback or pursuit and start the direction-specific fall."""
+        if self.clone_state in (CloneState.DEAD, CloneState.REMOVED):
+            return
+        self._awakened_on_death = self.clone_state is CloneState.CHASE
+        super().set_dead()
+        self.clone_state = CloneState.DEAD
+
     def remove(self) -> None:
-        """Remove the echo from play, returning its slot to the stage."""
+        """Remove the echo from rendering and updates."""
         self.clone_state = CloneState.REMOVED
 
     def draw(self, camera: Camera | None = None) -> None:
@@ -173,8 +192,11 @@ class Clone(Player):
             self.clone_state is CloneState.WARNING
             and (self._awakening_frame - self._elapsed_frames) // 6 % 2 == 1
         )
-        if self.clone_state is CloneState.CHASE:
-            super().draw(camera, tint=self.CHASE_TINT, alpha=self.CHASE_ALPHA)
+        if self.clone_state is CloneState.CHASE or self._awakened_on_death:
+            tint, alpha = self.CHASE_TINT, self.CHASE_ALPHA
         else:
+            tint = self.REPLAY_TINT
             alpha = self.WARNING_ALPHA if flicker else self.REPLAY_ALPHA
-            super().draw(camera, tint=self.REPLAY_TINT, alpha=alpha)
+        fade = max(0.0, self._death_elapsed - self.DEATH_POSE_SECONDS) / self.DEATH_FADE_SECONDS
+        visibility = 1 - fade
+        super().draw(camera, tint=tint, alpha=round(alpha * visibility), shadow_visibility=visibility)

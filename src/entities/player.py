@@ -363,11 +363,13 @@ class Player:
         x, y = camera.world_to_screen(self.x, self.y) if camera else (self.x, self.y)
         return round(x), round(y + self.SPRITE_FOOT_OFFSET)
 
-    def _draw_ground_shadow(self, ground: tuple[int, int]) -> None:
+    def _draw_ground_shadow(self, ground: tuple[int, int], visibility: float) -> None:
         if self._shadow is None:
             self._shadow = pico2d.load_image(str(self.SHADOW_PATH))
             sdl.SDL_SetTextureColorMod(self._shadow.texture, 28, 26, 42)
             self._shadow.opacify(0.34)
+        if visibility < 1:
+            self._shadow.opacify(0.34 * visibility)
         self._shadow.clip_draw(
             *self.SHADOW_CROP,
             *ground,
@@ -381,6 +383,7 @@ class Player:
 
     def draw(
         self, camera: Camera | None = None, *, tint: Color = (255, 255, 255), alpha: int = 255,
+        shadow_visibility: float = 1.0,
     ) -> None:
         """Draw the current state, direction, and animation frame."""
         if Player._sprite_sheet is None:
@@ -389,7 +392,7 @@ class Player:
 
         source = self._sprite_source_rect()
         ground = self._screen_ground(camera)
-        self._draw_ground_shadow(ground)
+        self._draw_ground_shadow(ground, shadow_visibility)
         destination = self._sprite_destination_rect(ground, source[2], source[3])
         if isinstance(camera, PerspectiveView):
             camera.draw_billboard(sheet, source, ground, destination, tint=tint, alpha=alpha)

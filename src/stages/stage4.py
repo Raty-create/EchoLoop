@@ -104,6 +104,7 @@ class Stage4(Stage1):
         return tuple(wall.bounds for wall in self.walls if not wall.is_open)
 
     def update(self, player: Player, delta_time: float = 1.0 / LOGIC_FPS) -> None:
+        self._update_echo_deaths(delta_time)
         if self.failure_reason is not None:
             self._failure_frames_remaining = max(0, self._failure_frames_remaining - 1)
             return
@@ -114,7 +115,7 @@ class Stage4(Stage1):
             if self._update_clone(clone, player, delta_time):
                 awakening_plates.update(tile for tile, bounds in self._pressure_plate_bounds.items()
                                         if clone.overlaps(bounds))
-            if clone.clone_state is CloneState.REMOVED:
+            if clone.clone_state in (CloneState.DEAD, CloneState.REMOVED):
                 self.clones.remove(clone)
             elif clone.clone_state is CloneState.CHASE and player.overlaps(clone.collision_bounds):
                 self._fail(player, "각성한 분신에게 붙잡혔습니다")

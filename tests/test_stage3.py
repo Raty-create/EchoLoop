@@ -60,15 +60,19 @@ class Stage3Tests(unittest.TestCase):
         self._step(90, pico2d.SDLK_RIGHT)
         self._step(30, pico2d.SDLK_UP)
 
-        self._step(900)
+        for _ in range(900):
+            self._step(1)
+            if self.stage.echo_disarmed:
+                break
         self.assertIsNone(self.stage.failure_reason)
-        self.assertEqual(clone.clone_state, CloneState.REMOVED)
+        self.assertIs(clone.clone_state, CloneState.DEAD)
         self.assertIsNone(self.stage.clone)
         self.assertFalse(self.stage.switch_active)
         self.assertTrue(self.stage.door_open)
         self.assertTrue(self.stage.exit_unlocked)
         self._step(30, pico2d.SDLK_DOWN)
         self._step(40, pico2d.SDLK_RIGHT)
+        self.assertIs(clone.clone_state, CloneState.REMOVED)
         self._step(84, pico2d.SDLK_UP)
         self.assertTrue(self.stage.is_complete)
 

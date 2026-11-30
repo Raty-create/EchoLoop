@@ -107,6 +107,40 @@ class CloneTests(unittest.TestCase):
         self.assertEqual(clone.clone_state, CloneState.REMOVED)
         self.assertEqual(clone.x, start_x)
 
+    @patch.object(Player, "draw")
+    def test_dead_clone_keeps_its_facing_and_fades_before_removal(self, draw) -> None:
+        clone = self._clone(Recording((InputFrame(frozenset({pico2d.SDLK_RIGHT}), True),)))
+        clone.clone_state = CloneState.CHASE
+        clone.direction = PlayerDirection.UP_LEFT
+        clone.is_interacting = True
+        start = clone.x, clone.y
+        target = Player(clone.x + 100, clone.y, 1280, 960)
+        clone.set_dead()
+        self.assertIs(clone.clone_state, CloneState.DEAD)
+        self.assertIs(clone.state, PlayerState.DEAD)
+        self.assertFalse(clone.is_interacting)
+        clone.draw()
+        self.assertEqual(draw.call_args.kwargs["tint"], Clone.CHASE_TINT)
+        self.assertEqual(draw.call_args.kwargs["alpha"], Clone.CHASE_ALPHA)
+
+        clone.update(4 / Player.FALL_FPS, target)
+        clone.set_dead()
+        self.assertEqual(clone._animation_frame, 4)
+        self.assertIs(clone.direction, PlayerDirection.UP_LEFT)
+        self.assertEqual((clone.x, clone.y), start)
+        self.assertEqual(clone.replay_frame, 0)
+
+        clone.update(Clone.DEATH_POSE_SECONDS - 4 / Player.FALL_FPS + Clone.DEATH_FADE_SECONDS / 2, target)
+        self.assertEqual(clone._animation_frame, Player.STATE_FRAME_COUNTS[PlayerState.DEAD] - 1)
+        clone.draw()
+        self.assertEqual(draw.call_args.kwargs["alpha"], round(Clone.CHASE_ALPHA / 2))
+        self.assertAlmostEqual(draw.call_args.kwargs["shadow_visibility"], 0.5)
+        clone.update(Clone.DEATH_FADE_SECONDS / 2, target)
+        self.assertIs(clone.clone_state, CloneState.REMOVED)
+        draw.reset_mock()
+        clone.draw()
+        draw.assert_not_called()
+
     def test_awakened_clone_stops_replay_and_chases_at_seventy_percent_speed(self) -> None:
         idle = InputFrame(frozenset(), True, False)
         moving = InputFrame(frozenset({pico2d.SDLK_RIGHT}), False, True)

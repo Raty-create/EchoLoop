@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from camera import Camera
+from entities.clone import Clone, CloneState
 from entities.door_motion import DoorMotion
 from entities.player import Player
 from lab_depth import LabDepthRoom
@@ -23,6 +24,7 @@ class Stage1:
         self.collected_keys: set[tuple[int, int]] = set()
         self.is_complete = False
         self.door_open = False
+        self._dying_echoes: list[Clone] = []
         self._door_motion: DoorMotion | None = None
         self.vision_enabled = True
         self.lab_depth = LabDepthRoom(tile_map) if tile_map.zone_style is not None else None
@@ -56,6 +58,16 @@ class Stage1:
             echo.draw(camera)
         else:
             layer.actor(echo, camera)
+
+    def _start_echo_death(self, echo: Clone) -> None:
+        echo.set_dead()
+        self._dying_echoes.append(echo)
+
+    def _update_echo_deaths(self, delta_time: float) -> None:
+        for echo in tuple(self._dying_echoes):
+            echo.update(delta_time)
+            if echo.clone_state is CloneState.REMOVED:
+                self._dying_echoes.remove(echo)
 
     def update(self, player: Player, delta_time: float = 1.0 / 60.0) -> None:
         """Collect the key and complete the stage at the unlocked exit."""
@@ -96,3 +108,5 @@ class Stage1:
             lab_depth=self.lab_depth,
             **door_and_switches,
         )
+        for echo in self._dying_echoes:
+            self._draw_echo(echo, camera, layer)
