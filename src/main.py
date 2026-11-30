@@ -173,7 +173,11 @@ def handle_events() -> bool:
             stage.vision_enabled = not stage.vision_enabled
             stage.observe_player(player)
         elif not stage.is_complete:
-            if interaction_pressed and not stage.use_portal(player) and stage.interact(player):
+            if key_down and key in (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER):
+                stage.toggle_echo_recording(player)
+            elif key_down and key == pico2d.SDLK_BACKSPACE:
+                stage.dismiss_echo()
+            elif interaction_pressed and not stage.use_portal(player) and stage.interact(player):
                 player.clear_input()
             if not stage.on_stairs or not key_down:
                 player.handle_key_event(event.type, key)
@@ -208,7 +212,9 @@ def update(delta_time: float) -> None:
 
     was_riding = stage.in_transit
     if not was_riding and not stage.on_stairs:
+        previous = player.x, player.y
         player.update(delta_time)
+        stage.echo.record(player, previous)
     stage.update(player, delta_time)
     if stage.restart_ready:
         restart_stage()

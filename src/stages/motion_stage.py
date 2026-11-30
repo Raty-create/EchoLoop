@@ -9,7 +9,9 @@ from math import ceil, floor, hypot
 from pathlib import Path
 
 from camera import Camera
+from entities.clone import CloneState
 from entities.player import Player
+from echo_art import draw_echo_plate
 from interaction_prompt import draw_f_keycap
 from lab_depth import LabDepthRoom, LabModel
 from lift_art import draw_lift_background, draw_lift_platform
@@ -25,6 +27,7 @@ from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 from systems.collision import AABB
 from systems.device_tasks import DeviceTask, TaskInput
+from systems.echo_session import EchoSession
 from systems.motion import LOGIC_FPS, MotionDevice, MotionNetwork, MotionPattern, MotionStep
 from water_art import draw_flood_deck, draw_flood_water
 from world_layer import WorldLayer
@@ -69,10 +72,11 @@ class DeviceWork:
 class Passage:
     kind: str
     bounds: AABB
-    device_id: str
+    device_id: str | None
     lower: float
     upper: float
     floor: int
+    echo_plate: AABB | None = None
 
     def is_open(self, pose: float) -> bool:
         return self.lower <= pose <= self.upper
@@ -98,21 +102,20 @@ class FloodedFloor:
     def float_height(self, pose: float) -> float:
         return self.water_height(pose) + self.tile_size * 0.15
 
-    def is_submerged(self, bounds: AABB, pose: float) -> bool:
+    def is_submerged(self, bounds: AABB, pose: float, open_floats: tuple[Passage, ...]) -> bool:
         if pose >= self.dry_pose:
             return False
-        flotation = tuple(tiles for passage, tiles in self.floats if passage.is_open(pose))
+        flotation = tuple(tiles for passage, tiles in self.floats if passage in open_floats)
         return any(tile not in self.safe_tiles and not any(tile in tiles for tiles in flotation)
                    for tile in covered_tiles(bounds, self.tile_size))
 
-    def surface_height(self, bounds: AABB, pose: float) -> float:
+    def surface_height(self, bounds: AABB, pose: float, open_floats: tuple[Passage, ...]) -> float:
         """Blend the draw height as the player's footprint crosses a platform edge."""
         left, right, bottom, top = bounds
         footprint = (right - left) * (top - bottom)
         support = 0.0
         surfaces = [(deck, self.deck_height) for deck in self.decks]
-        surfaces.extend((passage.bounds, self.float_height(pose))
-                        for passage, _ in self.floats if passage.is_open(pose))
+        surfaces.extend((passage.bounds, self.float_height(pose)) for passage in open_floats)
         for (x1, x2, y1, y2), elevation in surfaces:
             width = max(0.0, min(right, x2) - max(left, x1))
             depth = max(0.0, min(top, y2) - max(bottom, y1))
@@ -183,6 +186,8 @@ class MotionStage(Stage1):
         self._key_count = sum(len(floor.key_locations) for floor in self.floors)
         self.failure_reason: str | None = None
         self.device_work: DeviceWork | None = None
+        self.echo = EchoSession()
+        self._echo_open: set[Passage] = set()
         self._failure_ticks = 0
         self._ride: Portal | None = None
         self._stairs: StairTravel | None = None
@@ -213,10 +218,14 @@ class MotionStage(Stage1):
             controls_by_floor[floor].append(Control(item["name"], tile, device_id, bounds,
                                                      item.get("task", "socket")))
         self._controls_by_floor = tuple(map(tuple, controls_by_floor))
-        self._passages = tuple(
-            Passage(item["kind"], area(self.floors[item.get("floor", 0)], item["area"]),
-                    item["device"], *item["open"], item.get("floor", 0)) for item in spec["passages"]
-        )
+        passages = []
+        for item in spec["passages"]:
+            floor_index = item.get("floor", 0)
+            tile_map = self.floors[floor_index]
+            plate = tile_map.interaction_bounds(tuple(item["echo_plate"])) if "echo_plate" in item else None
+            passages.append(Passage(item["kind"], area(tile_map, item["area"]), item.get("device"),
+                                    *item.get("open", (0, 1)), floor_index, plate))
+        self._passages = tuple(passages)
         self.flood = self._build_flood(spec.get("flood"))
         self.portals = tuple(
             Portal(item["floor"], tuple(item["tile"]), item["destination"], tuple(item["arrival"]),
@@ -370,12 +379,14 @@ class MotionStage(Stage1):
         return progress * STAIR_RISE * direction
 
     def player_draw_height(self, player: Player) -> float:
-        height = self.stair_player_height(player)
+        return self.stair_player_height(player) + self._deck_height(player, self.floor)
+
+    def _deck_height(self, actor: Player, floor_index: int) -> float:
         flood = self.flood
-        if flood is None or flood.floor != self.floor:
-            return height
+        if flood is None or flood.floor != floor_index:
+            return 0.0
         pose = self.motion.devices[flood.device_id].pose
-        return height + flood.surface_height(player.collision_bounds, pose)
+        return flood.surface_height(actor.collision_bounds, pose, self._open_floats())
 
     @property
     def exit_unlocked(self) -> bool:
@@ -397,6 +408,17 @@ class MotionStage(Stage1):
     def _interaction_blocked(self) -> bool:
         return (self.failure_reason is not None or self.is_complete or self.in_transit
                 or self.on_stairs or self.device_work is not None)
+
+    def toggle_echo_recording(self, player: Player) -> None:
+        if self._interaction_blocked() or not any(p.echo_plate is not None for p in self._passages):
+            return
+        size = self.tile_map.width * self.tile_map.tile_size, self.tile_map.height * self.tile_map.tile_size
+        if self.echo.toggle(player, self.floor, size, self.intersects_solid) and self.echo.start is None:
+            self._echo_open.intersection_update(self.passages)
+
+    def dismiss_echo(self) -> None:
+        self.echo.clear()
+        self._echo_open.intersection_update(self.passages)
 
     def _boardable_lift(self, player: Player) -> Portal | None:
         if self._interaction_blocked():
@@ -422,6 +444,7 @@ class MotionStage(Stage1):
         return x - dx * depth, y - dy * depth - player.SPRITE_FOOT_OFFSET
 
     def _start_stairs(self, player: Player, portal: Portal) -> None:
+        self.echo.cancel_recording()
         self._stairs = StairTravel(portal, (player.x, player.y), self._stair_threshold(portal, player))
 
     def _tick_stairs(self, player: Player, delta_time: float) -> None:
@@ -491,6 +514,7 @@ class MotionStage(Stage1):
         )
 
     def _board(self, player: Player, portal: Portal, *, center: bool = False) -> None:
+        self.echo.cancel_recording()
         x, y = self.tile_map.position_for_tile(portal.tile)
         if center and not self._foot_over_dock(player):
             player.move_to(x, y - player.SPRITE_FOOT_OFFSET)
@@ -594,7 +618,7 @@ class MotionStage(Stage1):
                     return "물이 차기 전에 높은 발판으로 돌아가 출구로 이동하세요"
                 if pose >= flood.dry_pose:
                     return "배수 완료 · 바닥을 건너 높은 발판으로 이동하세요"
-                if any(passage.is_open(pose) for passage, _ in flood.floats):
+                if self._open_floats():
                     return "1층 침수 · 높은 발판과 물에 뜬 발판을 이용하세요"
                 return "1층 침수 · 높은 발판에서 배수를 기다리세요"
             return self.floor_hints[self.floor] if not self.exit_unlocked else "열린 출구를 통과하세요"
@@ -629,7 +653,7 @@ class MotionStage(Stage1):
         if self.flood is not None and control.device_id == self.flood.device_id:
             return "완료하면 1층의 물이 주기적으로 빠져 바닥을 건널 수 있어요.", False
         if any(passage.kind == "shutter" for passage in passages):
-            return "완료하면 방화 셔터가 주기적으로 열려 오른쪽 방에 갈 수 있어요.", False
+            return "완료하면 셔터가 작동해요. 분신이 압력판을 누르는 동안 통과하세요.", False
         if bridge is not None:
             return "완료하면 멈춰 있던 발판이 다시 움직여요.", False
         return "완료하면 움직임이 장치에 들어가요. 나중에 다시 꺼낼 수 있어요.", False
@@ -659,13 +683,25 @@ class MotionStage(Stage1):
             self.device_work = None
 
     def blocked_passages(self) -> tuple[Passage, ...]:
-        return tuple(passage for passage in self.passages
-                     if not passage.is_open(self.motion.devices[passage.device_id].pose))
+        return tuple(passage for passage in self.passages if not self.passage_open(passage))
+
+    def echo_latch_open(self, passage: Passage) -> bool:
+        return passage.echo_plate is None or passage in self._echo_open
+
+    def _passage_pose(self, passage: Passage) -> float:
+        return self.motion.devices[passage.device_id].pose if passage.device_id is not None else 1.0
+
+    def passage_open(self, passage: Passage) -> bool:
+        return passage.is_open(self._passage_pose(passage)) and self.echo_latch_open(passage)
+
+    def _open_floats(self) -> tuple[Passage, ...]:
+        assert self.flood is not None
+        return tuple(passage for passage, _ in self.flood.floats if self.passage_open(passage))
 
     def _water_blocks(self, bounds: AABB) -> bool:
         flood = self.flood
         return (flood is not None and flood.floor == self.floor
-                and flood.is_submerged(bounds, self.motion.devices[flood.device_id].pose))
+                and flood.is_submerged(bounds, self.motion.devices[flood.device_id].pose, self._open_floats()))
 
     def intersects_solid(self, bounds: AABB) -> bool:
         if self.shaft is not None:
@@ -680,11 +716,46 @@ class MotionStage(Stage1):
         )
 
     def _vision_barriers(self) -> tuple[AABB, ...]:
-        return tuple(passage.bounds for passage in self.blocked_passages() if passage.kind == "shutter")
+        return tuple(passage.bounds for passage in self.blocked_passages()
+                     if passage.kind in ("shutter", "echo_gate"))
+
+    def echo_on_plate(self, passage: Passage) -> bool:
+        clone = self.echo.clone
+        if clone is None or self.echo.floor != passage.floor or passage.echo_plate is None:
+            return False
+        if clone.clone_state not in (CloneState.REPLAY, CloneState.WARNING):
+            return False
+        left, right, bottom, top = passage.echo_plate
+        y = clone.y + clone.SPRITE_FOOT_OFFSET
+        return left <= clone.x <= right and bottom <= y <= top
+
+    def _tick_echo(self, player: Player, delta_time: float) -> None:
+        clone = self.echo.clone
+        if clone is not None and self.echo.floor == self.floor:
+            clone.update(delta_time, player)
+            if (clone.clone_state is CloneState.CHASE and not (self.in_transit or self.on_stairs)
+                    and clone.overlaps(player.collision_bounds)):
+                self._fail(player, "각성한 분신에게 잡혔어요 · Backspace로 분신을 지울 수 있어요")
+                return
+        for passage in self.passages:
+            if passage.echo_plate is None:
+                continue
+            if self.echo_on_plate(passage):
+                self._echo_open.add(passage)
+            elif passage.kind == "float" or not player.overlaps(passage.bounds):
+                self._echo_open.discard(passage)
+
+    def _fail(self, player: Player, reason: str) -> None:
+        self.failure_reason = reason
+        self._failure_ticks = 44
+        player.set_dead()
 
     def update(self, player: Player, delta_time: float = 1 / LOGIC_FPS) -> None:
         if self.failure_reason is not None:
             self._failure_ticks = max(0, self._failure_ticks - 1)
+            return
+        self._tick_echo(player, delta_time)
+        if self.failure_reason is not None:
             return
         floats = tuple(passage for passage in self.passages if passage.kind == "float")
         for device_id, device in self.motion.devices.items():
@@ -701,12 +772,10 @@ class MotionStage(Stage1):
                 self._ride = None
                 self._enter_floor(player, ride, riding=True)
         if self._water_blocks(player.collision_bounds) or any(
-            not passage.is_open(self.motion.devices[passage.device_id].pose)
+            not self.passage_open(passage)
             and player.overlaps(passage.bounds) for passage in floats
         ):
-            self.failure_reason = "수위 변화에 휩쓸렸습니다 · 높은 발판에서 다음 배수를 기다리세요"
-            self._failure_ticks = 44
-            player.set_dead()
+            self._fail(player, "발판이 내려갔거나 물이 차올랐어요 · 높은 발판에서 기다리세요")
             return
         if not self.in_transit:
             self._tick_stairs(player, delta_time)
@@ -767,14 +836,21 @@ class MotionStage(Stage1):
             base_height = flood.deck_height
             for deck in flood.decks:
                 draw_flood_deck(camera, deck, base_height, waterline)
-            for passage, _ in flood.floats:
-                if passage.is_open(pose):
-                    draw_flood_deck(camera, passage.bounds, flood.float_height(pose), waterline, floating=True)
+            for passage in self._open_floats():
+                draw_flood_deck(camera, passage.bounds, flood.float_height(pose), waterline, floating=True)
         for passage in self._passages:
-            if passage.floor != floor or passage.kind == "float":
+            if passage.floor != floor:
                 continue
-            pose = self.motion.devices[passage.device_id].pose
-            self._draw_passage(passage, pose, camera, layer, self._device_art[passage.device_id])
+            if passage.echo_plate is not None:
+                draw_echo_plate(camera, passage.echo_plate, base_height, self.echo_on_plate(passage))
+            if passage.kind != "float":
+                self._draw_passage(passage, self._passage_pose(passage), camera, layer,
+                                   self._device_art.get(passage.device_id, ""), self.echo_latch_open(passage))
+        clone = self.echo.clone
+        if clone is not None and self.echo.floor == floor:
+            x, y = camera.world_to_screen(clone.x, clone.y + clone.SPRITE_FOOT_OFFSET)
+            px, py = camera.raised_point(x, y, self._deck_height(clone, floor))
+            layer.actor(clone, camera.local_view(px - x, py - y))
         for portal in self.portals:
             if portal.floor == floor and portal.lift is None:
                 center = tile_map.position_for_tile(portal.tile)
@@ -816,7 +892,7 @@ class MotionStage(Stage1):
 
     @staticmethod
     def _draw_passage(passage: Passage, pose: float, camera: Camera,
-                      layer: WorldLayer, art: str) -> None:
+                      layer: WorldLayer, art: str, powered: bool) -> None:
         left, right, bottom, top = passage.bounds
         x, y = (left + right) / 2, (bottom + top) / 2
         sx, sy = camera.world_to_screen(x, y)
@@ -824,10 +900,12 @@ class MotionStage(Stage1):
         view = camera if isinstance(camera, PerspectiveView) else None
         model = LabModel(sx, sy, 1, view)
         extension = min(1.0, pose / passage.lower) if passage.lower > 0 else 1.0
+        if not powered:
+            extension = 0.0
         if passage.kind == "bridge":
             draw_transfer_deck(model, right - left, depth, extension, art)
             return
-        passable = passage.is_open(pose)
+        passable = powered and passage.is_open(pose)
         draw_shutter_threshold(model, depth, passable)
         layer.add(bottom, draw_fire_shutter, model, depth, extension)
         if not passable:

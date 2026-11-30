@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+from collections import deque
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -40,6 +41,37 @@ class MotionNetworkTests(unittest.TestCase):
             receiver.tick(lambda pose: False)
         self.assertEqual(receiver.pose, 1)
         self.assertEqual(receiver.phase, 1)
+
+
+class MotionLayoutTests(unittest.TestCase):
+    def test_each_echo_latch_partitions_the_route_to_the_key(self):
+        routes = ((1, 0, (13, 4), (21, 7)), (2, 1, (19, 6), (3, 8)), (3, 0, (15, 6), (24, 8)))
+        for number, floor, start, key in routes:
+            with self.subTest(stage=number):
+                stage = main.build_stage(number)
+                tile_map = stage.floors[floor]
+                latch = next(p for p in stage._passages if p.floor == floor and p.echo_plate is not None)
+                self.assertFalse(self._reachable(tile_map, start, key, latch.bounds))
+                self.assertTrue(self._reachable(tile_map, start, key, None))
+
+    @staticmethod
+    def _reachable(tile_map, start, goal, barrier):
+        pending = deque([start])
+        visited = {start}
+        while pending:
+            column, row = pending.popleft()
+            if (column, row) == goal:
+                return True
+            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                tile = column + dx, row + dy
+                if tile in visited or tile_map.is_wall_at(tile[0], tile_map.height - 1 - tile[1]):
+                    continue
+                x, y = tile_map.position_for_tile(tile)
+                if barrier is not None and barrier[0] <= x < barrier[1] and barrier[2] <= y < barrier[3]:
+                    continue
+                visited.add(tile)
+                pending.append(tile)
+        return False
 
 
 class MotionCampaignTests(unittest.TestCase):
@@ -94,6 +126,18 @@ class MotionCampaignTests(unittest.TestCase):
     def operate_device(self):
         self.press(pico2d.SDLK_f)
         self.finish_device_work()
+
+    def leave_echo_on_plate(self, stage, passage, *route):
+        origin = main.player.x, main.player.y
+        self.press(pico2d.SDLK_RETURN)
+        self.assertIsNotNone(stage.echo.start)
+        for frames, key in route:
+            self.step(frames, key)
+        self.assertFalse(stage.echo_latch_open(passage))
+        self.press(pico2d.SDLK_RETURN)
+        self.assertEqual((main.player.x, main.player.y), origin)
+        self.wait_for(lambda: stage.echo_latch_open(passage))
+        self.assertTrue(stage.echo_on_plate(passage))
 
     def walk_around_device(self, frames_right):
         self.step(6, pico2d.SDLK_UP)
@@ -164,8 +208,14 @@ class MotionCampaignTests(unittest.TestCase):
         self.assertIs(main.stage.motion.devices["gate"].pattern, pattern)
         self.assertIsNone(main.stage.motion.carried)
         self.step(70)
+        gate = next(p for p in stage.passages if p.kind == "shutter")
+        self.assertTrue(gate.is_open(stage.motion.devices["gate"].pose))
+        self.assertTrue(stage.intersects_solid(gate.bounds))
         self.walk_around_device(20)
+        self.leave_echo_on_plate(stage, gate, (20, pico2d.SDLK_DOWN), (11, pico2d.SDLK_LEFT))
+        self.assertTrue(stage.passage_open(gate))
         self.step(49, pico2d.SDLK_RIGHT)
+        self.press(pico2d.SDLK_BACKSPACE)
         self.step(30, pico2d.SDLK_DOWN)
         self.step(20, pico2d.SDLK_RIGHT)
         self.assertTrue(main.stage.has_key)
@@ -206,6 +256,21 @@ class MotionCampaignTests(unittest.TestCase):
         self.assertIn("다시 연결", current_objective(1, stage, main.player).title)
         self.operate_device()
         self.assertIs(source.pattern, pattern)
+
+    def test_echo_alone_cannot_open_unpowered_shutter_and_awakens(self):
+        main.load_stage(1)
+        stage = main.stage
+        stage.vision_enabled = False
+        gate = next(p for p in stage.passages if p.kind == "shutter")
+        x, y = stage.tile_map.position_for_tile((13, 6))
+        main.player.move_to(x, y - main.player.SPRITE_FOOT_OFFSET)
+        self.leave_echo_on_plate(stage, gate, (1, None))
+        self.assertIsNone(stage.motion.devices["gate"].pattern)
+        self.assertTrue(stage.intersects_solid(gate.bounds))
+        self.wait_for(lambda: stage.restart_ready or stage.failure_reason is not None, frames=920)
+        self.assertIn("각성한 분신", stage.failure_reason)
+        self.wait_for(lambda: main.stage is not stage)
+        self.assertIsNone(main.stage.echo.clone)
 
     def start_lift(self):
         main.load_stage(2)
@@ -266,7 +331,11 @@ class MotionCampaignTests(unittest.TestCase):
         self.assertEqual(stage.scene_player_position(main.player)[1] + main.player.SPRITE_FOOT_OFFSET,
                          stage.shaft.top[1])
         self.step(70, pico2d.SDLK_UP)
-        self.step(160, pico2d.SDLK_LEFT)
+        gate = next(p for p in stage.passages if p.kind == "echo_gate")
+        self.assertTrue(stage.intersects_solid(gate.bounds))
+        self.step(60, pico2d.SDLK_LEFT)
+        self.leave_echo_on_plate(stage, gate, (10, pico2d.SDLK_RIGHT), (10, pico2d.SDLK_DOWN))
+        self.step(100, pico2d.SDLK_LEFT)
         self.step(20, pico2d.SDLK_DOWN)
         self.assertTrue(stage.has_key)
         self.step(20, pico2d.SDLK_UP)
@@ -275,6 +344,7 @@ class MotionCampaignTests(unittest.TestCase):
         self.assertEqual(stage.floor, 1)
         self.wait_for(lambda: not stage.on_stairs)
         self.assertEqual(stage.floor, 0)
+        self.assertEqual(stage.echo.floor, 1)
         self.step(25, pico2d.SDLK_UP)
         self.assertTrue(stage.is_complete)
         self.assertEqual(main.fade_target, 3)
@@ -406,6 +476,17 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(35, pico2d.SDLK_UP)
         self.assertTrue(stage.is_complete)
 
+    def cross_cooling_float(self, stage, valve):
+        floating = next(p for p in stage.passages if p.kind == "float")
+        self.wait_for(lambda: floating.is_open(valve.pose))
+        self.assertTrue(stage.intersects_solid(floating.bounds))
+        self.leave_echo_on_plate(stage, floating, (30, pico2d.SDLK_LEFT))
+        self.wait_for(lambda: valve.pose > 0.75)
+        self.wait_for(lambda: stage.passage_open(floating))
+        self.step(60, pico2d.SDLK_RIGHT)
+        self.assertGreater(main.player.x, floating.bounds[1])
+        self.press(pico2d.SDLK_BACKSPACE)
+
     def test_cooling_motion_survives_floor_change_and_unlocks_exit(self):
         main.load_stage(3)
         main.stage.vision_enabled = False
@@ -430,8 +511,7 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(10, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: valve.pose == 1)
         self.step(120, pico2d.SDLK_RIGHT)
-        self.wait_for(lambda: valve.pose == 0)
-        self.step(60, pico2d.SDLK_RIGHT)
+        self.cross_cooling_float(stage, valve)
         self.collect_cooling_key_and_exit(stage, valve)
 
     def test_short_pattern_crosses_the_narrow_bypass(self):
@@ -468,9 +548,7 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(50, pico2d.SDLK_RIGHT)
         self.step(30, pico2d.SDLK_DOWN)
         self.step(50, pico2d.SDLK_RIGHT)
-        self.wait_for(lambda: valve.pose > 0.75)
-        self.wait_for(lambda: valve.pose <= 0.22)
-        self.step(60, pico2d.SDLK_RIGHT)
+        self.cross_cooling_float(stage, valve)
         self.collect_cooling_key_and_exit(stage, valve)
 
     def test_stairs_animate_both_sides_and_exit_at_the_authored_tile(self):

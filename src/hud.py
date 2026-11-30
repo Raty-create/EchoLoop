@@ -9,6 +9,7 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from device_task_panel import draw_device_task_panel
+from entities.clone import CloneState
 from stage_guidance import Objective
 from stages.motion_stage import DeviceWork, MotionStage
 
@@ -53,6 +54,18 @@ class Hud:
         carried = self._label("slot", f"휴대 중인 움직임 · {carried_name}", self.MUTED_COLOR)
         slot_left = right - self._width(carried)
         self._draw_label(carried, slot_left, base + 65)
+        clone = stage.echo.clone
+        echo_status = None
+        if stage.echo.start is not None:
+            echo_status = "녹화 중 · Enter 재생"
+        elif clone is not None and stage.echo.floor == stage.floor:
+            echo_status = ("분신 각성 · Backspace 제거" if clone.clone_state is CloneState.CHASE else
+                           f"분신 각성까지 {clone.remaining_awakening_seconds:.1f}초")
+        if echo_status is not None:
+            danger = clone is not None and clone.clone_state is not CloneState.REPLAY
+            status = self._label("echo", echo_status, self.WARNING_COLOR if danger else (134, 212, 240))
+            slot_left -= self._width(status) + self.PADDING
+            self._draw_label(status, slot_left, base + 65)
         self._draw_label(self._label("title", title, self.MUTED_COLOR), self.PADDING, base + 65,
                          slot_left - 2 * self.PADDING)
         self._draw_label(self._label("goal", goal, color), self.PADDING, base + 42, width - 2 * self.PADDING)

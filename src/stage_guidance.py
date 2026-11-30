@@ -48,6 +48,19 @@ def _midpoint(passage: Passage) -> Point:
     return (left + right) / 2, (bottom + top) / 2
 
 
+def _echo_objective(stage: MotionStage, passage: Passage, title: str) -> Objective:
+    left, right, bottom, top = passage.echo_plate
+    target = (left + right) / 2, (bottom + top) / 2
+    clone = stage.echo.clone
+    if stage.echo.start is not None:
+        detail = "파란 압력판 위에서 Enter를 다시 누르세요. 처음 위치로 돌아가면 분신이 걸어가요."
+    elif clone is not None and stage.echo.floor == stage.floor and not clone.replay_finished:
+        detail = "분신이 녹화한 길을 따라가고 있어요. 압력판에 닿을 때까지 기다리세요."
+    else:
+        detail = "Enter로 녹화를 시작하고 파란 압력판까지 걸으세요. 분신만 판을 누를 수 있어요."
+    return Objective(title, detail, target)
+
+
 def _bridge(stage: MotionStage, player: Player, source: str) -> Objective | None:
     passage = next((passage for passage in stage.passages
                     if passage.kind == "bridge" and passage.device_id == source), None)
@@ -97,7 +110,9 @@ def current_objective(number: int, stage: MotionStage, player: Player) -> Object
             return bridge
         device = stage.motion.devices["gate"]
         if device.pattern is not None or gate.is_open(device.pose):
-            detail = ("지금 통과할 수 있어요." if gate.is_open(device.pose) else
+            if gate.echo_plate is not None and not stage.echo_latch_open(gate):
+                return _echo_objective(stage, gate, "분신으로 방화 셔터의 잠금을 푸세요")
+            detail = ("분신이 판을 누르고 있고 셔터가 열렸어요. 지금 건너세요." if stage.passage_open(gate) else
                       "셔터 앞에서 문이 올라갈 때까지 기다리세요.")
             return Objective("방화 셔터를 통과하세요", detail, _midpoint(gate))
         if stage.motion.carried is None:
@@ -109,6 +124,12 @@ def current_objective(number: int, stage: MotionStage, player: Player) -> Object
         if stage.floor == 1:
             if stage.has_key:
                 return Objective("반대편 계단으로 내려가세요", "왼쪽 방의 계단을 지나 1층 출구로 돌아가세요.", _portal(stage))
+            gate = next((passage for passage in stage.passages if passage.kind == "echo_gate"), None)
+            if gate is not None and player.x >= gate.bounds[0]:
+                if not stage.passage_open(gate):
+                    return _echo_objective(stage, gate, "분신으로 열쇠 보관실 격문을 여세요")
+                return Objective("격문을 통과하세요", "분신이 판을 누르는 동안 왼쪽 보관실로 들어가세요.",
+                                 _midpoint(gate))
             return _key(stage, "2층 왼쪽 방을 살펴보세요. 열쇠를 얻으면 같은 방의 계단으로 내려갈 수 있어요.")
         bridge = _bridge(stage, player, "rail")
         if bridge is not None:
@@ -141,9 +162,16 @@ def current_objective(number: int, stage: MotionStage, player: Player) -> Object
         floating = stage.flood.floats[0][0]
         if player.x >= floating.bounds[1]:
             return _key(stage, "물이 빠질 때 낮은 바닥의 열쇠를 챙기고 높은 발판으로 돌아오세요.")
+        if floating.echo_plate is not None:
+            left, _, bottom, top = floating.echo_plate
+            feet = player.y + player.SPRITE_FOOT_OFFSET
+            if (player.x >= left - stage.tile_map.tile_size
+                    and bottom - stage.tile_map.tile_size / 2 <= feet <= top + stage.tile_map.tile_size / 2
+                    and not stage.echo_latch_open(floating)):
+                return _echo_objective(stage, floating, "분신으로 부유 발판을 풀어 주세요")
         if player.x >= floating.bounds[0] - stage.tile_map.tile_size * 2:
-            detail = ("부유 발판이 떠올랐어요. 지금 건너세요." if floating.is_open(valve.pose) else
-                      "물이 차면 주황색 발판이 떠올라요. 높은 발판에서 기다리세요.")
+            detail = ("부유 발판이 떠올랐어요. 지금 건너세요." if stage.passage_open(floating) else
+                      "분신이 압력판을 밟았어요. 물이 차서 발판이 떠오르면 건너세요.")
             return Objective("부유 발판으로 마지막 통로를 건너세요", detail, _midpoint(floating))
         detail = ("물이 빠졌어요. 다음 높은 발판까지 건너세요." if valve.pose >= stage.flood.dry_pose else
                   "높은 발판에서 배수를 기다리세요. 배수 시간이 짧으면 북쪽 통로가 가까워요.")

@@ -80,6 +80,7 @@
     },
     {
       "kind": "shutter",
+      "echo_plate": [13, 6],
       "area": [
         15,
         4,
