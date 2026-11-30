@@ -9,6 +9,7 @@ from pathlib import Path
 import pico2d
 import pico2d.pico2d as sdl
 
+from effects import EffectLevel
 from systems.collision import AABB, centered_bounds
 
 
@@ -24,11 +25,12 @@ class TitleMenu:
     def __init__(self) -> None:
         self.page = "main"
         self.effects_volume = 100
+        self.effects_level = EffectLevel.FULL
         self._pointer = (-1, -1)
         self._hovered: str | None = None
         self._pressed: str | None = None
         self._dragging = False
-        self._hover = dict.fromkeys(("플레이", "설정", "종료", "예", "아니오", "뒤로"), 0.0)
+        self._hover = dict.fromkeys(("플레이", "설정", "종료", "예", "아니오", "뒤로", "화면 효과"), 0.0)
         self._font = None
         self._labels: dict[str, pico2d.Image] = {}
 
@@ -40,7 +42,10 @@ class TitleMenu:
                 "아니오": centered_bounds(x + 67, y - 35, 55, 20),
             }
         if self.page == "settings":
-            return {"뒤로": centered_bounds(x, y - 63, 55, 19)}
+            return {
+                "화면 효과": centered_bounds(x, y - 32, 100, 19),
+                "뒤로": centered_bounds(x, y - 86, 55, 19),
+            }
         half_width = min(68, width / 7)
         spacing = 2 * half_width + 16
         return {
@@ -50,7 +55,7 @@ class TitleMenu:
 
     @staticmethod
     def _slider(width: int, height: int) -> AABB:
-        return centered_bounds(width / 2, height / 2 - 15, min(149, width / 2 - 38), 3)
+        return centered_bounds(width / 2, height / 2 + 18, min(149, width / 2 - 38), 3)
 
     def _show_page(self, page: str, width: int, height: int) -> None:
         self.page = page
@@ -106,6 +111,9 @@ class TitleMenu:
             return "play"
         if clicked == "예":
             return "quit"
+        if clicked == "화면 효과":
+            self.effects_level = EffectLevel.next(self.effects_level)
+            return "effects"
         page = {"설정": "settings", "종료": "confirm_exit", "아니오": "main", "뒤로": "main"}.get(clicked)
         if page is not None:
             self._show_page(page, width, height)
@@ -126,8 +134,8 @@ class TitleMenu:
                 self._box(centered_bounds(x, y, half_width, 78), self.PANEL, self.BORDER)
                 self._draw_label(self.QUIT_PROMPT, x, y + 29, 1.12)
             else:
-                self._box(centered_bounds(x, y, half_width, 100), self.PANEL, self.BORDER)
-                self._draw_label("설정", x, y + 62, 1.25)
+                self._box(centered_bounds(x, y, half_width, 122), self.PANEL, self.BORDER)
+                self._draw_label("설정", x, y + 88, 1.25)
                 self._draw_slider(width, height)
         for label, bounds in self._buttons(width, height).items():
             self._draw_button(label, bounds)
@@ -155,7 +163,8 @@ class TitleMenu:
         )
         self._box(edges, self.ACTIVE_BUTTON if primary else self.BUTTON, border)
         pico2d.draw_rectangle(left + 5, bottom + 9, left + 6, top - 9, *border, filled=True)
-        self._draw_label(label, x, y + 1, scale)
+        text = f"{label}: {EffectLevel.LABELS[self.effects_level]}" if label == "화면 효과" else label
+        self._draw_label(text, x, y + 1, scale)
 
     @staticmethod
     def _box(bounds: AABB, fill: tuple[int, int, int], border: tuple[int, int, int]) -> None:

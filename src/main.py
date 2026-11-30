@@ -144,6 +144,7 @@ def show_title() -> None:
     if title_screen is not None:
         title_screen.close()
     title_screen = TitleScreen()
+    title_screen.menu.effects_level = effects.level
 
 
 def _close_ending() -> None:
@@ -212,6 +213,8 @@ def handle_events() -> bool:
                     return False
                 elif action == "volume":
                     set_effects_volume(title_screen.menu.effects_volume)
+                elif action == "effects":
+                    effects.level = title_screen.menu.effects_level
             continue
         if event.type not in (pico2d.SDL_KEYDOWN, pico2d.SDL_KEYUP):
             continue

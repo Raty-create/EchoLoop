@@ -136,6 +136,20 @@ class GameFlowTests(unittest.TestCase):
         self.assertTrue(self._click_title_button("설정"))
         self.assertEqual(menu.effects_volume, 50)
 
+    def test_title_effects_button_cycles_and_applies_the_screen_effect_level(self) -> None:
+        self.addCleanup(main.load_stage, 1)
+        self.addCleanup(setattr, main.effects, "level", main.effects.level)
+        main.title_screen = TitleScreen()
+        menu = main.title_screen.menu
+        self.assertTrue(self._click_title_button("설정"))
+        levels = []
+        for _ in range(3):
+            self.assertTrue(self._click_title_button("화면 효과"))
+            levels.append((menu.effects_level, main.effects.level))
+        self.assertEqual(levels, [(0.5, 0.5), (0.0, 0.0), (1.0, 1.0)])
+        self.assertTrue(self._click_title_button("뒤로"))
+        self.assertEqual(menu.page, "main")
+
     def test_title_hover_grows_and_shrinks_over_multiple_ticks(self) -> None:
         self.addCleanup(main.load_stage, 1)
         main.title_screen = TitleScreen()
