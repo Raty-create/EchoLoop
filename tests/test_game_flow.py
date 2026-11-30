@@ -1,5 +1,6 @@
 import sys
 import unittest
+from contextlib import nullcontext
 from collections import deque
 from itertools import groupby
 from pathlib import Path
@@ -472,13 +473,15 @@ class GameFlowTests(unittest.TestCase):
             main.stage_map.draw_sliding_wall(tile, wall, view, opened)
             self.assertFalse(opened.gate_occluders)
 
-    def test_stage4_and_stage5_barriers_use_the_exit_door_art_in_perspective(self) -> None:
-        for number in (4, 5):
+    def test_stage4_to_stage6_barriers_use_the_exit_door_art_in_perspective(self) -> None:
+        for number in (4, 5, 6):
             with self.subTest(stage=number):
                 main.load_stage(number)
                 stage = main.stage
                 view = PerspectiveView(main.camera, 128, 108)
+                trap = getattr(stage, "trap", None)
                 with patch.object(stage, "_draw_tiles"), \
+                        patch.object(trap, "draw") if trap is not None else nullcontext(), \
                         patch.object(main.stage_map, "draw_gate") as draw_gate, \
                         patch.object(main.stage_map, "draw_sliding_wall") as draw_sliding_wall:
                     stage._draw_map(view, WorldLayer())
