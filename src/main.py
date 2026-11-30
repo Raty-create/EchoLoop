@@ -11,6 +11,7 @@ import pico2d.pico2d as pico2d_backend
 
 from camera import Camera
 from clue_document import draw_clue_prompt
+from ending_screen import EndingScreen
 from entities.clone import CloneState
 from entities.player import Player
 from hitbox_overlay import draw_hitboxes
@@ -36,6 +37,9 @@ VIRTUAL_HEIGHT = 600
 TILE_SIZE = 40
 SCENE_FADE_OUT_SECONDS = 0.35
 STAGE_FADE_IN_SECONDS = 0.40
+ENDING_FADE_SECONDS = 1.2
+ENDING = "ending"
+TITLE = "title"
 
 STAGES_PATH = Path(__file__).parent / "stages"
 STAGES = {
@@ -56,8 +60,10 @@ stage_lighting = StageLighting(1, stage_map)
 stage: Stage1 | Stage2 = Stage1(stage_map)
 stage_number = 1
 title_screen: TitleScreen | None = None
+ending_screen: EndingScreen | None = None
 fade_remaining: float | None = None
-fade_target: int | None = None
+fade_target: int | str | None = None
+fade_duration = SCENE_FADE_OUT_SECONDS
 show_hitboxes = False
 perspective_enabled = True
 perspective_renderer = PerspectiveRenderer()
@@ -95,6 +101,7 @@ hud = Hud()
 def load_stage(number: int) -> None:
     """Load a fresh stage and size the camera to its world."""
     global player, stage, stage_map, stage_lighting, stage_number, title_screen, fade_remaining, fade_target
+    global fade_duration
     stage_type, map_name, tint = STAGES[number]
     stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE, TileMap.LAB_TILESET_PATH)
     stage_map.environment_tint = tint
@@ -113,8 +120,33 @@ def load_stage(number: int) -> None:
     if title_screen is not None:
         title_screen.close()
     title_screen = None
+    _close_ending()
     fade_remaining = None
     fade_target = None
+    fade_duration = STAGE_FADE_IN_SECONDS
+
+
+def show_ending() -> None:
+    """Replace the cleared final stage with the closing monologue."""
+    global ending_screen
+    _close_ending()
+    ending_screen = EndingScreen()
+
+
+def show_title() -> None:
+    """Return from the ending to the title menu."""
+    global title_screen
+    _close_ending()
+    if title_screen is not None:
+        title_screen.close()
+    title_screen = TitleScreen()
+
+
+def _close_ending() -> None:
+    global ending_screen
+    if ending_screen is not None:
+        ending_screen.close()
+    ending_screen = None
 
 
 def restart_stage(*, after_failure: bool = False) -> None:
@@ -150,10 +182,11 @@ def logical_viewport_for_display(display_width: int, display_height: int) -> tup
     return round(VIRTUAL_HEIGHT * display_width / display_height), VIRTUAL_HEIGHT
 
 
-def begin_stage_fade(number: int) -> None:
-    """Fade out the current scene before loading the requested stage."""
-    global fade_remaining, fade_target
-    fade_remaining = SCENE_FADE_OUT_SECONDS
+def begin_stage_fade(number: int | str, seconds: float = SCENE_FADE_OUT_SECONDS) -> None:
+    """Fade out the current scene before loading a stage, the ending or the title."""
+    global fade_remaining, fade_target, fade_duration
+    fade_remaining = seconds
+    fade_duration = seconds
     fade_target = number
 
 
@@ -178,6 +211,11 @@ def handle_events() -> bool:
         if event.type not in (pico2d.SDL_KEYDOWN, pico2d.SDL_KEYUP):
             continue
         key_down = event.type == pico2d.SDL_KEYDOWN
+        if ending_screen is not None:
+            if key_down and fade_remaining is None and event.key in (
+                    pico2d.SDLK_SPACE, pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER, pico2d.SDLK_ESCAPE):
+                ending_screen.skip()
+            continue
         if isinstance(stage, Stage5) and stage.open_document is not None:
             if key_down and event.key in (pico2d.SDLK_f, pico2d.SDLK_ESCAPE):
                 stage.open_document = None
@@ -217,23 +255,32 @@ def handle_events() -> bool:
 
 def update(delta_time: float) -> None:
     """Advance game logic by one fixed timestep."""
-    global fade_remaining
+    global fade_remaining, fade_target, fade_duration
     if title_screen is not None:
         title_screen.update(delta_time)
 
     if fade_remaining is not None:
-        if title_screen is None and stage.is_complete:
+        if title_screen is None and ending_screen is None and stage.is_complete:
             stage_map.update_exit(True, delta_time)
             _focus_exit(delta_time)
         fade_remaining -= delta_time
         if fade_remaining <= 1e-9:
-            if fade_target is not None:
+            if fade_target in (ENDING, TITLE):
+                show_ending() if fade_target == ENDING else show_title()
+                fade_target = None
+                fade_remaining = fade_duration = ENDING_FADE_SECONDS
+            elif fade_target is not None:
                 load_stage(fade_target)
                 fade_remaining = STAGE_FADE_IN_SECONDS
             else:
                 fade_remaining = None
         return
     if title_screen is not None:
+        return
+    if ending_screen is not None:
+        ending_screen.update(delta_time)
+        if ending_screen.finished:
+            begin_stage_fade(TITLE, ENDING_FADE_SECONDS)
         return
     if isinstance(stage, Stage5) and stage.open_document is not None:
         return
@@ -284,8 +331,11 @@ def _focus_exit(delta_time: float) -> None:
 
 def _begin_next_stage_when_exit_opens() -> None:
     next_stage = stage_number + 1
-    if stage.is_complete and stage_map.exit_animation_finished and next_stage in STAGES:
-        begin_stage_fade(next_stage)
+    if stage.is_complete and stage_map.exit_animation_finished:
+        if next_stage in STAGES:
+            begin_stage_fade(next_stage)
+        else:
+            begin_stage_fade(ENDING, ENDING_FADE_SECONDS)
 
 
 def set_effects_volume(percent: int) -> None:
@@ -343,6 +393,8 @@ def render() -> None:
     pico2d.clear_canvas()
     if title_screen is not None:
         title_screen.draw(camera.viewport_width, camera.viewport_height)
+    elif ending_screen is not None:
+        ending_screen.draw(camera.viewport_width, camera.viewport_height)
     else:
         nearby_desk = (stage.nearby_desk(player)
                        if isinstance(stage, Stage5) and fade_remaining is None else None)
@@ -366,9 +418,9 @@ def render() -> None:
 def draw_scene_fade(remaining: float) -> None:
     """Composite black over an outgoing or incoming scene."""
     if fade_target is not None:
-        opacity = 1 - remaining / SCENE_FADE_OUT_SECONDS
+        opacity = 1 - remaining / fade_duration
     else:
-        opacity = remaining / STAGE_FADE_IN_SECONDS
+        opacity = remaining / fade_duration
     alpha = round(255 * opacity * opacity * (3 - 2 * opacity))
     pico2d_backend.SDL_SetRenderDrawBlendMode(
         pico2d_backend.renderer, pico2d.SDL_BLENDMODE_BLEND
@@ -442,6 +494,7 @@ def run() -> None:
         if title_screen is not None:
             title_screen.close()
         title_screen = None
+        _close_ending()
         fade_remaining = None
         fade_target = None
         hud.close()

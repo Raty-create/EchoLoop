@@ -375,7 +375,7 @@ class GameFlowTests(unittest.TestCase):
         self._finish_new_stage(6)
 
         self._clear_final_relay()
-        self.assertIsNone(main.fade_remaining)
+        self._verify_ending_returns_to_title()
 
     def _wait_for(self, condition, frames: int = 240) -> None:
         for _ in range(frames):
@@ -911,7 +911,7 @@ class GameFlowTests(unittest.TestCase):
         self._clear_final_relay()
         self.assertEqual(Hud.status(6, main.stage).title, "STAGE 6 CLEAR")
         self.assertIn("연구소 탈출 성공", Hud.status(6, main.stage).hint)
-        self.assertIsNone(main.fade_remaining)
+        self._verify_ending_returns_to_title()
 
     def test_stage4_two_echoes_hold_separate_plates_to_clear(self) -> None:
         main.load_stage(4)
@@ -934,6 +934,78 @@ class GameFlowTests(unittest.TestCase):
         self._walk_to(main.stage_map.key_position)
         self._finish_new_stage()
         self.assertTrue(main.stage.is_complete)
+
+    def _run_frames(self, frames: int) -> None:
+        for _ in range(frames):
+            main.update(1 / 60)
+
+    def _verify_ending_returns_to_title(self) -> None:
+        """After the final exit opens: fade to the monologue, then back to the title."""
+        self.assertIsNone(main.ending_screen)
+        self._wait_for(lambda: main.fade_target == main.ENDING, 600)
+        self.assertEqual(main.stage_number, 6)
+        self._key(pico2d.SDLK_SPACE)
+        fade_frames = round(main.ENDING_FADE_SECONDS * 60)
+        for _ in range(fade_frames):
+            if main.ending_screen is not None:
+                break
+            self.assertEqual(main.fade_target, main.ENDING)
+            main.update(1 / 60)
+        ending = main.ending_screen
+        self.assertIsNotNone(ending)
+        self.assertIsNone(main.title_screen)
+        self.assertIsNone(main.fade_target)
+        self.assertEqual(main.fade_remaining, main.ENDING_FADE_SECONDS)
+        # Keys are ignored while the black screen fades in.
+        self._key(pico2d.SDLK_SPACE)
+        self._run_frames(fade_frames)
+        self.assertIsNone(main.fade_remaining)
+        self.assertEqual((ending.page, ending.page_elapsed), (0, 0.0))
+
+        self._run_frames(round(ending.total_seconds * 60) - 1)
+        self.assertFalse(ending.finished)
+        self.assertIsNone(main.fade_target)
+        self._run_frames(1)
+        self.assertTrue(ending.finished)
+        self.assertEqual(main.fade_target, main.TITLE)
+        self._run_frames(fade_frames)
+        self.assertIsNone(main.ending_screen)
+        self.assertIsInstance(main.title_screen, TitleScreen)
+        self.assertEqual(main.fade_remaining, main.ENDING_FADE_SECONDS)
+        self._run_frames(fade_frames)
+        self.assertIsNone(main.fade_remaining)
+
+        self.assertTrue(self._click_title_button("플레이"))
+        self._run_frames(round(main.SCENE_FADE_OUT_SECONDS * 60))
+        self.assertIsNone(main.title_screen)
+        self.assertEqual(main.stage_number, 1)
+        self.assertFalse(main.stage.is_complete)
+
+    def test_ending_keys_skip_pages_and_return_to_the_title(self) -> None:
+        main.show_ending()
+        ending = main.ending_screen
+        self._run_frames(30)
+        opacity = ending.opacity
+        self._key(pico2d.SDLK_RETURN)
+        self.assertEqual(ending.page, 0)
+        self.assertAlmostEqual(ending.opacity, opacity)
+        self._key(pico2d.SDLK_SPACE)
+        self.assertEqual((ending.page, ending.page_elapsed), (1, 0.0))
+        for _ in range(2 * len(ending.PAGES)):
+            self._key(pico2d.SDLK_SPACE)
+        self.assertTrue(ending.finished)
+        self._run_frames(1)
+        self.assertEqual(main.fade_target, main.TITLE)
+        self._run_frames(round(main.ENDING_FADE_SECONDS * 60))
+        self.assertIsInstance(main.title_screen, TitleScreen)
+        self.assertIsNone(main.ending_screen)
+
+    def test_ending_monologue_pages_fit_on_screen(self) -> None:
+        from ending_screen import EndingScreen
+        self.assertGreaterEqual(len(EndingScreen.PAGES), 5)
+        for lines in EndingScreen.PAGES:
+            self.assertTrue(1 <= len(lines) <= 3)
+            self.assertTrue(all(0 < len(line) <= 34 for line in lines), lines)
 
     def _clear_final_relay(self) -> None:
         """Clear stage 6 the intended way: three echoes cover four plates."""

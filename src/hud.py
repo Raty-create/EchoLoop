@@ -55,7 +55,7 @@ class Hud:
     def status(cls, stage_number: int, stage: Stage1 | Stage2) -> HudStatus:
         title = f"STAGE {stage_number}"
         if stage.is_complete:
-            hint = "연구소 탈출 성공  ·  Esc 종료" if isinstance(stage, Stage6) else (
+            hint = "연구소 탈출 성공  ·  잠시 후 엔딩이 시작됩니다" if isinstance(stage, Stage6) else (
                 f"스테이지 {stage_number + 1}로 이동합니다"
             )
             return HudStatus(f"{title} CLEAR", hint, cls.CLEAR_COLOR)
