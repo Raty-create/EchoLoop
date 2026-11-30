@@ -43,11 +43,9 @@ class Stage6(Stage5):
         self.route_transferred = False
         self.router_feedback: str | None = None
         self._router_held = False
-        traps = tile_map._find_tiles(Trap.TILE)
-        if len(traps) != 1:
+        if len(self.traps) != 1:
             raise ValueError("Stage 6 requires one spike trap.")
-        self.trap = Trap(*tile_map.position_for_tile(traps[0]), tile_map.tile_size)
-        self._chase_hazards = (self.trap.bounds,)
+        self.trap = self.traps[0]
         self.echo_disarmed = False
 
     @property
@@ -96,19 +94,5 @@ class Stage6(Stage5):
     def exit_unlocked(self) -> bool:
         return self.has_key and self.echo_disarmed
 
-    def update(self, player: Player, delta_time: float = 1.0 / LOGIC_FPS) -> None:
-        if self.failure_reason is None and not self.is_complete and self.trap.touches(player):
-            self._fail(player, "플레이어가 가시 함정에 닿았습니다")
-            return
-        super().update(player, delta_time)
-
-    def _update_clone(self, clone: Clone, player: Player, delta_time: float) -> bool:
-        awakening_press = super()._update_clone(clone, player, delta_time)
-        if clone.clone_state is not CloneState.REMOVED and self.trap.touches(clone):
-            self.echo_disarmed |= clone.clone_state is CloneState.CHASE
-            self._start_echo_death(clone)
-        return awakening_press
-
-    def _draw_map(self, camera: Camera | None, layer: WorldLayer | None) -> None:
-        super()._draw_map(camera, layer)
-        self.trap.draw(camera)
+    def _echo_trapped(self, clone: Clone) -> None:
+        self.echo_disarmed |= clone.clone_state is CloneState.CHASE

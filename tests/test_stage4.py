@@ -133,3 +133,38 @@ class Stage4Tests(unittest.TestCase):
         self.assertFalse(clone.overlaps(self.stage.tile_map.interaction_bounds(tile)))
         self.assertNotIn(tile, self.stage.active_switches)
         self.assertTrue(self.stage.wall.is_open)
+
+class Stage4TrapTests(unittest.TestCase):
+    def setUp(self) -> None:
+        path = Path(__file__).parent / "fixtures" / "stage4_map.txt"
+        rows = path.read_text(encoding="utf-8").splitlines()
+        rows[8] = rows[8][:6] + "T" + rows[8][7:]
+        tile_map = TileMap(rows, 40)
+        self.stage = Stage4(tile_map)
+        self.trap = self.stage.traps[0]
+        self.spawn = tile_map.player_start_position()
+        self.player = Player(*self.spawn, 1120, 680, self.stage.intersects_solid)
+
+    def test_maps_without_spikes_have_no_traps(self) -> None:
+        path = Path(__file__).parent / "fixtures" / "stage4_map.txt"
+        self.assertEqual(Stage4(TileMap.from_file(path, 40)).traps, ())
+
+    def test_spikes_kill_the_player(self) -> None:
+        self.assertEqual(len(self.stage.traps), 1)
+        for _ in range(40):
+            self.player.apply_input(frozenset((pico2d.SDLK_RIGHT,)), False, 1 / 60)
+            self.stage.update(self.player)
+        self.assertIn("가시 함정", self.stage.failure_reason)
+        self.assertLess(self.player.x, self.trap.x)
+
+    def test_spikes_kill_an_echo_and_free_its_recording_slot(self) -> None:
+        self.stage.record_frame(frozenset(), False, False)
+        self.assertTrue(self.stage.finish_recording(self.player))
+        clone = self.stage.clones[0]
+        self.assertEqual(clone._navigation.hazards, (self.trap.bounds,))
+        clone.move_to(self.trap.x, self.trap.y - clone.SPRITE_FOOT_OFFSET)
+        self.stage.update(self.player)
+        self.assertIs(clone.clone_state, CloneState.DEAD)
+        self.assertEqual(self.stage.clones, [])
+        self.assertIsNone(self.stage.failure_reason)
+        self.assertTrue(self.stage.can_record)

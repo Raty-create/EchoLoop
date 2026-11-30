@@ -7,6 +7,7 @@ from entities.clone import Clone, CloneState
 from entities.door_motion import DoorMotion
 from entities.player import Player
 from entities.sliding_wall import SlidingWall
+from entities.trap import Trap
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 from switch_art import SwitchMark
@@ -52,7 +53,12 @@ class Stage4(Stage1):
         self.door_open = False
         self.recorder = InputRecorder()
         self.clones: list[Clone] = []
-        self._chase_hazards: tuple[AABB, ...] = ()
+        self.traps = tuple(
+            Trap(*tile_map.position_for_tile(tile), tile_map.tile_size)
+            for tile in tile_map._find_tiles(Trap.TILE)
+        )
+        # Chasing echoes route around spikes, but a direct chase can still be lured into them.
+        self._chase_hazards: tuple[AABB, ...] = tuple(trap.bounds for trap in self.traps)
         self.failure_reason: str | None = None
         self._failure_frames_remaining = 0
 
@@ -114,6 +120,9 @@ class Stage4(Stage1):
             return
         if self.is_complete:
             return
+        if any(trap.touches(player) for trap in self.traps):
+            self._fail(player, "플레이어가 가시 함정에 닿았습니다")
+            return
         awakening_plates = set()
         for clone in tuple(self.clones):
             if self._update_clone(clone, player, delta_time):
@@ -155,7 +164,14 @@ class Stage4(Stage1):
         return all(tile in active for tile in self._barrier_switches(index))
 
     def _update_clone(self, clone: Clone, player: Player, delta_time: float) -> bool:
-        return clone.update(delta_time, player)
+        awakening_press = clone.update(delta_time, player)
+        if clone.clone_state is not CloneState.REMOVED and any(trap.touches(clone) for trap in self.traps):
+            self._echo_trapped(clone)
+            self._start_echo_death(clone)
+        return awakening_press
+
+    def _echo_trapped(self, clone: Clone) -> None:
+        """React to an echo stepping on spikes, just before it dies."""
 
     def _fail(self, player: Player, reason: str) -> None:
         player.set_dead()
@@ -176,6 +192,8 @@ class Stage4(Stage1):
                 self.tile_map.draw_gate(tile, wall.open_fraction, camera, layer, switch_mark=switch_mark)
             else:
                 self.tile_map.draw_sliding_wall(tile, wall, camera, layer, switch_mark=switch_mark)
+        for trap in self.traps:
+            trap.draw(camera)
 
     def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
         self._draw_map(camera, layer)

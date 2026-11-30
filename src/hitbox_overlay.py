@@ -41,8 +41,8 @@ def draw_hitboxes(stage: Stage1 | Stage2, player: Player, camera: Camera) -> Non
         elif isinstance(stage, Stage4):
             for wall in stage.walls:
                 _draw_box(wall.bounds, camera, STRUCTURE_COLOR)
-            if isinstance(stage, Stage6):
-                _draw_box(stage.trap.bounds, camera, DANGER_COLOR)
+            for trap in stage.traps:
+                _draw_box(trap.bounds, camera, DANGER_COLOR)
             clones = stage.clones
         elif isinstance(stage, Stage3):
             _draw_box(stage.trap.bounds, camera, DANGER_COLOR)
