@@ -53,6 +53,8 @@ class Clone(Player):
         super().__init__(x, y, canvas_width, canvas_height, intersects_solid)
         self.recording = recording
         self.clone_state = CloneState.REPLAY
+        # True only on the tick the echo turns red; read by presentation code.
+        self.just_awakened = False
         self._awakening_frame = round(recording.awakening_seconds * LOGIC_FPS)
         self._elapsed_frames = 0
         self._replay_frame = 0
@@ -84,6 +86,7 @@ class Clone(Player):
 
     def update(self, delta_time: float, target: Player | None = None) -> bool:
         """Advance one frame and return whether awakening just interrupted a held press."""
+        self.just_awakened = False
         if self.clone_state is CloneState.REMOVED:
             return False
         if self.clone_state is CloneState.DEAD:
@@ -106,6 +109,7 @@ class Clone(Player):
         if self._elapsed_frames == self._awakening_frame:
             held_press = self.is_interacting
             self.clone_state = CloneState.CHASE
+            self.just_awakened = True
             self.is_interacting = False
             self._update_animation_state(False, 0.0)
             return held_press

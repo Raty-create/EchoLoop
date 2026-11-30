@@ -103,5 +103,26 @@ class MainEffectsTests(unittest.TestCase):
         self.assertEqual(main.effects.particles, [])
 
 
+    @patch.object(main, "play_awakening_warning")
+    def test_echo_warning_pulses_the_edges_and_awakening_jolts_once(self, _) -> None:
+        main.load_stage(4)
+        main.update(TICK)
+        main.finish_recording()
+        with patch.object(main, "play_awakening_effects", wraps=main.play_awakening_effects) as awaken:
+            pulsing = False
+            for _ in range(16 * round(main.LOGIC_FPS)):
+                main.update(TICK)
+                pulsing |= main.effects._pulse_target == 1.0
+                if awaken.called:
+                    break
+            self.assertTrue(pulsing)
+            awaken.assert_called_once()
+            self.assertEqual(main.effects._pulse_target, 0.0)
+            main.update(TICK)
+            self.assertNotEqual(main.effects.shake_offset(), (0, 0))
+            for _ in range(10):
+                main.update(TICK)
+            awaken.assert_called_once()
+
 if __name__ == "__main__":
     unittest.main()

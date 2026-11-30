@@ -303,6 +303,7 @@ def update(delta_time: float) -> None:
         _begin_next_stage_when_exit_opens()
         return
     if isinstance(stage, (Stage3, Stage4)) and stage.failure_reason is not None:
+        effects.set_warning_pulse(False)
         player.update(delta_time)
         stage.update(player, delta_time)
         if stage.restart_ready:
@@ -321,15 +322,20 @@ def update(delta_time: float) -> None:
         )
     stage.update(player, delta_time)
     stage.observe_player(player, delta_time)
-    if isinstance(stage, Stage4) and stage.failure_reason is None:
-        awakening_clones = stage.clones
-    elif isinstance(stage, Stage3) and stage.failure_reason is None and stage.clone is not None:
-        awakening_clones = (stage.clone,)
+    if isinstance(stage, Stage4):
+        echoes = tuple(stage.clones)
+    elif isinstance(stage, Stage3) and stage.clone is not None:
+        echoes = (stage.clone,)
     else:
-        awakening_clones = ()
+        echoes = ()
+    awakening_clones = echoes if getattr(stage, "failure_reason", None) is None else ()
     if any(clone.clone_state is CloneState.WARNING and clone.remaining_awakening_seconds == 1
            for clone in awakening_clones):
         play_awakening_warning()
+    effects.set_warning_pulse(any(clone.clone_state is CloneState.WARNING for clone in awakening_clones))
+    # An echo can awaken and catch the player on the same tick; still jolt.
+    if any(clone.just_awakened for clone in echoes):
+        play_awakening_effects()
     if stage.is_complete:
         _focus_exit(delta_time)
     else:
@@ -366,6 +372,13 @@ def play_awakening_warning() -> None:
     if warning_sound is None:
         warning_sound = pico2d.load_wav(str(WARNING_SOUND_PATH))
     warning_sound.play()
+
+
+def play_awakening_effects() -> None:
+    """Short, strong jolt as an echo turns red and starts the hunt."""
+    effects.shake(0.8, 0.35)
+    effects.flash((255, 46, 58), 46, 0.16)
+    effects.vignette((214, 24, 40), 190, 0.9)
 
 
 def _draw_playfield(view: Camera, clue_position: tuple[float, float] | None = None) -> None:
