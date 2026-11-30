@@ -140,11 +140,13 @@ class Hud:
             hint = "열쇠를 모두 모았습니다  ·  출구로 이동하세요"
         if any(clone.clone_state is CloneState.CHASE for clone in stage.clones):
             return HudStatus(f"{title}  ·  추격 중", hint, cls.WARNING_COLOR)
-        if not stage.clones or (stage.can_record and isinstance(stage, Stage5)):
-            color = (cls.WARNING_COLOR if any(clone.clone_state is CloneState.WARNING
-                                             for clone in stage.clones) else cls.REPLAY_COLOR)
-            return HudStatus(f"{title}  ·  {label}", hint, color,
+        if not stage.clones:
+            return HudStatus(f"{title}  ·  {label}", hint, cls.REPLAY_COLOR,
                              ("예상 각성", stage.recorder.awakening_seconds))
+        # Echoes already replaying awaken on their own countdown, so the gauge must
+        # follow them; the next recording's prediction moves into the title.
+        if stage.can_record:
+            label = f"{label}  ·  예상 각성 {stage.recorder.awakening_seconds:.1f}초"
         next_clone = min(stage.clones, key=lambda clone: clone.remaining_awakening_seconds)
         color = cls.WARNING_COLOR if next_clone.clone_state is CloneState.WARNING else cls.REPLAY_COLOR
         return HudStatus(f"{title}  ·  {label}", hint, color,

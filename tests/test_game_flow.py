@@ -16,7 +16,7 @@ from entities.clone import Clone, CloneState
 from entities.player import PlayerState
 from hud import Hud
 from perspective import PerspectiveView
-from systems.input_recorder import InputFrame, Recording
+from systems.input_recorder import BASE_AWAKENING_SECONDS, InputFrame, Recording
 from title_screen import TitleScreen
 from wall_lanterns import LANTERN_TILES, mounted_lantern_tiles
 from world_layer import WorldLayer
@@ -1123,6 +1123,30 @@ class GameFlowTests(unittest.TestCase):
         self.assertEqual(stage._barrier_switches(1), stage.linked_plates)
         self.assertEqual(stage._barrier_switches(2), (stage.vault_plate,))
         self.assertEqual(stage._barrier_switches(3), (stage.exit_plate,))
+
+    def test_stage6_hud_gauge_counts_down_to_the_replaying_echo_while_recording(self) -> None:
+        main.load_stage(6)
+        stage = main.stage
+        self._unlock_stage6_recording()
+        self._step(10, pico2d.SDLK_RIGHT)
+        self._save_switch_recording()
+        echo = stage.clones[0]
+        # Moving while recording the next echo lowers its prediction, not this echo's timer.
+        self._step(30, pico2d.SDLK_LEFT)
+        self.assertTrue(stage.can_record)
+        prediction = stage.recorder.awakening_seconds
+        self.assertLess(prediction, BASE_AWAKENING_SECONDS)
+        status = Hud.status(6, stage)
+        self.assertIn(f"예상 각성 {prediction:.1f}초", status.title)
+        self.assertEqual(status.timer, ("첫 각성까지", echo.remaining_awakening_seconds))
+
+        ticks = 0
+        while echo.clone_state is not CloneState.CHASE:
+            self.assertEqual(Hud.status(6, stage).timer[1], echo.remaining_awakening_seconds)
+            self._step(1)
+            ticks += 1
+        self.assertEqual(ticks, round(echo.recording.awakening_seconds * 60) - 30)
+        self.assertTrue(stage.can_record)
 
     def test_stage6_linked_gate_needs_both_plates_and_keys_hold_nothing_open(self) -> None:
         main.load_stage(6)
