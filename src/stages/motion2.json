@@ -90,6 +90,7 @@
   "passages": [
     {
       "kind": "bridge",
+      "echo_plate": [6, 7],
       "area": [
         9,
         6,
@@ -101,12 +102,6 @@
         0.94,
         1
       ]
-    },
-    {
-      "kind": "echo_gate",
-      "floor": 1,
-      "area": [11, 6, 1, 1],
-      "echo_plate": [14, 7]
     }
   ],
   "portals": [

@@ -28,6 +28,7 @@ from stages.tile_map import TileMap
 from systems.collision import AABB
 from systems.device_tasks import DeviceTask, TaskInput
 from systems.echo_session import EchoSession
+from systems.input_recorder import RecordedPose
 from systems.motion import LOGIC_FPS, MotionDevice, MotionNetwork, MotionPattern, MotionStep
 from water_art import draw_flood_deck, draw_flood_water
 from world_layer import WorldLayer
@@ -178,7 +179,8 @@ class MotionStage(Stage1):
         for index, tile_map in enumerate(self.floors):
             tile_map.zone_style = spec.get("floor_styles", (style,) * len(self.floors))[index]
             tile_map.environment_tint = tint
-        self.floor = spec.get("start_floor", 0)
+        self.start_floor = spec.get("start_floor", 0)
+        self.floor = self.start_floor
         super().__init__(self.floors[self.floor])
         self._views = {self.floor: (self.vision, self.lab_depth)}
         self._floor_keys = {index: set() for index in range(len(self.floors))}
@@ -409,15 +411,33 @@ class MotionStage(Stage1):
         return (self.failure_reason is not None or self.is_complete or self.in_transit
                 or self.on_stairs or self.device_work is not None)
 
-    def toggle_echo_recording(self, player: Player) -> None:
-        if self._interaction_blocked() or not any(p.echo_plate is not None for p in self._passages):
-            return
-        size = self.tile_map.width * self.tile_map.tile_size, self.tile_map.height * self.tile_map.tile_size
-        if self.echo.toggle(player, self.floor, size, self.intersects_solid) and self.echo.start is None:
-            self._echo_open.intersection_update(self.passages)
+    def finish_echo_round(self, player: Player) -> bool:
+        if self.failure_reason is not None or self.is_complete or self.device_work is not None:
+            return False
+        if not any(p.echo_plate is not None for p in self._passages):
+            return False
+        tile_map = self.floors[self.start_floor]
+        x, y = tile_map.player_start_position()
+        size = tile_map.width * tile_map.tile_size, tile_map.height * tile_map.tile_size
+        if not self.echo.replay_round(player, RecordedPose(self.start_floor, x, y), size, self.intersects_solid):
+            return False
+        self._echo_open.clear()
+        self._ride = self._stairs = None
+        self._ride_offset = (0.0, 0.0)
+        self.floor = self.start_floor
+        self.tile_map = tile_map
+        self.collected_keys = self._floor_keys[self.floor]
+        self.vision, self.lab_depth = self._floor_view(self.floor)
+        return True
+
+    def record_echo_frame(self, player: Player, *, moved: bool) -> None:
+        x, y = self.scene_player_position(player)
+        ox, oy = self.floor_origin(self.floor)
+        self.echo.record(player, RecordedPose(self.floor, x - ox, y - oy, self.player_draw_height(player)),
+                         moved=moved)
 
     def dismiss_echo(self) -> None:
-        self.echo.clear()
+        self.echo.dismiss()
         self._echo_open.intersection_update(self.passages)
 
     def _boardable_lift(self, player: Player) -> Portal | None:
@@ -444,7 +464,6 @@ class MotionStage(Stage1):
         return x - dx * depth, y - dy * depth - player.SPRITE_FOOT_OFFSET
 
     def _start_stairs(self, player: Player, portal: Portal) -> None:
-        self.echo.cancel_recording()
         self._stairs = StairTravel(portal, (player.x, player.y), self._stair_threshold(portal, player))
 
     def _tick_stairs(self, player: Player, delta_time: float) -> None:
@@ -514,7 +533,6 @@ class MotionStage(Stage1):
         )
 
     def _board(self, player: Player, portal: Portal, *, center: bool = False) -> None:
-        self.echo.cancel_recording()
         x, y = self.tile_map.position_for_tile(portal.tile)
         if center and not self._foot_over_dock(player):
             player.move_to(x, y - player.SPRITE_FOOT_OFFSET)
@@ -731,18 +749,24 @@ class MotionStage(Stage1):
 
     def _tick_echo(self, player: Player, delta_time: float) -> None:
         clone = self.echo.clone
-        if clone is not None and self.echo.floor == self.floor:
-            clone.update(delta_time, player)
-            if (clone.clone_state is CloneState.CHASE and not (self.in_transit or self.on_stairs)
+        if clone is not None:
+            prior_floor = self.echo.floor
+            clone.update(delta_time, player if prior_floor == self.floor else None)
+            if self.echo.floor != prior_floor:
+                tile_map = self.floors[self.echo.floor]
+                clone.enter_map(clone.x, clone.y, tile_map.width * tile_map.tile_size,
+                                tile_map.height * tile_map.tile_size)
+            if (clone.clone_state is CloneState.CHASE and self.echo.floor == self.floor
+                    and not (self.in_transit or self.on_stairs)
                     and clone.overlaps(player.collision_bounds)):
                 self._fail(player, "각성한 분신에게 잡혔어요 · Backspace로 분신을 지울 수 있어요")
                 return
-        for passage in self.passages:
+        for passage in self._passages:
             if passage.echo_plate is None:
                 continue
             if self.echo_on_plate(passage):
                 self._echo_open.add(passage)
-            elif passage.kind == "float" or not player.overlaps(passage.bounds):
+            elif passage.kind == "float" or passage.floor != self.floor or not player.overlaps(passage.bounds):
                 self._echo_open.discard(passage)
 
     def _fail(self, player: Player, reason: str) -> None:
@@ -849,7 +873,10 @@ class MotionStage(Stage1):
         clone = self.echo.clone
         if clone is not None and self.echo.floor == floor:
             x, y = camera.world_to_screen(clone.x, clone.y + clone.SPRITE_FOOT_OFFSET)
-            px, py = camera.raised_point(x, y, self._deck_height(clone, floor))
+            pose = clone.replay_pose
+            height = (pose.height if pose is not None and clone.clone_state is not CloneState.CHASE
+                      else self._deck_height(clone, floor))
+            px, py = camera.raised_point(x, y, height)
             layer.actor(clone, camera.local_view(px - x, py - y))
         for portal in self.portals:
             if portal.floor == floor and portal.lift is None:

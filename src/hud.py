@@ -12,6 +12,7 @@ from device_task_panel import draw_device_task_panel
 from entities.clone import CloneState
 from stage_guidance import Objective
 from stages.motion_stage import DeviceWork, MotionStage
+from systems.motion import LOGIC_FPS
 
 Color = tuple[int, int, int]
 
@@ -41,7 +42,7 @@ class Hud:
         location = f"{stage.floor + 1}층"
         if stage.in_transit and stage.visible_lift_room() != (stage.floor, 1.0):
             location = "승강로"
-        title = f"{number} · {stage.name} · {location}"
+        title = f"{number} · {stage.name} · {location} · 라운드 {stage.echo.round_number}"
         color = self.CLEAR_COLOR
         goal, hint = objective.title, objective.detail
         if stage.is_complete:
@@ -56,11 +57,12 @@ class Hud:
         self._draw_label(carried, slot_left, base + 65)
         clone = stage.echo.clone
         echo_status = None
-        if stage.echo.start is not None:
-            echo_status = "녹화 중 · Enter 재생"
-        elif clone is not None and stage.echo.floor == stage.floor:
+        if clone is not None:
             echo_status = ("분신 각성 · Backspace 제거" if clone.clone_state is CloneState.CHASE else
                            f"분신 각성까지 {clone.remaining_awakening_seconds:.1f}초")
+        elif stage.echo.recorder.frame_count:
+            elapsed = stage.echo.recorder.frame_count / LOGIC_FPS
+            echo_status = f"기록 {elapsed:.1f}초 · Space+Enter"
         if echo_status is not None:
             danger = clone is not None and clone.clone_state is not CloneState.REPLAY
             status = self._label("echo", echo_status, self.WARNING_COLOR if danger else (134, 212, 240))

@@ -15,12 +15,23 @@ def _awakening_seconds(movement_frames: int) -> float:
 
 
 @dataclass(frozen=True)
+class RecordedPose:
+    """Local pose for a frame, including scripted floor travel."""
+
+    floor: int
+    x: float
+    y: float
+    height: float = 0.0
+
+
+@dataclass(frozen=True)
 class InputFrame:
     """Input state captured during one fixed game frame."""
 
     pressed_keys: frozenset[int]
     interacting: bool
     moved: bool = False
+    pose: RecordedPose | None = None
 
 
 @dataclass(frozen=True)
@@ -76,9 +87,10 @@ class InputRecorder:
         pressed_keys: set[int] | frozenset[int],
         interacting: bool,
         moved: bool = False,
+        pose: RecordedPose | None = None,
     ) -> None:
         """Append one frame using a defensive copy of the pressed keys."""
-        self._frames.append(InputFrame(frozenset(pressed_keys), interacting, moved))
+        self._frames.append(InputFrame(frozenset(pressed_keys), interacting, moved, pose))
         self._movement_frame_count += moved
 
     def finish(self, *, end_interacting: bool | None = None) -> Recording:

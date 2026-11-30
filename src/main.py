@@ -16,7 +16,6 @@ from hud import Hud
 from perspective import PerspectiveRenderer, PerspectiveView
 from stage_guidance import current_objective
 from stage_lighting import StageLighting
-from surface_geometry import Point, draw_surface
 from stages.motion_stage import MotionStage
 from systems.collision import AABB
 from systems.device_tasks import TaskInput
@@ -54,6 +53,8 @@ show_hitboxes = False
 perspective_enabled = True
 perspective_renderer = PerspectiveRenderer()
 _interaction_key_down = False
+_round_keys_down: set[int] = set()
+ENTER_KEYS = (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER)
 TASK_KEYS: dict[int, TaskInput] = {
     pico2d.SDLK_LEFT: "left", pico2d.SDLK_RIGHT: "right",
     pico2d.SDLK_UP: "up", pico2d.SDLK_DOWN: "down",
@@ -137,6 +138,15 @@ def handle_events() -> bool:
             continue
         key_down = event.type == pico2d.SDL_KEYDOWN
         key = event.key
+        round_pressed = False
+        if key in (*ENTER_KEYS, pico2d.SDLK_SPACE):
+            if key_down:
+                fresh = key not in _round_keys_down
+                _round_keys_down.add(key)
+                round_pressed = (fresh and pico2d.SDLK_SPACE in _round_keys_down
+                                 and any(enter in _round_keys_down for enter in ENTER_KEYS))
+            else:
+                _round_keys_down.discard(key)
         interaction_pressed = False
         if key == pico2d.SDLK_f:
             interaction_pressed = key_down and not _interaction_key_down
@@ -173,8 +183,9 @@ def handle_events() -> bool:
             stage.vision_enabled = not stage.vision_enabled
             stage.observe_player(player)
         elif not stage.is_complete:
-            if key_down and key in (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER):
-                stage.toggle_echo_recording(player)
+            if round_pressed:
+                if stage.finish_echo_round(player):
+                    sync_floor()
             elif key_down and key == pico2d.SDLK_BACKSPACE:
                 stage.dismiss_echo()
             elif interaction_pressed and not stage.use_portal(player) and stage.interact(player):
@@ -211,11 +222,14 @@ def update(delta_time: float) -> None:
         return
 
     was_riding = stage.in_transit
+    previous = player.x, player.y
+    moved = False
     if not was_riding and not stage.on_stairs:
-        previous = player.x, player.y
         player.update(delta_time)
-        stage.echo.record(player, previous)
+        moved = previous != (player.x, player.y)
     stage.update(player, delta_time)
+    if stage.failure_reason is None:
+        stage.record_echo_frame(player, moved=moved)
     if stage.restart_ready:
         restart_stage()
         return
@@ -319,16 +333,6 @@ def _draw_playfield(view: Camera) -> None:
         pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, None)
 
 
-def _draw_objective_marker(target: Point, view: Camera) -> None:
-    local = view.local_view(*stage.floor_origin(stage.floor))
-    x, y = local.world_to_screen(*target)
-    if isinstance(local, PerspectiveView):
-        x, y = local.project_plane(x, y)
-    x, y = round(x), round(y) - 23
-    draw_surface(((x - 10, y), (x, y - 7), (x + 10, y), (x, y + 7)), (13, 26, 33))
-    draw_surface(((x - 6, y), (x, y - 4), (x + 6, y), (x, y + 4)), hud.CLEAR_COLOR)
-
-
 def render() -> None:
     pico2d.clear_canvas()
     width, height = camera.viewport_width, camera.viewport_height
@@ -342,8 +346,6 @@ def render() -> None:
         if view is None:
             _draw_playfield(camera)
         objective = current_objective(stage_number, stage, player)
-        if objective.target is not None and not (stage.is_complete or stage.device_work):
-            _draw_objective_marker(objective.target, view or camera)
         stage.draw_control_prompt(player, view or camera)
         hud.draw(stage_number, stage, objective, width, height, final_stage=stage_number == max(STAGES))
         if stage.device_work is not None:
@@ -413,6 +415,7 @@ def run() -> None:
     """Run the fixed-step game loop until the window is closed."""
     global title_screen, fade_remaining, fade_target, _interaction_key_down
     _interaction_key_down = False
+    _round_keys_down.clear()
     logic_step = 1.0 / LOGIC_FPS
 
     viewport_width, viewport_height = open_fullscreen_canvas()

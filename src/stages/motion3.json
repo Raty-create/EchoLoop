@@ -153,6 +153,7 @@
   "passages": [
     {
       "kind": "bridge",
+      "echo_plate": [6, 7],
       "area": [
         9,
         6,
@@ -168,7 +169,6 @@
     },
     {
       "kind": "float",
-      "echo_plate": [15, 6],
       "area": [
         19,
         6,

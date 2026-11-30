@@ -45,7 +45,7 @@ class MotionNetworkTests(unittest.TestCase):
 
 class MotionLayoutTests(unittest.TestCase):
     def test_each_echo_latch_partitions_the_route_to_the_key(self):
-        routes = ((1, 0, (13, 4), (21, 7)), (2, 1, (19, 6), (3, 8)), (3, 0, (15, 6), (24, 8)))
+        routes = ((1, 0, (13, 4), (21, 7)), (2, 0, (6, 6), (19, 1)), (3, 1, (6, 6), (21, 6)))
         for number, floor, start, key in routes:
             with self.subTest(stage=number):
                 stage = main.build_stage(number)
@@ -127,17 +127,45 @@ class MotionCampaignTests(unittest.TestCase):
         self.press(pico2d.SDLK_f)
         self.finish_device_work()
 
-    def leave_echo_on_plate(self, stage, passage, *route):
-        origin = main.player.x, main.player.y
+    def next_echo_round(self):
+        self.key(pico2d.SDLK_SPACE)
         self.press(pico2d.SDLK_RETURN)
-        self.assertIsNotNone(stage.echo.start)
-        for frames, key in route:
-            self.step(frames, key)
-        self.assertFalse(stage.echo_latch_open(passage))
+        self.key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
+
+    def open_echo_bridge(self, stage):
+        bridge = next(p for p in stage.passages if p.kind == "bridge")
+        self.assertFalse(stage.passage_open(bridge))
+        self.step(10, pico2d.SDLK_DOWN)
+        self.next_echo_round()
+        self.assertEqual((main.player.x, main.player.y), stage.tile_map.player_start_position())
+        self.step(1, pico2d.SDLK_UP)
+        self.step(30, pico2d.SDLK_RIGHT)
+        self.wait_for(lambda: stage.passage_open(bridge))
+
+    def test_round_records_from_first_step_and_requires_both_keys(self):
+        main.load_stage(1)
+        stage = main.stage
+        stage.vision_enabled = False
+        self.step(30)
+        self.next_echo_round()
+        self.assertEqual(stage.echo.recorder.frame_count, 0)
+        self.assertEqual(stage.echo.round_number, 1)
+        self.step(4, pico2d.SDLK_RIGHT)
+        self.step(8)
+        self.assertEqual(stage.echo.recorder.frame_count, 12)
+        self.assertEqual(stage.echo.recorder.movement_frame_count, 4)
         self.press(pico2d.SDLK_RETURN)
-        self.assertEqual((main.player.x, main.player.y), origin)
-        self.wait_for(lambda: stage.echo_latch_open(passage))
-        self.assertTrue(stage.echo_on_plate(passage))
+        self.press(pico2d.SDLK_SPACE)
+        self.assertIsNone(stage.echo.clone)
+        pose = stage.motion.devices["source"].pose
+        destination = main.player.x, main.player.y
+        self.next_echo_round()
+        self.assertEqual(stage.echo.round_number, 2)
+        self.assertEqual((main.player.x, main.player.y), stage.tile_map.player_start_position())
+        self.assertEqual(stage.motion.devices["source"].pose, pose)
+        self.step(12)
+        self.assertEqual((stage.echo.clone.x, stage.echo.clone.y), destination)
+        self.assertEqual(stage.echo.recorder.frame_count, 0)
 
     def walk_around_device(self, frames_right):
         self.step(6, pico2d.SDLK_UP)
@@ -175,7 +203,7 @@ class MotionCampaignTests(unittest.TestCase):
         stage.vision_enabled = False
         self.assertIsNone(stage.control_prompt(main.player))
         first_goal = current_objective(1, stage, main.player)
-        self.assertEqual(first_goal.target, stage.tile_map.position_for_tile((6, 4)))
+        self.assertIn("이송기", first_goal.title)
         self.step(1, pico2d.SDLK_UP)
         self.step(20, pico2d.SDLK_RIGHT)
         self.step(70)
@@ -212,15 +240,24 @@ class MotionCampaignTests(unittest.TestCase):
         self.assertTrue(gate.is_open(stage.motion.devices["gate"].pose))
         self.assertTrue(stage.intersects_solid(gate.bounds))
         self.walk_around_device(20)
-        self.leave_echo_on_plate(stage, gate, (20, pico2d.SDLK_DOWN), (11, pico2d.SDLK_LEFT))
+        self.step(20, pico2d.SDLK_DOWN)
+        self.step(11, pico2d.SDLK_LEFT)
+        self.next_echo_round()
+        self.assertEqual((main.player.x, main.player.y), stage.tile_map.player_start_position())
+        self.assertIs(stage.motion.devices["gate"].pattern, pattern)
+        self.step(1, pico2d.SDLK_UP)
+        self.step(20, pico2d.SDLK_RIGHT)
+        self.walk_around_device(20)
+        self.step(58, pico2d.SDLK_RIGHT)
+        self.walk_around_device(20)
+        self.wait_for(lambda: stage.passage_open(gate))
         self.assertTrue(stage.passage_open(gate))
         self.step(49, pico2d.SDLK_RIGHT)
         self.press(pico2d.SDLK_BACKSPACE)
         self.step(30, pico2d.SDLK_DOWN)
         self.step(20, pico2d.SDLK_RIGHT)
         self.assertTrue(main.stage.has_key)
-        self.assertEqual(current_objective(1, stage, main.player).target,
-                         stage.tile_map.position_for_tile(stage.tile_map.exit_position))
+        self.assertIn("출구", current_objective(1, stage, main.player).title)
         self.step(25, pico2d.SDLK_UP)
         self.assertTrue(main.stage.is_complete)
         self.assertEqual(main.fade_target, 2)
@@ -262,9 +299,22 @@ class MotionCampaignTests(unittest.TestCase):
         stage = main.stage
         stage.vision_enabled = False
         gate = next(p for p in stage.passages if p.kind == "shutter")
-        x, y = stage.tile_map.position_for_tile((13, 6))
-        main.player.move_to(x, y - main.player.SPRITE_FOOT_OFFSET)
-        self.leave_echo_on_plate(stage, gate, (1, None))
+        self.step(1, pico2d.SDLK_UP)
+        self.step(20, pico2d.SDLK_RIGHT)
+        self.step(70)
+        self.operate_device()
+        self.walk_around_device(20)
+        self.step(58, pico2d.SDLK_RIGHT)
+        self.step(20, pico2d.SDLK_DOWN)
+        self.step(7, pico2d.SDLK_RIGHT)
+        self.next_echo_round()
+        self.step(1, pico2d.SDLK_UP)
+        self.step(20, pico2d.SDLK_RIGHT)
+        self.walk_around_device(20)
+        self.step(58, pico2d.SDLK_RIGHT)
+        self.step(20, pico2d.SDLK_DOWN)
+        self.step(7, pico2d.SDLK_RIGHT)
+        self.wait_for(lambda: stage.echo_on_plate(gate))
         self.assertIsNone(stage.motion.devices["gate"].pattern)
         self.assertTrue(stage.intersects_solid(gate.bounds))
         self.wait_for(lambda: stage.restart_ready or stage.failure_reason is not None, frames=920)
@@ -282,6 +332,7 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(30, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: stage.motion.devices["rail"].pose == 1)
         self.operate_device()
+        self.open_echo_bridge(stage)
         self.walk_around_device(20)
         self.step(82, pico2d.SDLK_RIGHT)
         self.operate_device()
@@ -331,11 +382,7 @@ class MotionCampaignTests(unittest.TestCase):
         self.assertEqual(stage.scene_player_position(main.player)[1] + main.player.SPRITE_FOOT_OFFSET,
                          stage.shaft.top[1])
         self.step(70, pico2d.SDLK_UP)
-        gate = next(p for p in stage.passages if p.kind == "echo_gate")
-        self.assertTrue(stage.intersects_solid(gate.bounds))
-        self.step(60, pico2d.SDLK_LEFT)
-        self.leave_echo_on_plate(stage, gate, (10, pico2d.SDLK_RIGHT), (10, pico2d.SDLK_DOWN))
-        self.step(100, pico2d.SDLK_LEFT)
+        self.step(160, pico2d.SDLK_LEFT)
         self.step(20, pico2d.SDLK_DOWN)
         self.assertTrue(stage.has_key)
         self.step(20, pico2d.SDLK_UP)
@@ -344,7 +391,7 @@ class MotionCampaignTests(unittest.TestCase):
         self.assertEqual(stage.floor, 1)
         self.wait_for(lambda: not stage.on_stairs)
         self.assertEqual(stage.floor, 0)
-        self.assertEqual(stage.echo.floor, 1)
+        self.assertEqual(stage.echo.floor, 0)
         self.step(25, pico2d.SDLK_UP)
         self.assertTrue(stage.is_complete)
         self.assertEqual(main.fade_target, 3)
@@ -478,9 +525,6 @@ class MotionCampaignTests(unittest.TestCase):
 
     def cross_cooling_float(self, stage, valve):
         floating = next(p for p in stage.passages if p.kind == "float")
-        self.wait_for(lambda: floating.is_open(valve.pose))
-        self.assertTrue(stage.intersects_solid(floating.bounds))
-        self.leave_echo_on_plate(stage, floating, (30, pico2d.SDLK_LEFT))
         self.wait_for(lambda: valve.pose > 0.75)
         self.wait_for(lambda: stage.passage_open(floating))
         self.step(60, pico2d.SDLK_RIGHT)
@@ -496,6 +540,7 @@ class MotionCampaignTests(unittest.TestCase):
         conveyor = stage.motion.devices["conveyor"]
         self.wait_for(lambda: conveyor.pose == 1)
         self.operate_device()
+        self.open_echo_bridge(stage)
         self.walk_around_device(20)
         self.step(110, pico2d.SDLK_RIGHT)
         self.operate_device()
@@ -508,6 +553,7 @@ class MotionCampaignTests(unittest.TestCase):
         self.assertEqual(stage.floor, 0)
         self.assertIs(main.stage_map, stage.floors[0])
         self.assertIs(valve.pattern, pattern)
+        self.assertEqual({frame.pose.floor for frame in stage.echo.recorder.frames}, {0, 1})
         self.step(10, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: valve.pose == 1)
         self.step(120, pico2d.SDLK_RIGHT)
@@ -522,6 +568,7 @@ class MotionCampaignTests(unittest.TestCase):
         self.step(30, pico2d.SDLK_RIGHT)
         self.wait_for(lambda: stage.motion.devices["conveyor"].pose == 1)
         self.operate_device()
+        self.open_echo_bridge(stage)
         self.walk_around_device(20)
         self.step(79, pico2d.SDLK_RIGHT)
         self.step(30, pico2d.SDLK_DOWN)
