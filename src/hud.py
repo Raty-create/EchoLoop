@@ -92,11 +92,11 @@ class Hud:
         else:
             hint = "분신들이 길을 열면 열쇠를 챙겨 출구로 이동하세요"
             label = f"재생 {count}/{stage.MAX_CLONES}"
-        if stage.toggle_switches:
+        if type(stage) is Stage4:
             if not count:
-                hint = "토글은 Space 한 번  ·  압력판은 Space를 누른 채 Enter로 기록"
+                hint = "마름모 발판에서 Space를 누른 채 Enter로 첫 분신 기록"
             elif stage.can_record:
-                hint = "분신이 길을 열면 열쇠와 출구로  ·  Enter로 추가 기록"
+                hint = "열린 이동 벽을 지나 두 번째 발판에서 Space를 누른 채 Enter"
         if isinstance(stage, Stage5) and stage.sequence is not None:
             if not stage.sequence.is_complete:
                 if stage.sequence.rejected:

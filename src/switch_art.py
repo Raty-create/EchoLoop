@@ -6,7 +6,7 @@ import pico2d
 
 
 class SwitchMark(Enum):
-    TOGGLE = auto()
+    PRESSURE_DIAMOND = auto()
     PRESSURE = auto()
     DIAMOND = auto()
     RING = auto()
@@ -23,8 +23,8 @@ class SwitchMark(Enum):
 _SEQUENCE = (222, 176, 255)
 _LINKED = (165, 235, 136)
 _MARKS = {
-    SwitchMark.TOGGLE: ((255, 190, 102), ((0, -3, 0, 3), (-1, -2, 1, 2),
-                                         (-2, -1, 2, 1), (-3, 0, 3, 0))),
+    SwitchMark.PRESSURE_DIAMOND: ((255, 190, 102), ((0, -3, 0, 3), (-1, -2, 1, 2),
+                                                   (-2, -1, 2, 1), (-3, 0, 3, 0))),
     SwitchMark.PRESSURE: ((132, 223, 252), ((-3, 1, 3, 2), (-3, -2, 3, -1))),
     SwitchMark.DIAMOND: (_SEQUENCE, ((0, -3, 0, 3), (-1, -2, 1, 2),
                                      (-2, -1, 2, 1), (-3, 0, 3, 0))),

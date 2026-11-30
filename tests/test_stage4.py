@@ -40,33 +40,33 @@ class Stage4Tests(unittest.TestCase):
         self.assertLess(self.player.x, self.stage.wall.x)
         self.assertFalse(self.stage.wall.is_open)
 
-    def test_toggle_flips_only_on_a_fresh_press_on_the_switch(self) -> None:
+    def test_diamond_plate_opens_the_wall_only_while_held(self) -> None:
         tile = self.stage.switch_positions[0]
         x, y = self.stage.tile_map.position_for_tile(tile)
         self.player.is_interacting = True
         self.stage.update(self.player)
-        self.player.move_to(x, y - self.player.SPRITE_FOOT_OFFSET)
-        self.stage.update(self.player)
         self.assertNotIn(tile, self.stage.active_switches)
-
-        self.player.is_interacting = False
-        self.stage.update(self.player)
-        self.player.is_interacting = True
-        for _ in range(240):
+        self.player.move_to(x, y - self.player.SPRITE_FOOT_OFFSET)
+        for _ in range(20):
             self.stage.update(self.player)
         self.assertIn(tile, self.stage.active_switches)
         self.assertTrue(self.stage.wall.is_open)
 
         self.player.is_interacting = False
-        self.player.move_to(*self.spawn)
-        self.stage.update(self.player)
-        self.assertIn(tile, self.stage.active_switches)
-        self.player.move_to(x, y - self.player.SPRITE_FOOT_OFFSET)
-        self.player.is_interacting = True
         for _ in range(20):
             self.stage.update(self.player)
         self.assertNotIn(tile, self.stage.active_switches)
-        self.assertFalse(self.stage.wall.is_open)
+        self.assertEqual(self.stage.wall.open_fraction, 0)
+
+        self.player.is_interacting = True
+        for _ in range(20):
+            self.stage.update(self.player)
+        self.assertTrue(self.stage.wall.is_open)
+        self.player.move_to(*self.spawn)
+        for _ in range(20):
+            self.stage.update(self.player)
+        self.assertNotIn(tile, self.stage.active_switches)
+        self.assertEqual(self.stage.wall.open_fraction, 0)
 
     def test_two_recordings_replay_in_sync_and_open_separate_barriers(self) -> None:
         self.assertFalse(self.stage.finish_recording(self.player))
@@ -116,3 +116,20 @@ class Stage4Tests(unittest.TestCase):
         self._save_switch_recording()
         self._walk(20)
         self.assertFalse(self.stage.door_open)
+
+    def test_awakening_keeps_the_diamond_plate_wall_open(self) -> None:
+        tile = self.stage.switch_positions[0]
+        x, y = self.stage.tile_map.position_for_tile(tile)
+        recording = Recording((InputFrame(frozenset(), True),))
+        clone = Clone(recording, x, y - Clone.SPRITE_FOOT_OFFSET, 1120, 680, self.stage.intersects_solid)
+        clone._elapsed_frames = clone._awakening_frame - 21
+        self.stage.clones.append(clone)
+        self._walk(20)
+        self.assertTrue(self.stage.wall.is_open)
+
+        self._walk(1)
+        self.assertIs(clone.clone_state, CloneState.CHASE)
+        self._walk(20)
+        self.assertFalse(clone.overlaps(self.stage.tile_map.interaction_bounds(tile)))
+        self.assertNotIn(tile, self.stage.active_switches)
+        self.assertTrue(self.stage.wall.is_open)
