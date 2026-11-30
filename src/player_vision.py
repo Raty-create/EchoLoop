@@ -67,7 +67,8 @@ class PlayerVision:
         self._buffer = (ctypes.c_ubyte * len(self._pixels)).from_buffer(self._pixels)
         self._fading: dict[tuple[int, int], int] = {}
         self._texture: pico2d.Image | None = None
-        self._dirty = True
+        # Rows of the pixel buffer not yet uploaded to the texture, as [first, last).
+        self._dirty_rows: tuple[int, int] | None = None
 
     @staticmethod
     def _wall_casters(tile_map: TileMap) -> tuple[Occluder, ...]:
@@ -132,6 +133,13 @@ class PlayerVision:
                      for alpha in range(256))
 
     def _advance_fades(self, step: int) -> None:
+        if not self._fading:
+            return
+        rows = [row for row, _ in self._fading]
+        first, last = min(rows), max(rows) + 1
+        if self._dirty_rows is not None:
+            first, last = min(first, self._dirty_rows[0]), max(last, self._dirty_rows[1])
+        self._dirty_rows = first, last
         # Apply the same fade to a run of alpha bytes in one slice operation.
         for (row, target), remaining in tuple(self._fading.items()):
             pending = 0
@@ -151,7 +159,6 @@ class PlayerVision:
                 self._fading[row, target] = pending
             else:
                 del self._fading[row, target]
-            self._dirty = True
 
     def _update_mask(self, column: int, row: int, door_open: bool, barriers: tuple[AABB, ...]) -> None:
         x, y = (column + 0.5) / self._sx, self._world_height - (row + 0.5) / self._sy
@@ -276,10 +283,15 @@ class PlayerVision:
         if self._texture is None:
             self._texture = make_light_texture(self._width, self._height, self._buffer,
                                                sdl.SDL_BLENDMODE_BLEND)
-        elif self._dirty:
-            if sdl.SDL_UpdateTexture(self._texture.texture, None, self._buffer, self._width * 4) != 0:
+        elif self._dirty_rows is not None:
+            # Upload only the rows a fade touched; the whole mask is several megabytes.
+            first, last = self._dirty_rows
+            pitch = self._width * 4
+            rect = sdl.SDL_Rect(0, first, self._width, last - first)
+            pixels = ctypes.c_void_p(ctypes.addressof(self._buffer) + first * pitch)
+            if sdl.SDL_UpdateTexture(self._texture.texture, ctypes.byref(rect), pixels, pitch) != 0:
                 raise RuntimeError("Unable to update the player vision mask.")
-        self._dirty = False
+        self._dirty_rows = None
         x, y = camera.world_to_screen(self._world_width / 2, self._world_height / 2)
         self._texture.draw(x, y, self._world_width, self._world_height)
 
