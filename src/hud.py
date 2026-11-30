@@ -112,11 +112,12 @@ class Hud:
                                  "첫 장벽 너머 기록 발판으로 이동하세요", cls.CLEAR_COLOR)
             elif not count:
                 hint = "장벽 개방  ·  건너편 압력판에서 Space를 누른 채 Enter"
-            elif count == 1:
-                hint = "남은 압력판에서 Space를 누른 채 Enter"
+            elif stage.can_record and count < stage.MAX_CLONES - 1:
+                hint = "다음 장벽 너머 압력판에서 Space를 누른 채 Enter"
+            elif stage.can_record:
+                hint = "마지막 압력판은 출구 통로 문을 엽니다  ·  Space를 누른 채 Enter"
             else:
-                label = f"재생 {count}"
-                hint = "분신이 연 통로로 이동해 열쇠와 출구를 찾으세요"
+                hint = "분신들이 연 통로로 열쇠를 모아 출구 통로 문을 지나세요"
         if isinstance(stage, Stage6):
             if stage.has_key:
                 if stage.echo_disarmed:

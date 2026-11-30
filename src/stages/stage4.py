@@ -32,7 +32,9 @@ class Stage4(Stage1):
         switches = sorted((*pressure_tiles, *alternate_switches), key=lambda tile: tile[0])
         walls = sorted(tile_map._find_tiles(self.WALL_TILE), key=lambda tile: tile[0])
         doors = tile_map._find_tiles(tile_map.DOOR)
-        if len(switches) != self.MAX_CLONES or len(walls) != len(switches) - 1 or len(doors) != 1:
+        # Alternate switches are operated by the player, so they do not use an echo slot.
+        echo_switches = len(switches) - len(alternate_switches)
+        if echo_switches != self.MAX_CLONES or len(walls) != len(switches) - 1 or len(doors) != 1:
             raise ValueError("Each switch must control one barrier, with the last controlling the door.")
         self.switch_positions = tuple(switches)
         self.switch_bounds = tuple(tile_map.interaction_bounds(tile) for tile in switches)
