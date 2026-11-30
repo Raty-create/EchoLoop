@@ -1,4 +1,4 @@
-"""Animated title artwork and start prompt."""
+"""Animated title artwork and menu."""
 
 from __future__ import annotations
 
@@ -10,12 +10,13 @@ from pathlib import Path
 import pico2d
 import pico2d.pico2d as sdl
 
+from title_menu import TitleMenu
+
 
 class TitleScreen:
     ART_PATH = Path(__file__).parents[1] / "assets" / "echoloop_title.png"
     DIM_ART_PATH = ART_PATH.with_name("echoloop_title_dim.png")
     TRAIL_PERIOD = 6.0
-    PROMPT_PERIOD = 2.4
     EXIT_LIGHT_PERIOD = 8.6
     # Each row gives y and the outer/inner fade edges from left to right.
     # The spill widens below the player's feet and tapers into the ambient floor.
@@ -39,17 +40,17 @@ class TitleScreen:
 
     def __init__(self) -> None:
         self.elapsed = 0.0
+        self.menu = TitleMenu()
         self._art: pico2d.Image | None = None
-        self._prompt: pico2d.Image | None = None
         self._exit_light: pico2d.Image | None = None
 
     def update(self, delta_time: float) -> None:
         self.elapsed += delta_time
+        self.menu.update(delta_time)
 
     def draw(self, width: int, height: int) -> None:
         if self._art is None:
             self._art = pico2d.load_image(str(self.ART_PATH))
-            self._prompt = self._load_prompt()
             self._exit_light = self._load_exit_light(self._art.w, self._art.h)
 
         scale = min(width / self._art.w, height / self._art.h)
@@ -64,8 +65,7 @@ class TitleScreen:
         sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, sdl.SDL_BLENDMODE_BLEND)
         try:
             self._draw_trails(left, bottom, art_width, art_height)
-            if self._prompt is not None:
-                self._draw_prompt(width / 2, bottom + art_height * 0.15)
+            self.menu.draw(width, height)
         finally:
             sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, sdl.SDL_BLENDMODE_NONE)
 
@@ -168,37 +168,7 @@ class TitleScreen:
                     *color, alpha, filled=True,
                 )
 
-    def _draw_prompt(self, x: float, y: float) -> None:
-        half_width = self._prompt.w / 2 + 24
-        half_height = self._prompt.h / 2 + 7
-        pico2d.draw_rectangle(
-            x - half_width, y - half_height, x + half_width, y + half_height,
-            9, 11, 26, 185, filled=True,
-        )
-        pulse = 0.80 + 0.20 * math.cos(self.elapsed / self.PROMPT_PERIOD * math.tau)
-        self._prompt.opacify(pulse)
-        self._prompt.draw(x, y)
-
-    @staticmethod
-    def _load_prompt() -> pico2d.Image | None:
-        """Cache the instruction as a texture so it can fade without re-rendering text."""
-        font_dir = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
-        for path in (font_dir / "malgunbd.ttf", font_dir / "arialbd.ttf", Path("arial.ttf")):
-            try:
-                font = pico2d.load_font(str(path), 18)
-            except OSError:
-                continue
-            try:
-                surface = sdl.TTF_RenderUTF8_Blended(
-                    font.font, b"PRESS ENTER", sdl.SDL_Color(235, 242, 255, 255)
-                )
-            finally:
-                sdl.TTF_CloseFont(font.font)
-            if surface:
-                try:
-                    texture = sdl.SDL_CreateTextureFromSurface(sdl.renderer, surface)
-                finally:
-                    sdl.SDL_FreeSurface(surface)
-                if texture:
-                    return pico2d.Image(texture)
-        return None
+    def close(self) -> None:
+        self.menu.close()
+        self._art = None
+        self._exit_light = None

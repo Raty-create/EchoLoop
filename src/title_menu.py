@@ -1,0 +1,149 @@
+"""Mouse controls drawn over the animated title artwork."""
+
+from __future__ import annotations
+
+import math
+import os
+from pathlib import Path
+
+import pico2d
+import pico2d.pico2d as sdl
+
+from systems.collision import AABB, centered_bounds
+
+
+class TitleMenu:
+    INK = (241, 235, 228)
+    PANEL = (18, 17, 32)
+    BUTTON = (35, 33, 57)
+    ACTIVE_BUTTON = (27, 48, 66)
+    BORDER = (113, 103, 152)
+    ACCENT = (135, 223, 230)
+    QUIT_PROMPT = "정말로 종료하시겠습니까?"
+
+    def __init__(self) -> None:
+        self.confirming_exit = False
+        self._pointer = (-1, -1)
+        self._hovered: str | None = None
+        self._pressed: str | None = None
+        self._hover = dict.fromkeys(("플레이", "종료", "예", "아니오"), 0.0)
+        self._font = None
+        self._labels: dict[str, pico2d.Image] = {}
+
+    def _buttons(self, width: int, height: int) -> dict[str, AABB]:
+        x, y = width / 2, height / 2
+        if self.confirming_exit:
+            return {
+                "예": centered_bounds(x - 67, y - 35, 55, 20),
+                "아니오": centered_bounds(x + 67, y - 35, 55, 20),
+            }
+        half_width = min(68, width / 7)
+        spacing = 2 * half_width + 16
+        return {
+            label: centered_bounds(x + offset * spacing, height * 0.165, half_width, 21)
+            for offset, label in zip((-0.5, 0.5), ("플레이", "종료"))
+        }
+
+    def _update_hover(self, width: int, height: int) -> None:
+        x, y = self._pointer
+        self._hovered = next((
+            label for label, (left, right, bottom, top) in self._buttons(width, height).items()
+            if left <= x <= right and bottom <= y <= top
+        ), None)
+
+    def handle_event(self, event: pico2d.Event, width: int, height: int) -> str | None:
+        if event.type == pico2d.SDL_KEYDOWN and event.key == pico2d.SDLK_ESCAPE:
+            self.confirming_exit = not self.confirming_exit
+            self._pressed = None
+            self._update_hover(width, height)
+        if event.type not in (pico2d.SDL_MOUSEMOTION, pico2d.SDL_MOUSEBUTTONDOWN,
+                              pico2d.SDL_MOUSEBUTTONUP):
+            return None
+
+        self._pointer = event.x, height - 1 - event.y
+        self._update_hover(width, height)
+        if event.type == pico2d.SDL_MOUSEMOTION or event.button != pico2d.SDL_BUTTON_LEFT:
+            return None
+        if event.type == pico2d.SDL_MOUSEBUTTONDOWN:
+            self._pressed = self._hovered
+            return None
+
+        clicked = self._pressed if self._pressed == self._hovered else None
+        self._pressed = None
+        if clicked == "플레이":
+            return "play"
+        if clicked == "예":
+            return "quit"
+        if clicked in ("종료", "아니오"):
+            self.confirming_exit = clicked == "종료"
+            self._update_hover(width, height)
+        return None
+
+    def update(self, delta_time: float) -> None:
+        weight = 1 - math.exp(-15 * delta_time)
+        for label, hover in self._hover.items():
+            target = float(label == self._hovered)
+            self._hover[label] = hover + (target - hover) * weight
+
+    def draw(self, width: int, height: int) -> None:
+        if self.confirming_exit:
+            x, y = width / 2, height / 2
+            half_width = min(190, x - 12)
+            pico2d.draw_rectangle(0, 0, width, height, 8, 7, 18, 172, filled=True)
+            self._box(centered_bounds(x, y, half_width, 78), self.PANEL, self.BORDER)
+            self._draw_label(self.QUIT_PROMPT, x, y + 29, 1.12)
+        for label, bounds in self._buttons(width, height).items():
+            self._draw_button(label, bounds)
+
+    def _draw_button(self, label: str, bounds: AABB) -> None:
+        left, right, bottom, top = bounds
+        x, y = (left + right) / 2, (bottom + top) / 2
+        hover = self._hover[label]
+        scale = 1 + 0.075 * hover
+        edges = centered_bounds(x, y, (right - left) / 2 * scale, (top - bottom) / 2 * scale)
+        left, right, bottom, top = edges
+        primary = label in ("플레이", "아니오")
+        border = self.ACCENT if primary else tuple(
+            round(base + (accent - base) * hover) for base, accent in zip(self.BORDER, self.ACCENT)
+        )
+        self._box(edges, self.ACTIVE_BUTTON if primary else self.BUTTON, border)
+        pico2d.draw_rectangle(left + 5, bottom + 9, left + 6, top - 9, *border, filled=True)
+        self._draw_label(label, x, y + 1, scale)
+
+    @staticmethod
+    def _box(bounds: AABB, fill: tuple[int, int, int], border: tuple[int, int, int]) -> None:
+        left, right, bottom, top = bounds
+        pico2d.draw_rectangle(left + 2, bottom - 4, right + 2, top - 4,
+                              7, 7, 16, 200, filled=True)
+        pico2d.draw_rectangle(left, bottom, right, top, *fill, filled=True)
+        pico2d.draw_rectangle(left, bottom, right, top, *border)
+
+    def _draw_label(self, label: str, x: float, y: float, scale: float = 1) -> None:
+        if label not in self._labels:
+            if self._font is None:
+                font_dir = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
+                candidates = (font_dir / "malgunbd.ttf", font_dir / "malgun.ttf", Path("malgun.ttf"))
+                for path in candidates:
+                    self._font = sdl.TTF_OpenFont(os.fsencode(path), 20)
+                    if self._font:
+                        break
+            if not self._font:
+                return
+            surface = sdl.TTF_RenderUTF8_Blended(self._font, label.encode(), sdl.SDL_Color(*self.INK, 255))
+            if not surface:
+                return
+            try:
+                texture = sdl.SDL_CreateTextureFromSurface(sdl.renderer, surface)
+            finally:
+                sdl.SDL_FreeSurface(surface)
+            if not texture:
+                return
+            self._labels[label] = pico2d.Image(texture)
+        image = self._labels[label]
+        image.draw(x, y, image.w * scale, image.h * scale)
+
+    def close(self) -> None:
+        self._labels.clear()
+        if self._font:
+            sdl.TTF_CloseFont(self._font)
+        self._font = None

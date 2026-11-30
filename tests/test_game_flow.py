@@ -58,7 +58,7 @@ class GameFlowTests(unittest.TestCase):
         self.assertEqual(presented, [1, 2, 4, 5])
         self.assertTrue(all(call.args == (tick,) for call in update.call_args_list))
 
-    def test_enter_fades_from_the_title_into_a_fresh_stage(self) -> None:
+    def test_play_click_fades_from_the_title_into_a_fresh_stage(self) -> None:
         self.addCleanup(main.load_stage, 1)
         main.load_stage(2)
         main.title_screen = TitleScreen()
@@ -71,14 +71,12 @@ class GameFlowTests(unittest.TestCase):
         self.assertFalse(main.player.pressed_keys)
         self._key(pico2d.SDLK_c)
         self._key(pico2d.SDLK_b)
+        self._key(pico2d.SDLK_RETURN)
+        self._key(pico2d.SDLK_KP_ENTER)
         self.assertIsNone(main.fade_target)
 
-        events = [
-            SimpleNamespace(type=pico2d.SDL_KEYDOWN, key=pico2d.SDLK_RETURN),
-            SimpleNamespace(type=pico2d.SDL_MOUSEMOTION),
-        ]
-        with patch.object(pico2d, "get_events", return_value=events):
-            self.assertTrue(main.handle_events())
+        self.assertTrue(self._click_title_button("플레이"))
+        self.assertEqual(main.fade_target, 1)
         self.assertIs(main.title_screen, title)
         self.assertEqual(main.stage_number, 2)
         self._step(20)
@@ -97,6 +95,53 @@ class GameFlowTests(unittest.TestCase):
         self._step(2, pico2d.SDLK_RIGHT)
         self.assertGreater(main.player.x, start_x)
         self.assertAlmostEqual(title.elapsed, 0.60)
+
+    def test_title_exit_requires_confirmation_and_accepts_cancel(self) -> None:
+        self.addCleanup(main.load_stage, 1)
+        main.title_screen = TitleScreen()
+        self.assertTrue(self._click_title_button("종료"))
+        self.assertTrue(main.title_screen.menu.confirming_exit)
+        self.assertTrue(self._click_title_button("아니오"))
+        self.assertFalse(main.title_screen.menu.confirming_exit)
+        self.assertTrue(self._click_title_button("종료"))
+        self.assertFalse(self._click_title_button("예"))
+
+    def test_title_hover_grows_and_shrinks_over_multiple_ticks(self) -> None:
+        self.addCleanup(main.load_stage, 1)
+        main.title_screen = TitleScreen()
+        menu = main.title_screen.menu
+        x, y = self._title_button_center("플레이")
+        self._title_mouse(pico2d.SDL_MOUSEMOTION, x, y)
+        self._step(1)
+        first_growth = menu._hover["플레이"]
+        self.assertGreater(first_growth, 0)
+        self._step(1)
+        self.assertLess(first_growth, menu._hover["플레이"])
+        full_growth = menu._hover["플레이"]
+        self._title_mouse(pico2d.SDL_MOUSEMOTION, 0, 0)
+        self._step(1)
+        first_shrink = menu._hover["플레이"]
+        self.assertGreater(first_shrink, 0)
+        self.assertLess(first_shrink, full_growth)
+        self._step(30)
+        self.assertAlmostEqual(menu._hover["플레이"], 0, places=3)
+
+    def _title_button_center(self, label: str) -> tuple[int, int]:
+        left, right, bottom, top = main.title_screen.menu._buttons(
+            main.camera.viewport_width, main.camera.viewport_height
+        )[label]
+        return round((left + right) / 2), round((bottom + top) / 2)
+
+    def _click_title_button(self, label: str) -> bool:
+        x, y = self._title_button_center(label)
+        self.assertTrue(self._title_mouse(pico2d.SDL_MOUSEBUTTONDOWN, x, y))
+        return self._title_mouse(pico2d.SDL_MOUSEBUTTONUP, x, y)
+
+    def _title_mouse(self, kind: int, x: int, y: int) -> bool:
+        event = SimpleNamespace(type=kind, x=x, y=main.camera.viewport_height - 1 - y,
+                                button=pico2d.SDL_BUTTON_LEFT)
+        with patch.object(pico2d, "get_events", return_value=[event]):
+            return main.handle_events()
 
     def _key(self, key: int, event_type: int = pico2d.SDL_KEYDOWN) -> None:
         event = SimpleNamespace(type=event_type, key=key)

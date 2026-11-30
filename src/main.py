@@ -110,6 +110,8 @@ def load_stage(number: int) -> None:
     camera.world_width = stage_map.width * TILE_SIZE
     camera.world_height = stage_map.height * TILE_SIZE
     camera.follow(player.x, player.y)
+    if title_screen is not None:
+        title_screen.close()
     title_screen = None
     fade_remaining = None
     fade_target = None
@@ -161,6 +163,16 @@ def handle_events() -> bool:
     for event in pico2d.get_events():
         if event.type == pico2d.SDL_QUIT:
             return False
+        if title_screen is not None:
+            if fade_remaining is None:
+                action = title_screen.menu.handle_event(
+                    event, camera.viewport_width, camera.viewport_height
+                )
+                if action == "play":
+                    begin_stage_fade(1)
+                elif action == "quit":
+                    return False
+            continue
         if event.type not in (pico2d.SDL_KEYDOWN, pico2d.SDL_KEYUP):
             continue
         key_down = event.type == pico2d.SDL_KEYDOWN
@@ -171,10 +183,6 @@ def handle_events() -> bool:
         if key_down and event.key == pico2d.SDLK_ESCAPE:
             return False
         if fade_remaining is not None:
-            continue
-        if title_screen is not None:
-            if key_down and event.key in (pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER):
-                begin_stage_fade(1)
             continue
         if key_down and event.key in (pico2d.SDLK_c, pico2d.SDLK_b):
             target = stage_number + (1 if event.key == pico2d.SDLK_c else -1)
@@ -422,6 +430,8 @@ def run() -> None:
                 update(logic_step)
             render()
     finally:
+        if title_screen is not None:
+            title_screen.close()
         title_screen = None
         fade_remaining = None
         fade_target = None
