@@ -10,7 +10,7 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from camera import Camera
-from surface_geometry import Point, Region, draw_surface
+from surface_geometry import Color, Point, Region, draw_surface
 
 
 class PerspectiveProjection:
@@ -129,7 +129,7 @@ class PerspectiveView(Camera):
     def draw_billboard(
         self, image: pico2d.Image, source: Region, ground: Point,
         destination: tuple[float, float, int, int],
-        *, flip_horizontal: bool = False,
+        *, flip_horizontal: bool = False, tint: Color = (255, 255, 255), alpha: int = 255,
     ) -> None:
         """Keep a character upright and uniformly scaled around its ground pivot."""
         gx, gy = ground
@@ -144,7 +144,7 @@ class PerspectiveView(Camera):
                 screen_x + (px - gx) * scale, screen_y + (py - gy) * scale,
             )
             points.append((plane_x + self._pad_x, plane_y + self._pad_y))
-        draw_surface(tuple(points), (255, 255, 255), image=image, region=source,
+        draw_surface(tuple(points), tint, alpha, image=image, region=source,
                      flip_horizontal=flip_horizontal)
 
 

@@ -12,6 +12,7 @@ import pico2d.pico2d as sdl
 
 from camera import Camera
 from perspective import PerspectiveView
+from surface_geometry import Color
 from systems.collision import AABB, centered_bounds
 
 
@@ -78,6 +79,7 @@ class Player:
         PlayerState.DEAD: 16,
     }
     SPRITE_SHEET_PATH = Path(__file__).parents[2] / "assets" / "echoloop_technician_sheet.png"
+    _sprite_sheet: pico2d.Image | None = None
     SHADOW_PATH = SPRITE_SHEET_PATH.with_name("character_shadow.png")
     # Crop out the transparent padding in the generated PNG.
     SHADOW_CROP = (654, 259, 863, 208)
@@ -104,7 +106,6 @@ class Player:
         self._animation_time = 0.0
         self._animation_state = PlayerState.IDLE
         self._press_contact_pending = False
-        self._sprite_sheet: pico2d.Image | None = None
         self._shadow: pico2d.Image | None = None
 
     def handle_key_event(self, event_type: int, key: int) -> None:
@@ -373,30 +374,33 @@ class Player:
             *self.SHADOW_SIZE,
         )
 
-    def draw(self, camera: Camera | None = None) -> None:
-        """Draw the current state, direction, and animation frame."""
-        if self._sprite_sheet is None:
-            self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
+    @staticmethod
+    def release_sprite_sheet() -> None:
+        """Release the shared atlas before shutting down the renderer."""
+        Player._sprite_sheet = None
 
-        source_left, source_bottom, source_width, source_height = self._sprite_source_rect()
+    def draw(
+        self, camera: Camera | None = None, *, tint: Color = (255, 255, 255), alpha: int = 255,
+    ) -> None:
+        """Draw the current state, direction, and animation frame."""
+        if Player._sprite_sheet is None:
+            Player._sprite_sheet = pico2d.load_image(str(Player.SPRITE_SHEET_PATH))
+        sheet = Player._sprite_sheet
+
+        source = self._sprite_source_rect()
         ground = self._screen_ground(camera)
         self._draw_ground_shadow(ground)
-        destination = self._sprite_destination_rect(
-            ground,
-            source_width,
-            source_height,
-        )
+        destination = self._sprite_destination_rect(ground, source[2], source[3])
         if isinstance(camera, PerspectiveView):
-            camera.draw_billboard(self._sprite_sheet,
-                                  (source_left, source_bottom, source_width, source_height),
-                                  ground, destination)
+            camera.draw_billboard(sheet, source, ground, destination, tint=tint, alpha=alpha)
             return
-        self._sprite_sheet.clip_composite_draw(
-            source_left,
-            source_bottom,
-            source_width,
-            source_height,
-            0,
-            "none",
-            *destination,
-        )
+        modulated = tint != (255, 255, 255) or alpha != 255
+        if modulated:
+            sdl.SDL_SetTextureColorMod(sheet.texture, *tint)
+            sdl.SDL_SetTextureAlphaMod(sheet.texture, alpha)
+        try:
+            sheet.clip_composite_draw(*source, 0, "none", *destination)
+        finally:
+            if modulated:
+                sdl.SDL_SetTextureColorMod(sheet.texture, 255, 255, 255)
+                sdl.SDL_SetTextureAlphaMod(sheet.texture, 255)

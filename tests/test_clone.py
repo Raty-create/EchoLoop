@@ -1,7 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
@@ -9,7 +9,8 @@ import pico2d
 
 from entities.clone import Clone, CloneState
 from camera import Camera
-from entities.player import Player, PlayerDirection
+from entities.player import Player, PlayerDirection, PlayerState
+from perspective import PerspectiveView
 from stages.tile_map import TileMap
 from systems.chase_navigation import ChaseNavigation
 from systems.input_recorder import InputFrame, Recording
@@ -33,9 +34,8 @@ class CloneTests(unittest.TestCase):
             self.tile_map.intersects_solid,
         )
 
-    def test_clone_uses_blue_sheet(self) -> None:
-        self.assertEqual(Clone.SPRITE_SHEET_PATH.name, "clone_blue_sheet.png")
-        self.assertTrue(Clone.SPRITE_SHEET_PATH.exists())
+    def tearDown(self) -> None:
+        Player.release_sprite_sheet()
 
     def test_clone_replays_the_same_path_as_the_player(self) -> None:
         frames = tuple(
@@ -54,6 +54,7 @@ class CloneTests(unittest.TestCase):
         for frame in recording.frames:
             player.apply_input(frame.pressed_keys, frame.interacting, 1 / 60)
             clone.update(1 / 60)
+            self.assertEqual(clone._sprite_source_rect(), player._sprite_source_rect())
 
         self.assertEqual((clone.x, clone.y), (player.x, player.y))
         self.assertEqual(clone.direction, player.direction)
@@ -82,17 +83,16 @@ class CloneTests(unittest.TestCase):
         self.assertTrue(clone.is_interacting)
         self.assertTrue(clone.replay_finished)
 
-    @patch("entities.player.sdl.SDL_SetTextureColorMod")
-    @patch("entities.clone.pico2d.load_image")
-    def test_stationary_echo_shows_lifted_then_planted_boot(self, load_image, _tint) -> None:
+    def test_stationary_echo_shows_the_player_plate_press_animation(self) -> None:
         clone = self._clone(Recording((InputFrame(frozenset(), True, False),)))
         poses = []
         for _ in range(24):
             clone.update(1 / 60)
-            clone.draw()
-            poses.append(load_image.return_value.clip_composite_draw.call_args.args[0] // 32)
-        self.assertEqual(list(dict.fromkeys(poses)), [0, 4, 2])
-        self.assertEqual(poses[-1], 2)
+            self.assertIs(clone._animation_state, PlayerState.INTERACT)
+            poses.append(clone._animation_frame)
+        count = Player.STATE_FRAME_COUNTS[PlayerState.INTERACT]
+        self.assertEqual(list(dict.fromkeys(poses)), list(range(count)))
+        self.assertEqual(poses[-1], count - 1)
 
     def test_removed_clone_stops_replaying(self) -> None:
         recording = Recording(
@@ -200,43 +200,75 @@ class CloneTests(unittest.TestCase):
                 break
         self.assertTrue(clone.overlaps(trap))
 
+    @patch("entities.player.sdl.SDL_SetTextureAlphaMod")
     @patch("entities.player.sdl.SDL_SetTextureColorMod")
-    @patch("entities.clone.pico2d.load_image")
-    def test_draw_uses_compact_blue_and_red_sprite_sheets(self, load_image, _tint) -> None:
+    @patch("entities.player.pico2d.load_image")
+    def test_flat_draw_uses_one_atlas_and_restores_the_player_colors(self, load_image, tint, opacity) -> None:
         clone = self._clone(Recording(()))
-        clone.draw()
-        load_image.assert_any_call(str(Clone.SPRITE_SHEET_PATH))
-        load_image.assert_any_call(str(Player.SHADOW_PATH))
-        draw = load_image.return_value.clip_composite_draw
-        self.assertEqual(draw.call_args.args[:4], (0, 96, 32, 32))
-        shadow_draw = load_image.return_value.clip_draw
-        ground = clone._screen_ground(None)
-        self.assertEqual(shadow_draw.call_args.args[4:], (*ground, 36, 12))
+        player = Player(clone.x, clone.y, 1280, 960)
+        sheet, echo_shadow, player_shadow = Mock(), Mock(), Mock()
+        load_image.side_effect = [sheet, echo_shadow, player_shadow]
+        clone._elapsed_frames = clone._awakening_frame - 6
+        for state, color, alpha in (
+            (CloneState.REPLAY, Clone.REPLAY_TINT, Clone.REPLAY_ALPHA),
+            (CloneState.WARNING, Clone.REPLAY_TINT, Clone.WARNING_ALPHA),
+            (CloneState.CHASE, Clone.CHASE_TINT, Clone.CHASE_ALPHA),
+        ):
+            clone.clone_state = state
+            clone.draw()
+            self.assertEqual(tint.call_args_list[-2:], [
+                call(sheet.texture, *color), call(sheet.texture, 255, 255, 255),
+            ])
+            self.assertEqual(opacity.call_args_list[-2:], [
+                call(sheet.texture, alpha), call(sheet.texture, 255),
+            ])
+            self.assertEqual(sheet.clip_composite_draw.call_args.args[:4], player._sprite_source_rect())
 
-        clone.clone_state = CloneState.CHASE
-        clone.draw()
-        load_image.assert_called_with(str(Clone.CHASE_SHEET_PATH))
-        self.assertEqual(shadow_draw.call_count, 2)
+        player.draw()
+        self.assertEqual(load_image.call_args_list, [
+            call(str(Player.SPRITE_SHEET_PATH)), call(str(Player.SHADOW_PATH)), call(str(Player.SHADOW_PATH)),
+        ])
+        self.assertEqual(opacity.call_count, 6)
 
         clone.remove()
         clone.draw()
-        self.assertEqual(shadow_draw.call_count, 2)
+        self.assertEqual(echo_shadow.clip_draw.call_count, 3)
+        self.assertEqual(sheet.clip_composite_draw.call_count, 4)
 
+    @patch("perspective.draw_surface")
     @patch("entities.player.sdl.SDL_SetTextureColorMod")
-    @patch("entities.clone.pico2d.load_image")
-    def test_shadow_stays_centered_when_the_clone_turns(self, load_image, _tint) -> None:
+    @patch("entities.player.pico2d.load_image")
+    def test_perspective_draw_tints_the_shared_sprite_quad(self, load_image, _tint, draw_surface) -> None:
+        clone = self._clone(Recording(()))
+        camera = Camera(440, 320, 1280, 960)
+        camera.follow(clone.x, clone.y)
+        view = PerspectiveView(camera, 120, 108)
+        clone.clone_state = CloneState.CHASE
+        clone.draw(view)
+        self.assertEqual(draw_surface.call_args.args[1:], (Clone.CHASE_TINT, Clone.CHASE_ALPHA))
+        self.assertIs(draw_surface.call_args.kwargs["image"], load_image.return_value)
+        self.assertEqual(draw_surface.call_args.kwargs["region"], clone._sprite_source_rect())
+        load_image.return_value.clip_composite_draw.assert_not_called()
+
+    @patch("entities.player.sdl.SDL_SetTextureAlphaMod")
+    @patch("entities.player.sdl.SDL_SetTextureColorMod")
+    @patch("entities.player.pico2d.load_image")
+    def test_all_eight_directions_keep_the_clone_anchored_to_its_shadow(self, load_image, _tint, _opacity) -> None:
         clone = self._clone(Recording(()))
         camera = Camera(440, 320, 1280, 960)
         camera.follow(clone.x, clone.y)
         ground = clone._screen_ground(camera)
-        for direction, sprite_offset in ((PlayerDirection.LEFT, 1), (PlayerDirection.RIGHT, -1)):
+        frames = set()
+        for direction in PlayerDirection:
             clone.direction = direction
             clone.draw(camera)
             image = load_image.return_value
+            frames.add(image.clip_composite_draw.call_args.args[:4])
             self.assertEqual(image.clip_draw.call_args.args[4:], (*ground, 36, 12))
             self.assertEqual(image.clip_composite_draw.call_args.args[6:], (
-                ground[0] + sprite_offset, ground[1] + 22, 48, 48,
+                ground[0], ground[1] + 26, 64, 64,
             ))
+        self.assertEqual(len(frames), 8)
 
 
 if __name__ == "__main__":

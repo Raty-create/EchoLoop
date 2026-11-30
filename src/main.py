@@ -446,6 +446,7 @@ def run() -> None:
         fade_target = None
         hud.close()
         perspective_renderer.close()
+        Player.release_sprite_sheet()
         pico2d.close_canvas()
 
 

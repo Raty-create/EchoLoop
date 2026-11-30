@@ -6,13 +6,9 @@ import math
 from collections import deque
 from collections.abc import Callable
 from enum import Enum, auto
-from pathlib import Path
-
-import pico2d
 
 from camera import Camera
-from perspective import PerspectiveView
-from entities.player import Player, PlayerDirection, PlayerState
+from entities.player import Player
 from systems.chase_navigation import Cell, ChaseNavigation, Point
 from systems.collision import AABB
 from systems.input_recorder import LOGIC_FPS, Recording
@@ -30,28 +26,14 @@ class CloneState(Enum):
 class Clone(Player):
     """A player copy driven by a fixed-frame recording."""
 
-    SPRITE_SHEET_PATH = Path(__file__).parents[2] / "assets" / "clone_blue_sheet.png"
-    CHASE_SHEET_PATH = SPRITE_SHEET_PATH.with_name("clone_red_sheet.png")
     CHASE_SPEED_RATIO = 0.7
     REPATH_SECONDS = 0.18
-    WALK_FPS = 8.0
-    SETTLE_FRAMES = 0
     WARNING_FRAMES = int(LOGIC_FPS)
-    SPRITE_TILE_SIZE = 32
-    # All rows have one transparent pixel below the boots. The side row is
-    # half a pixel left of center before mirroring.
-    SPRITE_ANCHOR_X = (16, 15.5, 16)
-    STATE_FRAME_COUNTS = {**Player.STATE_FRAME_COUNTS, PlayerState.MOVE: 6}
-    SPRITE_DIRECTIONS = {
-        PlayerDirection.DOWN: (0, "none"),
-        PlayerDirection.DOWN_LEFT: (0, "none"),
-        PlayerDirection.DOWN_RIGHT: (0, "h"),
-        PlayerDirection.LEFT: (1, "none"),
-        PlayerDirection.RIGHT: (1, "h"),
-        PlayerDirection.UP: (2, "none"),
-        PlayerDirection.UP_LEFT: (2, "none"),
-        PlayerDirection.UP_RIGHT: (2, "h"),
-    }
+    REPLAY_TINT = (108, 171, 255)
+    CHASE_TINT = (255, 98, 108)
+    REPLAY_ALPHA = 158
+    CHASE_ALPHA = 178
+    WARNING_ALPHA = 85
 
     def __init__(
         self,
@@ -71,7 +53,6 @@ class Clone(Player):
         self._awakening_frame = round(recording.awakening_seconds * LOGIC_FPS)
         self._elapsed_frames = 0
         self._replay_frame = 0
-        self._chase_sheet: pico2d.Image | None = None
         self._navigation = (ChaseNavigation(canvas_width, canvas_height, tile_size / 2,
                                             (self.COLLISION_WIDTH, self.COLLISION_HEIGHT),
                                             intersects_solid, chase_hazards)
@@ -185,42 +166,15 @@ class Clone(Player):
         self.clone_state = CloneState.REMOVED
 
     def draw(self, camera: Camera | None = None) -> None:
-        """Draw the compact blue or red echo sprite, flashing during the warning."""
+        """Tint the player sprite by echo state and pulse its alpha during the warning."""
         if self.clone_state is CloneState.REMOVED:
             return
-
-        flashing_red = (
+        flicker = (
             self.clone_state is CloneState.WARNING
             and (self._awakening_frame - self._elapsed_frames) // 6 % 2 == 1
         )
-        if self.clone_state is CloneState.CHASE or flashing_red:
-            if self._chase_sheet is None:
-                self._chase_sheet = pico2d.load_image(str(self.CHASE_SHEET_PATH))
-            sheet = self._chase_sheet
+        if self.clone_state is CloneState.CHASE:
+            super().draw(camera, tint=self.CHASE_TINT, alpha=self.CHASE_ALPHA)
         else:
-            if self._sprite_sheet is None:
-                self._sprite_sheet = pico2d.load_image(str(self.SPRITE_SHEET_PATH))
-            sheet = self._sprite_sheet
-
-        row, flip = self.SPRITE_DIRECTIONS[self.direction]
-        if self.pressing_plate:
-            # The compact echo sheet has lifted and planted boots in poses 4 and 2.
-            frame = (0, 4, 2)[min(2, self._animation_frame // 4)]
-        elif self._animation_state is PlayerState.MOVE:
-            frame = self._animation_frame
-        else:
-            frame = 0
-        ground = self._screen_ground(camera)
-        self._draw_ground_shadow(ground)
-        size = self.SPRITE_TILE_SIZE
-        anchor_x = self.SPRITE_ANCHOR_X[row]
-        if flip == "h":
-            anchor_x = size - anchor_x
-        destination = self._anchored_sprite_rect(
-            ground, (size, size), (anchor_x, 1), self.RENDER_SIZE / size,
-        )
-        source = (frame * size, (3 - row) * size, size, size)
-        if isinstance(camera, PerspectiveView):
-            camera.draw_billboard(sheet, source, ground, destination, flip_horizontal=flip == "h")
-        else:
-            sheet.clip_composite_draw(*source, 0, flip, *destination)
+            alpha = self.WARNING_ALPHA if flicker else self.REPLAY_ALPHA
+            super().draw(camera, tint=self.REPLAY_TINT, alpha=alpha)
