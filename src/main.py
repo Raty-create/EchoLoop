@@ -172,6 +172,8 @@ def handle_events() -> bool:
                     begin_stage_fade(1)
                 elif action == "quit":
                     return False
+                elif action == "volume":
+                    set_effects_volume(title_screen.menu.effects_volume)
             continue
         if event.type not in (pico2d.SDL_KEYDOWN, pico2d.SDL_KEYUP):
             continue
@@ -284,6 +286,13 @@ def _begin_next_stage_when_exit_opens() -> None:
     next_stage = stage_number + 1
     if stage.is_complete and stage_map.exit_animation_finished and next_stage in STAGES:
         begin_stage_fade(next_stage)
+
+
+def set_effects_volume(percent: int) -> None:
+    """Set WAV channel volume for current and future sound effects."""
+    if pico2d_backend.audio_on:
+        volume = round(pico2d_backend.MIX_MAX_VOLUME * percent / 100)
+        pico2d_backend.Mix_Volume(-1, volume)
 
 
 def play_awakening_warning() -> None:

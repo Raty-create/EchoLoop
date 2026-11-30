@@ -22,27 +22,41 @@ class TitleMenu:
     QUIT_PROMPT = "정말로 종료하시겠습니까?"
 
     def __init__(self) -> None:
-        self.confirming_exit = False
+        self.page = "main"
+        self.effects_volume = 100
         self._pointer = (-1, -1)
         self._hovered: str | None = None
         self._pressed: str | None = None
-        self._hover = dict.fromkeys(("플레이", "종료", "예", "아니오"), 0.0)
+        self._dragging = False
+        self._hover = dict.fromkeys(("플레이", "설정", "종료", "예", "아니오", "뒤로"), 0.0)
         self._font = None
         self._labels: dict[str, pico2d.Image] = {}
 
     def _buttons(self, width: int, height: int) -> dict[str, AABB]:
         x, y = width / 2, height / 2
-        if self.confirming_exit:
+        if self.page == "confirm_exit":
             return {
                 "예": centered_bounds(x - 67, y - 35, 55, 20),
                 "아니오": centered_bounds(x + 67, y - 35, 55, 20),
             }
+        if self.page == "settings":
+            return {"뒤로": centered_bounds(x, y - 63, 55, 19)}
         half_width = min(68, width / 7)
         spacing = 2 * half_width + 16
         return {
             label: centered_bounds(x + offset * spacing, height * 0.165, half_width, 21)
-            for offset, label in zip((-0.5, 0.5), ("플레이", "종료"))
+            for offset, label in zip((-1, 0, 1), ("플레이", "설정", "종료"))
         }
+
+    @staticmethod
+    def _slider(width: int, height: int) -> AABB:
+        return centered_bounds(width / 2, height / 2 - 15, min(149, width / 2 - 38), 3)
+
+    def _show_page(self, page: str, width: int, height: int) -> None:
+        self.page = page
+        self._pressed = None
+        self._dragging = False
+        self._update_hover(width, height)
 
     def _update_hover(self, width: int, height: int) -> None:
         x, y = self._pointer
@@ -53,16 +67,34 @@ class TitleMenu:
 
     def handle_event(self, event: pico2d.Event, width: int, height: int) -> str | None:
         if event.type == pico2d.SDL_KEYDOWN and event.key == pico2d.SDLK_ESCAPE:
-            self.confirming_exit = not self.confirming_exit
-            self._pressed = None
-            self._update_hover(width, height)
+            self._show_page("confirm_exit" if self.page == "main" else "main", width, height)
         if event.type not in (pico2d.SDL_MOUSEMOTION, pico2d.SDL_MOUSEBUTTONDOWN,
                               pico2d.SDL_MOUSEBUTTONUP):
             return None
 
         self._pointer = event.x, height - 1 - event.y
         self._update_hover(width, height)
-        if event.type == pico2d.SDL_MOUSEMOTION or event.button != pico2d.SDL_BUTTON_LEFT:
+        moving = event.type == pico2d.SDL_MOUSEMOTION
+        if not moving and event.button != pico2d.SDL_BUTTON_LEFT:
+            return None
+        if self.page == "settings":
+            left, right, bottom, top = self._slider(width, height)
+            x, y = self._pointer
+            if (
+                event.type == pico2d.SDL_MOUSEBUTTONDOWN
+                and left - 10 <= x <= right + 10 and bottom - 10 <= y <= top + 10
+            ):
+                self._dragging = True
+                self._pressed = None
+            if self._dragging:
+                if event.type == pico2d.SDL_MOUSEBUTTONUP:
+                    self._dragging = False
+                volume = round(100 * min(1, max(0, (x - left) / (right - left))))
+                if volume != self.effects_volume:
+                    self.effects_volume = volume
+                    return "volume"
+                return None
+        if moving:
             return None
         if event.type == pico2d.SDL_MOUSEBUTTONDOWN:
             self._pressed = self._hovered
@@ -74,9 +106,9 @@ class TitleMenu:
             return "play"
         if clicked == "예":
             return "quit"
-        if clicked in ("종료", "아니오"):
-            self.confirming_exit = clicked == "종료"
-            self._update_hover(width, height)
+        page = {"설정": "settings", "종료": "confirm_exit", "아니오": "main", "뒤로": "main"}.get(clicked)
+        if page is not None:
+            self._show_page(page, width, height)
         return None
 
     def update(self, delta_time: float) -> None:
@@ -86,14 +118,29 @@ class TitleMenu:
             self._hover[label] = hover + (target - hover) * weight
 
     def draw(self, width: int, height: int) -> None:
-        if self.confirming_exit:
+        if self.page != "main":
             x, y = width / 2, height / 2
             half_width = min(190, x - 12)
             pico2d.draw_rectangle(0, 0, width, height, 8, 7, 18, 172, filled=True)
-            self._box(centered_bounds(x, y, half_width, 78), self.PANEL, self.BORDER)
-            self._draw_label(self.QUIT_PROMPT, x, y + 29, 1.12)
+            if self.page == "confirm_exit":
+                self._box(centered_bounds(x, y, half_width, 78), self.PANEL, self.BORDER)
+                self._draw_label(self.QUIT_PROMPT, x, y + 29, 1.12)
+            else:
+                self._box(centered_bounds(x, y, half_width, 100), self.PANEL, self.BORDER)
+                self._draw_label("설정", x, y + 62, 1.25)
+                self._draw_slider(width, height)
         for label, bounds in self._buttons(width, height).items():
             self._draw_button(label, bounds)
+
+    def _draw_slider(self, width: int, height: int) -> None:
+        left, right, bottom, top = self._slider(width, height)
+        y = (bottom + top) / 2
+        thumb = left + (right - left) * self.effects_volume / 100
+        self._draw_label("효과음 음량", left + 50, y + 26, 0.92)
+        self._draw_label(f"{self.effects_volume}%", right - 24, y + 26, 0.92)
+        pico2d.draw_rectangle(left, bottom, right, top, *self.BORDER, filled=True)
+        pico2d.draw_rectangle(left, bottom, thumb, top, *self.ACCENT, filled=True)
+        self._box(centered_bounds(thumb, y, 6, 10), self.ACCENT, self.INK)
 
     def _draw_button(self, label: str, bounds: AABB) -> None:
         left, right, bottom, top = bounds
