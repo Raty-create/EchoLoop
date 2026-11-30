@@ -20,6 +20,8 @@ class Stage4(Stage1):
     WALL_TILE = TileMap.SLIDING_WALL
     FAILURE_DISPLAY_FRAMES = int(LOGIC_FPS)
     LATCH_BARRIERS_WITH_KEY = False
+    # Stage 4 shows its barriers with the same door art as the exit door.
+    BARRIERS_USE_DOOR_ART = True
 
     def __init__(
         self, tile_map: TileMap, *, alternate_switches: tuple[tuple[int, int], ...] = (),
@@ -167,8 +169,11 @@ class Stage4(Stage1):
             switch_marks=self._switch_marks,
         )
         for tile, wall in zip(self._wall_tiles, self.walls):
-            self.tile_map.draw_sliding_wall(tile, wall, camera, layer,
-                                            switch_mark=self._switch_marks.get(tile))
+            switch_mark = self._switch_marks.get(tile)
+            if self.BARRIERS_USE_DOOR_ART:
+                self.tile_map.draw_gate(tile, wall.open_fraction, camera, layer, switch_mark=switch_mark)
+            else:
+                self.tile_map.draw_sliding_wall(tile, wall, camera, layer, switch_mark=switch_mark)
 
     def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
         self._draw_map(camera, layer)

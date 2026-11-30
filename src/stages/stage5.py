@@ -16,6 +16,7 @@ from world_layer import WorldLayer
 
 class Stage5(Stage4):
     MAX_CLONES = 3
+    BARRIERS_USE_DOOR_ART = False
     SEQUENCE_MARKS = (SwitchMark.DIAMOND, SwitchMark.RING, SwitchMark.TRIANGLE, SwitchMark.SQUARE)
     DOCUMENTS = {
         "?": ClueDocument("센서 교정 일지", (
