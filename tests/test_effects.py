@@ -124,5 +124,37 @@ class MainEffectsTests(unittest.TestCase):
                 main.update(TICK)
             awaken.assert_called_once()
 
+    def test_stepping_on_spikes_freezes_briefly_and_sprays_sparks(self) -> None:
+        main.load_stage(3)
+        trap = main.stage.trap
+        main.player.move_to(trap.x - 40, trap.y - main.player.SPRITE_FOOT_OFFSET)
+        main.player.handle_key_event(pico2d.SDL_KEYDOWN, pico2d.SDLK_RIGHT)
+        for _ in range(20):
+            main.update(TICK)
+            if main.stage.failure_reason is not None:
+                break
+        self.assertIsNotNone(main.stage.failure_reason)
+        self.assertEqual(main.stage.effect_events, [])
+        self.assertTrue(main.effects.particles)
+        frames_left = main.stage._failure_frames_remaining
+        frozen = []
+        for _ in range(4):
+            main.update(TICK)
+            frozen.append(main.stage._failure_frames_remaining == frames_left)
+        self.assertEqual(frozen, [True, True, True, False])
+
+    def test_an_echo_on_the_spikes_triggers_a_lighter_hit(self) -> None:
+        main.load_stage(3)
+        trap = main.stage.trap
+        main.update(TICK)
+        main.finish_recording()
+        clone = main.stage.clone
+        clone.move_to(trap.x, trap.y - clone.SPRITE_FOOT_OFFSET)
+        with patch.object(main.effects, "hit_stop", wraps=main.effects.hit_stop) as hit_stop:
+            main.update(TICK)
+        self.assertIsNone(main.stage.clone)
+        hit_stop.assert_called_once_with(2)
+        self.assertTrue(main.effects.particles)
+
 if __name__ == "__main__":
     unittest.main()

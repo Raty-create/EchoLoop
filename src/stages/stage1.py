@@ -25,6 +25,8 @@ class Stage1:
         self.is_complete = False
         self.door_open = False
         self._dying_echoes: list[Clone] = []
+        # Presentation cues (kind, x, y) that main drains each tick; never read by logic.
+        self.effect_events: list[tuple[str, float, float]] = []
         self._door_motion: DoorMotion | None = None
         self.vision_enabled = True
         self.lab_depth = LabDepthRoom(tile_map) if tile_map.zone_style is not None else None

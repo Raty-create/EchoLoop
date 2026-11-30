@@ -321,6 +321,7 @@ def update(delta_time: float) -> None:
             moved=(player.x, player.y) != previous_position,
         )
     stage.update(player, delta_time)
+    _play_stage_effects()
     stage.observe_player(player, delta_time)
     if isinstance(stage, Stage4):
         echoes = tuple(stage.clones)
@@ -372,6 +373,28 @@ def play_awakening_warning() -> None:
     if warning_sound is None:
         warning_sound = pico2d.load_wav(str(WARNING_SOUND_PATH))
     warning_sound.play()
+
+
+SPIKE_SPARKS = ((255, 238, 196), (255, 170, 92), (214, 64, 58))
+ECHO_SPARKS = ((150, 196, 255), (255, 238, 196), (255, 110, 120))
+
+
+def _play_stage_effects() -> None:
+    """Turn the stage's presentation cues from this tick into screen effects."""
+    events = stage.effect_events
+    if not events:
+        return
+    for kind, x, y in events:
+        if kind == "spike_player":
+            effects.hit_stop(3)
+            effects.shake(0.55, 0.3)
+            effects.flash((255, 60, 60), 56, 0.18)
+            effects.burst(x, y, SPIKE_SPARKS, count=18, speed=280)
+        elif kind == "spike_echo":
+            effects.hit_stop(2)
+            effects.shake(0.35, 0.22)
+            effects.burst(x, y, ECHO_SPARKS, count=14, speed=230)
+    events.clear()
 
 
 def play_awakening_effects() -> None:

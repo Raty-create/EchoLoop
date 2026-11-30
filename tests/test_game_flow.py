@@ -394,9 +394,12 @@ class GameFlowTests(unittest.TestCase):
     def _wait_for(self, condition, frames: int = 240) -> None:
         for _ in range(frames):
             if condition():
-                return
+                break
             self._step(1)
         self.assertTrue(condition(), (main.stage_number, main.player.x, main.player.y))
+        # Let a hit-stop triggered by the awaited event settle before scripted walking resumes.
+        while main.effects.frozen:
+            self._step(1)
 
     def _through_wall(self, index: int, approach: tuple[int, int]) -> None:
         self._walk_to(approach)

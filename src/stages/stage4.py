@@ -124,7 +124,9 @@ class Stage4(Stage1):
             return
         if self.is_complete:
             return
-        if any(trap.touches(player) for trap in self.traps):
+        trap = next((trap for trap in self.traps if trap.touches(player)), None)
+        if trap is not None:
+            self.effect_events.append(("spike_player", trap.x, trap.y))
             self._fail(player, "플레이어가 가시 함정에 닿았습니다")
             return
         awakening_plates = set()
@@ -169,7 +171,10 @@ class Stage4(Stage1):
 
     def _update_clone(self, clone: Clone, player: Player, delta_time: float) -> bool:
         awakening_press = clone.update(delta_time, player)
-        if clone.clone_state is not CloneState.REMOVED and any(trap.touches(clone) for trap in self.traps):
+        trap = (next((trap for trap in self.traps if trap.touches(clone)), None)
+                if clone.clone_state is not CloneState.REMOVED else None)
+        if trap is not None:
+            self.effect_events.append(("spike_echo", trap.x, trap.y))
             self._echo_trapped(clone)
             self._start_echo_death(clone)
         return awakening_press

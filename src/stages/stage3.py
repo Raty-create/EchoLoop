@@ -89,6 +89,7 @@ class Stage3(Stage1):
         if self.is_complete:
             return
         if self.trap.touches(player):
+            self.effect_events.append(("spike_player", self.trap.x, self.trap.y))
             self._fail(player, "플레이어가 가시 함정에 닿았습니다")
             return
 
@@ -97,6 +98,7 @@ class Stage3(Stage1):
             if clone.update(delta_time, player) and clone.overlaps(self.switch_bounds):
                 self._awakening_door_latched = True
             if self.trap.touches(clone):
+                self.effect_events.append(("spike_echo", self.trap.x, self.trap.y))
                 self.echo_disarmed = clone.clone_state is CloneState.CHASE
                 self._start_echo_death(clone)
                 self.clone = None
