@@ -9,7 +9,6 @@ import pico2d
 
 import main
 from effects import EffectLevel, Effects
-from door_cinematic import DoorCinematic
 
 
 TICK = 1 / main.LOGIC_FPS
@@ -156,70 +155,6 @@ class MainEffectsTests(unittest.TestCase):
         self.assertIsNone(main.stage.clone)
         hit_stop.assert_called_once_with(2)
         self.assertTrue(main.effects.particles)
-
-    def _hold_switch(self) -> None:
-        switch_x, switch_y = main.stage_map.position_for_tile(main.stage.switch_position)
-        main.player.move_to(switch_x, switch_y - main.player.SPRITE_FOOT_OFFSET)
-        main.player.handle_key_event(pico2d.SDL_KEYDOWN, pico2d.SDLK_SPACE)
-        for _ in range(10):
-            main.update(TICK)
-            if main.stage.door_open:
-                return
-        self.fail("door did not open")
-
-    def test_first_door_opening_pans_to_the_door_and_holds_logic(self) -> None:
-        self._hold_switch()
-        self.assertTrue(main.door_cinematic.active)
-        door = main.stage.door_position
-        door_x, door_y = main.stage_map.position_for_tile(door)
-        start_distance = abs(main.camera.tracked_x - door_x)
-        player_position = main.player.x, main.player.y
-        frames = main.stage.recorder.frame_count
-        shown, shaken, closest = [], False, start_distance
-        ticks = round(DoorCinematic().total_seconds * main.LOGIC_FPS) + 2
-        for _ in range(ticks):
-            main.update(TICK)
-            shown.append(main.stage.door_fraction_overrides.get(door))
-            shaken |= main.effects.shake_offset() != (0, 0)
-            closest = min(closest, abs(main.camera.tracked_x - door_x))
-            if not main.door_cinematic.active:
-                break
-        self.assertFalse(main.door_cinematic.active)
-        self.assertEqual((main.player.x, main.player.y), player_position)
-        self.assertEqual(main.stage.recorder.frame_count, frames)
-        self.assertEqual(shown[0], 0.0)
-        self.assertEqual(shown[-1], 1.0)
-        self.assertEqual(shown, sorted(shown))
-        self.assertTrue(shaken)
-        self.assertGreater(start_distance, 80)
-        self.assertLess(closest, 8)
-
-        # The leaf stays open while the real door finishes, and the same door never repeats the beat.
-        for _ in range(20):
-            main.update(TICK)
-            self.assertEqual(main.stage._shown_fraction(door, main.stage._door_motion.open_fraction), 1.0)
-        self.assertEqual(main.stage.door_fraction_overrides, {})
-        main.player.handle_key_event(pico2d.SDL_KEYUP, pico2d.SDLK_SPACE)
-        for _ in range(30):
-            main.update(TICK)
-        self.assertFalse(main.stage.door_open)
-        main.restart_stage()
-        self._hold_switch()
-        self.assertFalse(main.door_cinematic.active)
-
-    def test_door_cinematic_is_skipped_when_effects_are_off(self) -> None:
-        self.addCleanup(setattr, main.effects, "level", main.effects.level)
-        main.effects.level = EffectLevel.OFF
-        self._hold_switch()
-        self.assertFalse(main.door_cinematic.active)
-        self.assertEqual(main.stage.door_fraction_overrides, {})
-
-    def test_loading_a_stage_shows_its_doors_again(self) -> None:
-        self._hold_switch()
-        main.load_stage(2)
-        self.assertFalse(main.door_cinematic.active)
-        self._hold_switch()
-        self.assertTrue(main.door_cinematic.active)
 
 if __name__ == "__main__":
     unittest.main()

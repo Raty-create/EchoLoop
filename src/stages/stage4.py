@@ -47,7 +47,6 @@ class Stage4(Stage1):
             for switch, gate in zip(switches, (*walls, doors[0])):
                 mark = SwitchMark.PRESSURE_DIAMOND if switch in diamond_plates else SwitchMark.PRESSURE
                 self._switch_marks[switch] = self._switch_marks[gate] = mark
-        self.door_position = doors[0]
         self._door_motion = DoorMotion(tile_map.bounds_for_tile(doors[0]))
         self.walls = self._closed_walls()
         self.active_switches: frozenset[tuple[int, int]] = frozenset()
@@ -158,11 +157,6 @@ class Stage4(Stage1):
         )
         super().update(player, delta_time)
 
-    def door_fractions(self) -> dict[tuple[int, int], float]:
-        fractions = super().door_fractions()
-        fractions.update((tile, wall.open_fraction) for tile, wall in zip(self._wall_tiles, self.walls))
-        return fractions
-
     def _update_switches(self, actors: tuple[Player, ...]) -> frozenset[tuple[int, int]]:
         return frozenset(
             tile for tile, bounds in zip(self.switch_positions, self.switch_bounds)
@@ -204,8 +198,7 @@ class Stage4(Stage1):
         for tile, wall in zip(self._wall_tiles, self.walls):
             switch_mark = self._switch_marks.get(tile)
             if self.BARRIERS_USE_DOOR_ART:
-                self.tile_map.draw_gate(tile, self._shown_fraction(tile, wall.open_fraction),
-                                        camera, layer, switch_mark=switch_mark)
+                self.tile_map.draw_gate(tile, wall.open_fraction, camera, layer, switch_mark=switch_mark)
             else:
                 self.tile_map.draw_sliding_wall(tile, wall, camera, layer, switch_mark=switch_mark)
         for trap in self.traps:

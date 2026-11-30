@@ -28,9 +28,6 @@ class Stage1:
         # Presentation cues (kind, x, y) that main drains each tick; never read by logic.
         self.effect_events: list[tuple[str, float, float]] = []
         self._door_motion: DoorMotion | None = None
-        self.door_position: tuple[int, int] | None = None
-        # Display-only leaf fractions set by main during a door cinematic.
-        self.door_fraction_overrides: dict[tuple[int, int], float] = {}
         self.vision_enabled = True
         self.lab_depth = LabDepthRoom(tile_map) if tile_map.zone_style is not None else None
         self.reset_vision()
@@ -102,19 +99,7 @@ class Stage1:
         """Draw stage 1 with its current objective state."""
         self._draw_tiles(camera, layer)
 
-    def door_fractions(self) -> dict[tuple[int, int], float]:
-        """Return how far each door or gate has opened, keyed by its tile."""
-        if self._door_motion is None or self.door_position is None:
-            return {}
-        return {self.door_position: self._door_motion.open_fraction}
-
-    def _shown_fraction(self, tile: tuple[int, int], fraction: float) -> float:
-        return self.door_fraction_overrides.get(tile, fraction)
-
     def _draw_tiles(self, camera: Camera | None, layer: WorldLayer | None, **door_and_switches) -> None:
-        if door_and_switches.get("door_fraction") is not None and self.door_position is not None:
-            door_and_switches["door_fraction"] = self._shown_fraction(
-                self.door_position, door_and_switches["door_fraction"])
         if self.lab_depth is not None:
             self.lab_depth.prepare(camera)
         self.tile_map.draw(

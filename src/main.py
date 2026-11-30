@@ -12,7 +12,6 @@ import pico2d.pico2d as pico2d_backend
 
 from camera import Camera
 from clue_document import draw_clue_prompt
-from door_cinematic import DoorCinematic
 from effects import Effects
 from ending_screen import EndingScreen
 from entities.clone import CloneState
@@ -71,7 +70,6 @@ show_hitboxes = False
 perspective_enabled = True
 perspective_renderer = PerspectiveRenderer()
 effects = Effects()
-door_cinematic = DoorCinematic()
 
 
 def intersects_solid(bounds: AABB) -> bool:
@@ -130,7 +128,6 @@ def load_stage(number: int) -> None:
     fade_target = None
     fade_duration = STAGE_FADE_IN_SECONDS
     effects.clear()
-    door_cinematic.reset()
 
 
 def show_ending() -> None:
@@ -170,7 +167,6 @@ def restart_stage(*, after_failure: bool = False) -> None:
     stage.observe_player(player)
     camera.follow(player.x, player.y)
     effects.clear()
-    door_cinematic.restart()
 
 
 def finish_recording() -> bool:
@@ -179,8 +175,6 @@ def finish_recording() -> bool:
         return False
     if not stage.finish_recording(player):
         return False
-    door_cinematic.restart()
-    stage.door_fraction_overrides = {}
     player.move_to(*stage.recording_start)
     stage.observe_player(player)
     camera.follow(player.x, player.y)
@@ -299,11 +293,6 @@ def update(delta_time: float) -> None:
         return
     if isinstance(stage, Stage5) and stage.open_document is not None:
         return
-    if door_cinematic.active:
-        focus = door_cinematic.update(delta_time, (player.x, player.y), effects)
-        stage.door_fraction_overrides = door_cinematic.display_fractions()
-        camera.track(*focus, delta_time, look_ahead=False)
-        return
     if logic_frozen:
         # Hit-stop skips whole ticks for every actor and the recorder alike,
         # so recordings and replays stay frame-aligned.
@@ -333,7 +322,6 @@ def update(delta_time: float) -> None:
         )
     stage.update(player, delta_time)
     _play_stage_effects()
-    _observe_doors()
     stage.observe_player(player, delta_time)
     if isinstance(stage, Stage4):
         echoes = tuple(stage.clones)
@@ -409,20 +397,6 @@ def _play_stage_effects() -> None:
     events.clear()
 
 
-def logic_paused() -> bool:
-    """Return whether a hit-stop or door cinematic is holding game logic."""
-    return effects.frozen or door_cinematic.active
-
-
-def _observe_doors() -> None:
-    """Start the door cinematic the first time each door or gate opens in a stage."""
-    fractions = stage.door_fractions()
-    if fractions:
-        positions = {tile: stage_map.position_for_tile(tile) for tile in fractions}
-        door_cinematic.observe(fractions, positions, effects.enabled)
-    stage.door_fraction_overrides = door_cinematic.display_fractions()
-
-
 def play_awakening_effects() -> None:
     """Short, strong jolt as an echo turns red and starts the hunt."""
     effects.shake(0.8, 0.35)
@@ -479,7 +453,7 @@ def render() -> None:
         projected = (perspective_enabled
                      and perspective_renderer.draw(
                          camera, lambda view: _draw_playfield(view, clue_position),
-                         focus=_perspective_focus(),
+                         focus=(player.x, player.y + player.SPRITE_FOOT_OFFSET),
                          offset=shake,
                      ))
         if not projected:
@@ -492,13 +466,6 @@ def render() -> None:
     if fade_remaining is not None:
         draw_scene_fade(fade_remaining)
     pico2d.update_canvas()
-
-
-def _perspective_focus() -> tuple[float, float]:
-    """Keep the player framed, except while the camera visits an opening door."""
-    if door_cinematic.active:
-        return (camera.x + camera.viewport_width / 2, camera.y + camera.playfield_height / 2)
-    return player.x, player.y + player.SPRITE_FOOT_OFFSET
 
 
 def _shaken_view(view: Camera, offset: tuple[int, int]) -> Camera:

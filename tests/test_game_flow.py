@@ -197,9 +197,6 @@ class GameFlowTests(unittest.TestCase):
             self._key(key)
         for _ in range(frames):
             main.update(1 / 60)
-            # Count gameplay ticks: hit-stops and door cinematics hold logic still.
-            while main.logic_paused():
-                main.update(1 / 60)
             if main.stage.is_complete:
                 break
         if key is not None:
@@ -397,9 +394,12 @@ class GameFlowTests(unittest.TestCase):
     def _wait_for(self, condition, frames: int = 240) -> None:
         for _ in range(frames):
             if condition():
-                return
+                break
             self._step(1)
         self.assertTrue(condition(), (main.stage_number, main.player.x, main.player.y))
+        # Let a hit-stop triggered by the awaited event settle before scripted walking resumes.
+        while main.effects.frozen:
+            self._step(1)
 
     def _through_wall(self, index: int, approach: tuple[int, int]) -> None:
         self._walk_to(approach)
