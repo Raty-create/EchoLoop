@@ -35,7 +35,7 @@ class Stage4(Stage1):
         doors = tile_map._find_tiles(tile_map.DOOR)
         # Alternate switches are operated by the player, so they do not use an echo slot.
         echo_switches = len(switches) - len(alternate_switches)
-        if echo_switches != self.MAX_CLONES or len(walls) != len(switches) - 1 or len(doors) != 1:
+        if not self._controls_match(len(switches), echo_switches, len(walls), len(doors)):
             raise ValueError("Each switch must control one barrier, with the last controlling the door.")
         self.switch_positions = tuple(switches)
         self.switch_bounds = tuple(tile_map.interaction_bounds(tile) for tile in switches)
@@ -61,6 +61,10 @@ class Stage4(Stage1):
         self._chase_hazards: tuple[AABB, ...] = tuple(trap.bounds for trap in self.traps)
         self.failure_reason: str | None = None
         self._failure_frames_remaining = 0
+
+    def _controls_match(self, switches: int, echo_switches: int, walls: int, doors: int) -> bool:
+        """Check the map's control counts; stages with shared barriers override this."""
+        return echo_switches == self.MAX_CLONES and walls == switches - 1 and doors == 1
 
     @property
     def wall(self) -> SlidingWall:
