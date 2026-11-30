@@ -1,5 +1,42 @@
 # EchoLoop 환경 아트
 
+## 구멍 함정 타일
+
+[구멍 함정 아틀라스](../assets/lab_pit_tiles.png)는 320×240 RGBA PNG입니다. EchoLoop의 맵 한 칸과 같은 40×40픽셀 타일 47개를 8열에 배치했습니다. 테두리 바깥은 투명해서 스테이지 바닥 위에 얹을 수 있습니다.
+
+현재 칸에 인접한 구멍의 방향을 더해 해당 마스크의 칸을 선택합니다. 상·우·하·좌는 각각 `1`, `2`, `4`, `8`입니다. 우상·우하·좌하·좌상은 각각 `16`, `32`, `64`, `128`이며, 대각선을 이루는 두 변도 구멍일 때만 그 값을 더합니다. 예를 들어 `0`은 단독 구멍, `10`은 양옆이 이어진 구간, `255`는 구멍 내부입니다.
+
+```text
+  0   1   2   3   4   5   6   7
+  8   9  10  11  12  13  14  15
+ 19  23  27  31  38  39  46  47
+ 55  63  76  77  78  79  95 110
+111 127 137 139 141 143 155 159
+175 191 205 207 223 239 255   —
+```
+
+행과 열은 왼쪽 위부터 0으로 셉니다. pico2d의 `clip_draw`에 전달하는 소스 사각형은 `(열 × 40, (5 − 행) × 40, 40, 40)`입니다.
+
+내장 ImageGen으로 원본을 만들고, 그 이미지에서 테두리와 안쪽 면을 추출해 이어지는 변의 픽셀을 맞췄습니다.
+
+<details>
+<summary>구멍 함정 생성 프롬프트</summary>
+
+> Use case: stylized-concept
+>
+> Asset type: source artwork for modular pit hazard tiles in EchoLoop, a low top-down 2.5D pixel-art industrial laboratory escape game.
+>
+> Primary request: one square opening cut through the laboratory's steel floor into a deep, dark shaft. All four sides are straight with restrained stepped steel cut edges, a beveled lip and a few small recessed bolts. There is genuine depth on the inner walls, with short descending bands ending in a near-black blue void.
+>
+> Composition: a single centered square pit in a square canvas, viewed directly overhead, aligned to the image axes. The rectangular opening extends about from x=14% to 86% and from y=14% to 86%, with equal margins and exact right-angle corners. Very long straight wall segments across each side, edge details are small and understated. Outer floor is flat muted slate olive-gray steel. The central 42% of the canvas is a nearly uniform dark navy void, with extremely subtle diffuse tonal variation and no marks. Near and far lips differ slightly in highlight and depth, but the square silhouette is rigid. Keep the whole shape in-frame. This is a production source to crop into repeatable corners, edges and center tiles.
+>
+> Style: crisp, mature low-resolution top-down game pixel art, compact deliberate pixel clusters, soft cyan-gray reflections on cool green steel, limited palette of blue charcoal, navy black and brushed gray. The recess reads clearly at a 40-pixel game tile scale.
+>
+> Avoid: frame around the canvas, text or symbols, warning stripes, characters, props, diagonal perspective, perspective convergence, floor tiling seams in the surrounding floor, rubble spilling outside, glowing center, visible bottom, ornamental edge features, water, spikes.
+
+</details>
+
+
 ## 구역별 벽 랜턴
 
 내장 ImageGen으로 [벽 랜턴 아틀라스](../assets/lab_wall_lanterns.png)를 만들었습니다. 실험동의 법랑 벽등, 기록 보관소의 황동 랜턴, 냉각실의 청록 방수등, 공방의 보호망 작업등, 물류 구역의 복숭아빛 격자등, 코어실의 연보라 차폐등을 사용합니다. 노출된 벽 앞면에 달고 빛은 등 주변과 그 아래 바닥에 따로 그립니다.
