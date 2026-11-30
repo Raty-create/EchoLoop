@@ -36,8 +36,8 @@ class Effects:
     MAX_SHAKE = 14.0
     SHAKE_FREQUENCIES = (47.0, 39.0)
     MAX_PARTICLES = 96
-    PARTICLE_DRAG = 5.5
-    VIGNETTE_BANDS = 6
+    PARTICLE_DRAG = 3.5
+    VIGNETTE_BANDS = 8
 
     def __init__(self, level: float = EffectLevel.FULL, seed: int = 7) -> None:
         self.level = level
@@ -196,7 +196,7 @@ class Effects:
             layers.append(("edge", color, alpha * fade * fade))
         if self._pulse > 0:
             wave = 0.55 + 0.45 * math.sin(self._time * math.tau * 3)
-            layers.append(("edge", (235, 40, 52), 70 * self.level * self._pulse * wave))
+            layers.append(("edge", (235, 40, 52), 150 * self.level * self._pulse * wave))
         layers = [layer for layer in layers if layer[2] >= 1]
         if not layers:
             return
