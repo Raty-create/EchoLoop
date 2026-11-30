@@ -16,7 +16,8 @@ from world_layer import WorldLayer
 
 class Stage5(Stage4):
     MAX_CLONES = 3
-    BARRIERS_USE_DOOR_ART = False
+    # Like stage 4, stage 5 shows its barriers with the exit door art.
+    BARRIERS_USE_DOOR_ART = True
     SEQUENCE_MARKS = (SwitchMark.DIAMOND, SwitchMark.RING, SwitchMark.TRIANGLE, SwitchMark.SQUARE)
     DOCUMENTS = {
         "?": ClueDocument("센서 교정 일지", (

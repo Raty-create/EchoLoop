@@ -472,15 +472,19 @@ class GameFlowTests(unittest.TestCase):
             main.stage_map.draw_sliding_wall(tile, wall, view, opened)
             self.assertFalse(opened.gate_occluders)
 
-    def test_stage4_barrier_uses_the_exit_door_art_in_perspective(self) -> None:
-        main.load_stage(4)
-        stage = main.stage
-        view = PerspectiveView(main.camera, 128, 108)
-        with patch.object(stage, "_draw_tiles"),                 patch.object(main.stage_map, "draw_gate") as draw_gate,                 patch.object(main.stage_map, "draw_sliding_wall") as draw_sliding_wall:
-            stage._draw_map(view, WorldLayer())
-        drawn = [call.args[0] for call in draw_gate.call_args_list]
-        self.assertIn(stage._wall_tiles[0], drawn)
-        draw_sliding_wall.assert_not_called()
+    def test_stage4_and_stage5_barriers_use_the_exit_door_art_in_perspective(self) -> None:
+        for number in (4, 5):
+            with self.subTest(stage=number):
+                main.load_stage(number)
+                stage = main.stage
+                view = PerspectiveView(main.camera, 128, 108)
+                with patch.object(stage, "_draw_tiles"), \
+                        patch.object(main.stage_map, "draw_gate") as draw_gate, \
+                        patch.object(main.stage_map, "draw_sliding_wall") as draw_sliding_wall:
+                    stage._draw_map(view, WorldLayer())
+                drawn = [call.args[0] for call in draw_gate.call_args_list]
+                self.assertEqual(drawn, list(stage._wall_tiles))
+                draw_sliding_wall.assert_not_called()
 
     def test_world_layer_uses_camera_side_to_order_objects_on_the_same_row(self) -> None:
         for eye in (0, 120):

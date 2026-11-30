@@ -16,6 +16,7 @@ from world_layer import WorldLayer
 
 class Stage6(Stage5):
     LATCH_BARRIERS_WITH_KEY = True
+    BARRIERS_USE_DOOR_ART = False
     DOCUMENTS = {
         "?": ClueDocument("전원 전환 절차", (
             "압력판 A와 B를 누른 상태에서만 전환할 수 있다.",
