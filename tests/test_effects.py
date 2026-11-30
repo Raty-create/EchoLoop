@@ -9,6 +9,7 @@ import pico2d
 
 import main
 from effects import EffectLevel, Effects
+from exit_cinematic import ExitCinematic, ExitPhase
 
 
 TICK = 1 / main.LOGIC_FPS
@@ -155,6 +156,58 @@ class MainEffectsTests(unittest.TestCase):
         self.assertIsNone(main.stage.clone)
         hit_stop.assert_called_once_with(2)
         self.assertTrue(main.effects.particles)
+
+    def test_unlocking_the_exit_pans_opens_lingers_and_returns(self) -> None:
+        main.update(TICK)
+        exit_x, exit_y = main._exit_focus_point()
+        start_distance = abs(main.camera.tracked_x - exit_x) + abs(main.camera.y - main.camera._origin(exit_x, exit_y)[1])
+        player_position = main.player.x, main.player.y
+        frames = main.stage.recorder.frame_count
+        main.stage.has_key = True
+        main.update(TICK)
+        self.assertIs(main.exit_cinematic.phase, ExitPhase.PAN)
+        opened_at = None
+        phases, shaken, ticks = [], False, 0
+        while main.exit_cinematic.active and ticks < 6 * 60:
+            main.update(TICK)
+            ticks += 1
+            phases.append(main.exit_cinematic.phase)
+            shaken |= main.effects.shake_offset() != (0, 0)
+            if opened_at is None and main.stage_map.exit_animation_finished:
+                opened_at = ticks
+        self.assertFalse(main.exit_cinematic.active)
+        pan = round(ExitCinematic.PAN_SECONDS * 60)
+        self.assertEqual(phases[pan - 2], ExitPhase.PAN)
+        self.assertEqual(phases[pan], ExitPhase.OPEN)
+        hold = phases.count(ExitPhase.HOLD)
+        self.assertAlmostEqual(hold / 60, ExitCinematic.HOLD_SECONDS, delta=2 / 60)
+        self.assertGreater(opened_at, pan + 20)
+        self.assertTrue(shaken)
+        self.assertGreater(start_distance, 80)
+        self.assertEqual((main.player.x, main.player.y), player_position)
+        self.assertEqual(main.stage.recorder.frame_count, frames + 1)
+        # Staying unlocked does not repeat the beat.
+        for _ in range(30):
+            main.update(TICK)
+        self.assertFalse(main.exit_cinematic.active)
+
+    def test_camera_rests_on_the_exit_during_the_hold(self) -> None:
+        main.stage.has_key = True
+        main.update(TICK)
+        exit_x, _ = main._exit_focus_point()
+        while main.exit_cinematic.phase is not ExitPhase.HOLD:
+            main.update(TICK)
+        for _ in range(60):
+            main.update(TICK)
+        self.assertLess(abs(main.camera.tracked_x - exit_x), 2)
+
+    def test_restarting_cancels_the_exit_cinematic(self) -> None:
+        main.stage.has_key = True
+        main.update(TICK)
+        self.assertTrue(main.exit_cinematic.active)
+        main.restart_stage()
+        self.assertFalse(main.exit_cinematic.active)
+        self.assertFalse(main.logic_paused())
 
 if __name__ == "__main__":
     unittest.main()

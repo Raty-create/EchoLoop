@@ -197,6 +197,9 @@ class GameFlowTests(unittest.TestCase):
             self._key(key)
         for _ in range(frames):
             main.update(1 / 60)
+            # Count gameplay ticks: hit-stops and the exit cinematic hold logic still.
+            while main.logic_paused():
+                main.update(1 / 60)
             if main.stage.is_complete:
                 break
         if key is not None:
@@ -394,12 +397,9 @@ class GameFlowTests(unittest.TestCase):
     def _wait_for(self, condition, frames: int = 240) -> None:
         for _ in range(frames):
             if condition():
-                break
+                return
             self._step(1)
         self.assertTrue(condition(), (main.stage_number, main.player.x, main.player.y))
-        # Let a hit-stop triggered by the awaited event settle before scripted walking resumes.
-        while main.effects.frozen:
-            self._step(1)
 
     def _through_wall(self, index: int, approach: tuple[int, int]) -> None:
         self._walk_to(approach)
@@ -504,10 +504,16 @@ class GameFlowTests(unittest.TestCase):
         self.assertLessEqual(main.player.collision_bounds[3], tile_map.exit_bounds[2])
 
         main.stage.has_key = True
-        self._step(15, pico2d.SDLK_UP)
+        position = main.player.x, main.player.y
+        self._key(pico2d.SDLK_UP)
+        main.update(1 / 60)
+        # The exit cinematic holds the player while the leaves open on camera.
+        self.assertTrue(main.exit_cinematic.active)
         self.assertTrue(main.intersects_solid(tile_map.exit_bounds))
-        self.assertFalse(main.stage.is_complete)
-        self._step(2)
+        self._step(1)
+        self._key(pico2d.SDLK_UP, pico2d.SDL_KEYUP)
+        self.assertFalse(main.exit_cinematic.active)
+        self.assertEqual(main.player.x, position[0])
         self.assertTrue(tile_map.exit_animation_finished)
         self.assertFalse(main.stage.is_complete)
         self.assertIsNone(main.fade_target)

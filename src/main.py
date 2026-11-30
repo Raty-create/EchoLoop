@@ -13,6 +13,7 @@ import pico2d.pico2d as pico2d_backend
 from camera import Camera
 from clue_document import draw_clue_prompt
 from effects import Effects
+from exit_cinematic import ExitCinematic
 from ending_screen import EndingScreen
 from entities.clone import CloneState
 from entities.player import Player
@@ -70,6 +71,7 @@ show_hitboxes = False
 perspective_enabled = True
 perspective_renderer = PerspectiveRenderer()
 effects = Effects()
+exit_cinematic = ExitCinematic()
 
 
 def intersects_solid(bounds: AABB) -> bool:
@@ -128,6 +130,7 @@ def load_stage(number: int) -> None:
     fade_target = None
     fade_duration = STAGE_FADE_IN_SECONDS
     effects.clear()
+    exit_cinematic.reset()
 
 
 def show_ending() -> None:
@@ -167,6 +170,7 @@ def restart_stage(*, after_failure: bool = False) -> None:
     stage.observe_player(player)
     camera.follow(player.x, player.y)
     effects.clear()
+    exit_cinematic.reset()
 
 
 def finish_recording() -> bool:
@@ -175,6 +179,7 @@ def finish_recording() -> bool:
         return False
     if not stage.finish_recording(player):
         return False
+    exit_cinematic.reset()
     player.move_to(*stage.recording_start)
     stage.observe_player(player)
     camera.follow(player.x, player.y)
@@ -293,6 +298,10 @@ def update(delta_time: float) -> None:
         return
     if isinstance(stage, Stage5) and stage.open_document is not None:
         return
+    if exit_cinematic.active:
+        focus = exit_cinematic.update(delta_time, stage_map, (player.x, player.y), effects)
+        camera.track(*focus, delta_time, look_ahead=False)
+        return
     if logic_frozen:
         # Hit-stop skips whole ticks for every actor and the recorder alike,
         # so recordings and replays stay frame-aligned.
@@ -322,6 +331,8 @@ def update(delta_time: float) -> None:
         )
     stage.update(player, delta_time)
     _play_stage_effects()
+    if not stage.is_complete:
+        exit_cinematic.observe(stage.exit_unlocked, _exit_focus_point())
     stage.observe_player(player, delta_time)
     if isinstance(stage, Stage4):
         echoes = tuple(stage.clones)
@@ -344,9 +355,13 @@ def update(delta_time: float) -> None:
     _begin_next_stage_when_exit_opens()
 
 
-def _focus_exit(delta_time: float) -> None:
+def _exit_focus_point() -> tuple[float, float]:
     x, y = stage_map.position_for_tile(stage_map.exit_position)
-    camera.track(x, y + TILE_SIZE * 0.45, delta_time, look_ahead=False)
+    return x, y + TILE_SIZE * 0.45
+
+
+def _focus_exit(delta_time: float) -> None:
+    camera.track(*_exit_focus_point(), delta_time, look_ahead=False)
 
 
 def _begin_next_stage_when_exit_opens() -> None:
@@ -395,6 +410,11 @@ def _play_stage_effects() -> None:
             effects.shake(0.35, 0.22)
             effects.burst(x, y, ECHO_SPARKS, count=14, speed=230)
     events.clear()
+
+
+def logic_paused() -> bool:
+    """Return whether a hit-stop or the exit cinematic is holding game logic."""
+    return effects.frozen or exit_cinematic.active
 
 
 def play_awakening_effects() -> None:
@@ -453,7 +473,7 @@ def render() -> None:
         projected = (perspective_enabled
                      and perspective_renderer.draw(
                          camera, lambda view: _draw_playfield(view, clue_position),
-                         focus=(player.x, player.y + player.SPRITE_FOOT_OFFSET),
+                         focus=_perspective_focus(),
                          offset=shake,
                      ))
         if not projected:
@@ -466,6 +486,13 @@ def render() -> None:
     if fade_remaining is not None:
         draw_scene_fade(fade_remaining)
     pico2d.update_canvas()
+
+
+def _perspective_focus() -> tuple[float, float]:
+    """Keep the player framed, except while the camera visits the opening exit."""
+    if exit_cinematic.active:
+        return camera.x + camera.viewport_width / 2, camera.y + camera.playfield_height / 2
+    return player.x, player.y + player.SPRITE_FOOT_OFFSET
 
 
 def _shaken_view(view: Camera, offset: tuple[int, int]) -> Camera:
