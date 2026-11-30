@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import deque
 from collections.abc import Callable
 from enum import Enum, auto
 from pathlib import Path
@@ -12,6 +13,7 @@ import pico2d
 from camera import Camera
 from perspective import PerspectiveView
 from entities.player import Player, PlayerDirection, PlayerState
+from systems.chase_navigation import Cell, ChaseNavigation, Point
 from systems.collision import AABB
 from systems.input_recorder import LOGIC_FPS, Recording
 
@@ -31,6 +33,7 @@ class Clone(Player):
     SPRITE_SHEET_PATH = Path(__file__).parents[2] / "assets" / "clone_blue_sheet.png"
     CHASE_SHEET_PATH = SPRITE_SHEET_PATH.with_name("clone_red_sheet.png")
     CHASE_SPEED_RATIO = 0.7
+    REPATH_SECONDS = 0.18
     WALK_FPS = 8.0
     SETTLE_FRAMES = 0
     WARNING_FRAMES = int(LOGIC_FPS)
@@ -58,6 +61,9 @@ class Clone(Player):
         canvas_width: int,
         canvas_height: int,
         intersects_solid: Callable[[AABB], bool] | None = None,
+        *,
+        tile_size: int = 40,
+        chase_hazards: tuple[AABB, ...] = (),
     ) -> None:
         super().__init__(x, y, canvas_width, canvas_height, intersects_solid)
         self.recording = recording
@@ -66,6 +72,13 @@ class Clone(Player):
         self._elapsed_frames = 0
         self._replay_frame = 0
         self._chase_sheet: pico2d.Image | None = None
+        self._navigation = (ChaseNavigation(canvas_width, canvas_height, tile_size / 2,
+                                            (self.COLLISION_WIDTH, self.COLLISION_HEIGHT),
+                                            intersects_solid, chase_hazards)
+                            if intersects_solid is not None else None)
+        self._route: deque[Point] = deque()
+        self._route_goal: Cell | None = None
+        self._repath_after = 0.0
         self._final_interaction = bool(
             recording.frames and recording.frames[-1].interacting
         )
@@ -118,8 +131,13 @@ class Clone(Player):
         self.apply_input(frozenset(), self._final_interaction, delta_time)
 
     def _chase(self, target: Player, delta_time: float) -> None:
-        offset_x = target.x - self.x
-        offset_y = target.y - self.y
+        start = self.x, self.y + self.SPRITE_FOOT_OFFSET
+        goal = target.x, target.y + target.SPRITE_FOOT_OFFSET
+        waypoint = self._chase_waypoint(start, goal, delta_time)
+        if waypoint is None:
+            self._update_animation_state(False, delta_time)
+            return
+        offset_x, offset_y = waypoint[0] - start[0], waypoint[1] - start[1]
         distance = math.hypot(offset_x, offset_y)
         if distance == 0:
             self._update_animation_state(False, delta_time)
@@ -131,6 +149,33 @@ class Clone(Player):
         previous_position = self.x, self.y
         self._move(offset_x / distance * step, offset_y / distance * step)
         self._update_animation_state((self.x, self.y) != previous_position, delta_time)
+
+    def _chase_waypoint(self, start: Point, goal: Point, delta_time: float) -> Point | None:
+        navigation = self._navigation
+        # A clear approach still lets the player lure the echo into a trap.
+        if navigation is None or navigation.segment_clear(start, goal):
+            self._route.clear()
+            self._route_goal = None
+            self._repath_after = 0.0
+            return goal
+
+        self._repath_after -= delta_time
+        while self._route and math.dist(start, self._route[0]) < 1e-6:
+            self._route.popleft()
+        goal_cell = navigation.cell(goal)
+        clear = bool(self._route) and navigation.segment_clear(start, self._route[0], avoid_hazards=True)
+        if self._repath_after <= 0 and (not clear or goal_cell != self._route_goal):
+            self._route = deque(navigation.route(start, goal))
+            self._route_goal = goal_cell
+            self._repath_after = self.REPATH_SECONDS
+            while self._route and math.dist(start, self._route[0]) < 1e-6:
+                self._route.popleft()
+            clear = bool(self._route)
+        if not clear:
+            return None
+        while len(self._route) > 1 and navigation.segment_clear(start, self._route[1], avoid_hazards=True):
+            self._route.popleft()
+        return self._route[0]
 
     def remove(self) -> None:
         """Remove the echo from play, returning its slot to the stage."""

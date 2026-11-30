@@ -47,6 +47,7 @@ class Stage6(Stage5):
         if len(traps) != 1:
             raise ValueError("Stage 6 requires one spike trap.")
         self.trap = Trap(*tile_map.position_for_tile(traps[0]), tile_map.tile_size)
+        self._chase_hazards = (self.trap.bounds,)
         self.echo_disarmed = False
 
     @property

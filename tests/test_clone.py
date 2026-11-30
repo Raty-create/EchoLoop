@@ -11,6 +11,7 @@ from entities.clone import Clone, CloneState
 from camera import Camera
 from entities.player import Player, PlayerDirection
 from stages.tile_map import TileMap
+from systems.chase_navigation import ChaseNavigation
 from systems.input_recorder import InputFrame, Recording
 
 
@@ -137,6 +138,67 @@ class CloneTests(unittest.TestCase):
 
         self.assertEqual(clone.clone_state, CloneState.REPLAY)
         self.assertTrue(clone.is_interacting)
+
+    def test_awakened_clone_goes_around_a_wall_and_reaches_the_player(self) -> None:
+        def wall(bounds):
+            left, right, bottom, top = bounds
+            return left < 140 and right > 100 and bottom < 120 and top > 0
+
+        clone = Clone(Recording(()), 40, 64, 240, 220, wall)
+        clone.clone_state = CloneState.CHASE
+        target = Player(200, 64, 240, 220)
+        highest = 0.0
+        for _ in range(200):
+            clone.update(1 / 60, target)
+            self.assertFalse(wall(clone.collision_bounds))
+            highest = max(highest, clone.collision_bounds[2])
+
+        self.assertGreaterEqual(highest, 120)
+        self.assertAlmostEqual(clone.x, target.x)
+        self.assertAlmostEqual(clone.y, target.y)
+
+    def test_chase_restarts_when_a_sealed_passage_opens(self) -> None:
+        closed = True
+
+        def barrier(bounds):
+            left, right, bottom, top = bounds
+            return left < 140 and right > 100 and (closed or bottom < 80 or top > 120)
+
+        clone = Clone(Recording(()), 40, 124, 240, 220, barrier)
+        clone.clone_state = CloneState.CHASE
+        target = Player(200, 124, 240, 220)
+        for _ in range(24):
+            clone.update(1 / 60, target)
+        self.assertEqual((clone.x, clone.y), (40, 124))
+
+        closed = False
+        for _ in range(70):
+            clone.update(1 / 60, target)
+        self.assertAlmostEqual(clone.x, target.x)
+        self.assertAlmostEqual(clone.y, target.y)
+
+    def test_astar_does_not_use_a_spike_trap_as_a_shortcut(self) -> None:
+        def wall(bounds):
+            left, right, bottom, top = bounds
+            return left < 140 and right > 100 and bottom < 120 and top > 0
+
+        trap = (88, 152, 148, 172)
+        navigation = ChaseNavigation(240, 220, 20, (28, 16), wall, (trap,))
+        start, goal = (40, 40), (200, 40)
+        path = navigation.route(start, goal)
+        self.assertTrue(path)
+        self.assertGreater(max(y for _, y in path), trap[3])
+        for source, destination in zip([start, *path], path):
+            self.assertTrue(navigation.segment_clear(source, destination, avoid_hazards=True))
+
+        clone = Clone(Recording(()), 40, 184, 240, 220, wall, chase_hazards=(trap,))
+        clone.clone_state = CloneState.CHASE
+        target = Player(200, 184, 240, 220)
+        for _ in range(40):
+            clone.update(1 / 60, target)
+            if clone.overlaps(trap):
+                break
+        self.assertTrue(clone.overlaps(trap))
 
     @patch("entities.player.sdl.SDL_SetTextureColorMod")
     @patch("entities.clone.pico2d.load_image")

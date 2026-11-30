@@ -50,6 +50,7 @@ class Stage4(Stage1):
         self.door_open = False
         self.recorder = InputRecorder()
         self.clones: list[Clone] = []
+        self._chase_hazards: tuple[AABB, ...] = ()
         self.failure_reason: str | None = None
         self._failure_frames_remaining = 0
 
@@ -84,7 +85,7 @@ class Stage4(Stage1):
         self.clones = [
             Clone(recording, *self.recording_start,
                   tile_map.width * tile_map.tile_size, tile_map.height * tile_map.tile_size,
-                  self.intersects_solid)
+                  self.intersects_solid, tile_size=tile_map.tile_size, chase_hazards=self._chase_hazards)
             for recording in recordings
         ]
         self.walls = self._closed_walls()

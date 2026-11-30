@@ -69,6 +69,8 @@ class Stage3(Stage1):
             self.tile_map.width * self.tile_map.tile_size,
             self.tile_map.height * self.tile_map.tile_size,
             self._intersects_solid,
+            tile_size=self.tile_map.tile_size,
+            chase_hazards=(self.trap.bounds,),
         )
         self.switch_active = False
         self.door_open = False
