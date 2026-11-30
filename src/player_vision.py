@@ -56,6 +56,11 @@ class PlayerVision:
         self._closed_rows = self._solid_rows(self._closed)
         self._visible = [0] * self._height
         self._seen = [0] * self._height
+        self._face_steps = round(self._wall_face_width * self._sx)
+        # Rows a feathered edge can reach from a changed sight or memory row.
+        self._feather_reach = max(math.ceil(width * self._sx)
+                                  for width in (self.MEMORY_FEATHER, self.VISIBLE_FEATHER))
+        self._sight_rows = range(0)
         self._shade_layers: tuple[tuple[int, list[int]], ...] = ()
         self._origin: tuple[int, int, bool, tuple[AABB, ...]] | None = None
         self._pixels = bytearray((*self.FOG_COLOR, 255)) * (self._width * self._height)
@@ -175,20 +180,32 @@ class PlayerVision:
                 visible[sample_row] = radius_bits & ~(blocked[sample_row - top] << start)
 
         # Reveal the face of a blocking wall, while keeping the space beyond occluded.
-        wall_rows = self._wall_rows if door_open else self._closed_rows
+        # Each step grows sight by at most one row, so only nearby rows can change.
+        steps = self._face_steps
+        lower, upper = max(0, top - steps), min(self._height, bottom + steps)
+        wall_rows = (self._wall_rows if door_open else self._closed_rows)[lower:upper]
         if moving:
-            wall_rows = [fixed | movable for fixed, movable in zip(wall_rows, self._solid_rows(moving))]
-        for _ in range(round(self._wall_face_width * self._sx)):
+            movable = self._solid_rows(moving)[lower:upper]
+            wall_rows = [fixed | extra for fixed, extra in zip(wall_rows, movable)]
+        window = visible[lower:upper]
+        for _ in range(steps):
             expanded = [
                 bits | (wall & (above | below | bits << 1 | bits >> 1))
-                for wall, above, bits, below in zip(wall_rows, [0] + visible, visible, visible[1:] + [0])
+                for wall, above, bits, below in zip(wall_rows, [0] + window, window, window[1:] + [0])
             ]
-            if expanded == visible:
+            if expanded == window:
                 break
-            visible = expanded
-        self._seen = [seen | current for seen, current in zip(self._seen, visible)]
+            window = expanded
+        visible[lower:upper] = window
+        seen = self._seen
+        for sample_row, bits in enumerate(window, lower):
+            seen[sample_row] |= bits
+        previous = self._sight_rows
+        self._sight_rows = range(lower, upper)
         self._visible = visible
-        self._update_shading()
+        if previous:
+            lower, upper = min(lower, previous.start), max(upper, previous.stop)
+        self._update_shading(range(lower, upper))
 
     @staticmethod
     def _inset(rows: list[int]) -> list[int]:
@@ -199,25 +216,38 @@ class PlayerVision:
             for previous, current, next_row in zip(horizontal, horizontal[1:], horizontal[2:])
         ] + [0]
 
-    def _update_shading(self) -> None:
+    def _update_shading(self, rows: range | None = None) -> None:
+        """Refresh fade targets for rows whose sight or memory may have changed."""
+        reach = self._feather_reach
+        if rows is None:
+            first, last = 0, self._height
+        else:
+            first, last = max(0, rows.start - reach), min(self._height, rows.stop + reach)
+        # Feathering reads `reach` rows to each side. A margin keeps the slice ends,
+        # which `_inset` clears, out of the rows written back.
+        start, stop = max(0, first - reach), min(self._height, last + reach)
+        offset = first - start
         # Contract each mask so the alpha ramp stays inside the revealed area.
         layers = tuple(sorted(
-            self._feather(self._seen, self.MEMORY_FEATHER, self.MEMORY_ALPHA)
-            + self._feather(self._visible, self.VISIBLE_FEATHER, 0),
+            self._feather(self._seen[start:stop], self.MEMORY_FEATHER, self.MEMORY_ALPHA)
+            + self._feather(self._visible[start:stop], self.VISIBLE_FEATHER, 0),
             key=lambda layer: -layer[0],
         ))
-        previous = self._shade_layers or tuple((alpha, [0] * self._height) for alpha, _ in layers)
-        for row in range(self._height):
+        if not self._shade_layers:
+            self._shade_layers = tuple((alpha, [0] * self._height) for alpha, _ in layers)
+        previous = self._shade_layers
+        for row in range(first, last):
+            local = row - start
             changed = 0
             for (_, old), (_, new) in zip(previous, layers):
-                changed |= old[row] ^ new[row]
+                changed |= old[row] ^ new[local]
             if not changed:
                 continue
             unassigned = changed
             targets: dict[int, int] = {}
             for alpha, mask in reversed(layers):
                 # The clearest layer wins where current sight overlaps memory.
-                affected = unassigned & mask[row]
+                affected = unassigned & mask[local]
                 unassigned ^= affected
                 targets[alpha] = targets.get(alpha, 0) | affected
             for alpha, affected in targets.items():
@@ -227,7 +257,8 @@ class PlayerVision:
                     self._fading[key] = pending
                 else:
                     self._fading.pop(key, None)
-        self._shade_layers = layers
+        for (_, stored), (_, mask) in zip(previous, layers):
+            stored[first:last] = mask[offset:offset + last - first]
 
     def _feather(self, rows: list[int], width: int, inner_alpha: int) -> list[tuple[int, list[int]]]:
         """Sample cubic Hermite interpolation at each band's center."""
