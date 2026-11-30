@@ -256,7 +256,8 @@ class GameFlowTests(unittest.TestCase):
         self._wait_for(lambda: main.stage.wall.is_open)
         self._walk_to((29, 26))
         self._wait_for(lambda: main.stage.door_open)
-        for key in ((48, 6), (69, 26), (45, 47)):
+        # Clear the southern dead end first, before the echo can follow through the door.
+        for key in ((45, 47), (48, 6), (69, 26)):
             self._walk_to(key)
         self._finish_new_stage(5)
 
@@ -919,6 +920,35 @@ class GameFlowTests(unittest.TestCase):
         self.assertEqual(stage.active_switches, {first})
         self.assertTrue(stage.wall.is_open)
         self.assertFalse(stage.walls[1].is_open)
+
+    def test_stage6_awakening_latches_linked_wall_only_when_both_plates_are_powered(self) -> None:
+        for second_held in (False, True):
+            with self.subTest(second_held=second_held):
+                main.load_stage(6)
+                stage = main.stage
+                stage.vision_enabled = False
+                first, second = stage.linked_plates
+                if second_held:
+                    x, y = main.stage_map.position_for_tile(second)
+                    main.player.move_to(x, y - main.player.SPRITE_FOOT_OFFSET)
+                    self._key(pico2d.SDLK_SPACE)
+                x, y = main.stage_map.position_for_tile(first)
+                clone = Clone(Recording((InputFrame(frozenset(), True),)), x, y - Clone.SPRITE_FOOT_OFFSET,
+                              main.camera.world_width, main.camera.world_height, stage.intersects_solid)
+                clone._elapsed_frames = clone._awakening_frame - 21
+                stage.clones.append(clone)
+                self._step(20)
+                self.assertEqual(stage.walls[1].is_open, second_held)
+                self._step(1)
+                self.assertIs(clone.clone_state, CloneState.CHASE)
+                clone.remove()
+                self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
+                self._step(20)
+                self.assertFalse(stage.active_switches)
+                self.assertFalse(stage.route_transferred)
+                self.assertTrue(stage.wall.is_open)
+                self.assertEqual(stage.walls[1].is_open, second_held)
+                self.assertFalse(stage.door_open)
 
     def test_stage6_router_requires_a_and_b_held_before_c(self) -> None:
         main.load_stage(6)

@@ -54,14 +54,16 @@ class Stage6(Stage5):
     def linked_pressure_count(self) -> int:
         return sum(tile in self.active_switches for tile in self.linked_plates)
 
-    def _barrier_power(self, index: int) -> bool:
-        if index == len(self.walls):
-            return self.route_transferred and super()._barrier_power(index)
-        if self.route_transferred:
-            return True
+    def _barrier_switches(self, index: int) -> tuple[tuple[int, int], ...]:
         if index == 1:
-            return self.linked_pressure_count == len(self.linked_plates)
-        return super()._barrier_power(index)
+            return self.linked_plates
+        return super()._barrier_switches(index)
+
+    def _barrier_power(self, index: int, active: frozenset[tuple[int, int]]) -> bool:
+        powered = super()._barrier_power(index, active)
+        if index == len(self.walls):
+            return self.route_transferred and powered
+        return self.route_transferred or powered
 
     def finish_recording(self, player: Player) -> bool:
         if not super().finish_recording(player):
@@ -100,11 +102,12 @@ class Stage6(Stage5):
             return
         super().update(player, delta_time)
 
-    def _update_clone(self, clone: Clone, player: Player, delta_time: float) -> None:
-        super()._update_clone(clone, player, delta_time)
+    def _update_clone(self, clone: Clone, player: Player, delta_time: float) -> bool:
+        awakening_press = super()._update_clone(clone, player, delta_time)
         if self.trap.touches(clone):
             self.echo_disarmed |= clone.clone_state is CloneState.CHASE
             clone.remove()
+        return awakening_press
 
     def _draw_map(self, camera: Camera | None, layer: WorldLayer | None) -> None:
         super()._draw_map(camera, layer)

@@ -26,8 +26,9 @@ class Stage4(Stage1):
         self, tile_map: TileMap, *, alternate_switches: tuple[tuple[int, int], ...] = (),
     ) -> None:
         super().__init__(tile_map)
+        pressure_tiles = tile_map._find_tiles(tile_map.SWITCH)
         toggles = tile_map._find_tiles(tile_map.TOGGLE_SWITCH)
-        switches = sorted((*tile_map._find_tiles(tile_map.SWITCH), *toggles, *alternate_switches),
+        switches = sorted((*pressure_tiles, *toggles, *alternate_switches),
                           key=lambda tile: tile[0])
         walls = sorted(tile_map._find_tiles(self.WALL_TILE), key=lambda tile: tile[0])
         doors = tile_map._find_tiles(tile_map.DOOR)
@@ -35,6 +36,8 @@ class Stage4(Stage1):
             raise ValueError("Each switch must control one barrier, with the last controlling the door.")
         self.switch_positions = tuple(switches)
         self.switch_bounds = tuple(tile_map.interaction_bounds(tile) for tile in switches)
+        self._pressure_plate_bounds = {tile: tile_map.interaction_bounds(tile) for tile in pressure_tiles}
+        self._awakening_barriers_latched: set[int] = set()
         self.toggle_switches = {
             tile: ToggleSwitch(tile_map.interaction_bounds(tile)) for tile in toggles
         }
@@ -90,6 +93,7 @@ class Stage4(Stage1):
         ]
         self.walls = self._closed_walls()
         self.active_switches = frozenset()
+        self._awakening_barriers_latched.clear()
         for switch in self.toggle_switches.values():
             switch.reset()
         self.door_open = False
@@ -112,8 +116,11 @@ class Stage4(Stage1):
             return
         if self.is_complete:
             return
+        awakening_plates = set()
         for clone in tuple(self.clones):
-            self._update_clone(clone, player, delta_time)
+            if self._update_clone(clone, player, delta_time):
+                awakening_plates.update(tile for tile, bounds in self._pressure_plate_bounds.items()
+                                        if clone.overlaps(bounds))
             if clone.clone_state is CloneState.REMOVED:
                 self.clones.remove(clone)
             elif clone.clone_state is CloneState.CHASE and player.overlaps(clone.collision_bounds):
@@ -122,11 +129,18 @@ class Stage4(Stage1):
 
         actors = (player, *self.clones)
         self.active_switches = self._update_switches(actors)
+        if awakening_plates:
+            held = self.active_switches | awakening_plates
+            for index in range(len(self.walls) + 1):
+                if awakening_plates.intersection(self._barrier_switches(index)) and self._barrier_power(index, held):
+                    self._awakening_barriers_latched.add(index)
         latched = self.LATCH_BARRIERS_WITH_KEY and self.has_key
-        for index, wall in enumerate(self.walls):
-            wall.update(delta_time, latched or self._barrier_power(index), actors)
+        requested = [latched or index in self._awakening_barriers_latched
+                     or self._barrier_power(index, self.active_switches) for index in range(len(self.walls) + 1)]
+        for wall, active in zip(self.walls, requested):
+            wall.update(delta_time, active, actors)
         self.door_open = self._door_motion.update(
-            delta_time, latched or self._barrier_power(len(self.walls)), self.door_open, actors,
+            delta_time, requested[-1], self.door_open, actors,
         )
         super().update(player, delta_time)
 
@@ -142,11 +156,14 @@ class Stage4(Stage1):
                 active_switches.add(tile)
         return frozenset(active_switches)
 
-    def _barrier_power(self, index: int) -> bool:
-        return self.switch_positions[index] in self.active_switches
+    def _barrier_switches(self, index: int) -> tuple[tuple[int, int], ...]:
+        return (self.switch_positions[index],)
 
-    def _update_clone(self, clone: Clone, player: Player, delta_time: float) -> None:
-        clone.update(delta_time, player)
+    def _barrier_power(self, index: int, active: frozenset[tuple[int, int]]) -> bool:
+        return all(tile in active for tile in self._barrier_switches(index))
+
+    def _update_clone(self, clone: Clone, player: Player, delta_time: float) -> bool:
+        return clone.update(delta_time, player)
 
     def _fail(self, player: Player, reason: str) -> None:
         player.set_dead()

@@ -115,10 +115,10 @@ class Stage5(Stage4):
             self.sequence_tiles[index] for index in self.sequence.entered
         )
 
-    def _barrier_power(self, index: int) -> bool:
+    def _barrier_power(self, index: int, active: frozenset[tuple[int, int]]) -> bool:
         if index == 0 and self.sequence is not None:
             return self.sequence.is_complete
-        return super()._barrier_power(index)
+        return super()._barrier_power(index, active)
 
     def _draw_map(self, camera: Camera | None, layer: WorldLayer | None) -> None:
         super()._draw_map(camera, layer)

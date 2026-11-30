@@ -6,9 +6,11 @@ import pico2d
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
+from entities.clone import Clone, CloneState
 from entities.player import Player
 from stages.stage4 import Stage4
 from stages.tile_map import TileMap
+from systems.input_recorder import InputFrame, Recording
 
 
 class Stage4Tests(unittest.TestCase):
@@ -98,3 +100,19 @@ class Stage4Tests(unittest.TestCase):
         self._walk(11, pico2d.SDLK_RIGHT)
         self._walk(8, pico2d.SDLK_UP)
         self.assertTrue(self.stage.is_complete)
+
+    def test_awakening_keeps_the_pressure_door_open_until_the_next_recording(self) -> None:
+        tile = self.stage.switch_positions[-1]
+        x, y = self.stage.tile_map.position_for_tile(tile)
+        recording = Recording((InputFrame(frozenset(), True),))
+        clone = Clone(recording, x, y - Clone.SPRITE_FOOT_OFFSET, 1120, 680, self.stage.intersects_solid)
+        clone._elapsed_frames = clone._awakening_frame - 1
+        self.stage.clones.append(clone)
+        self._walk(1)
+        self.assertIs(clone.clone_state, CloneState.CHASE)
+        self.assertNotIn(tile, self.stage.active_switches)
+        self.assertTrue(self.stage.door_open)
+        self.assertFalse(self.stage.wall.is_open)
+        self._save_switch_recording()
+        self._walk(20)
+        self.assertFalse(self.stage.door_open)

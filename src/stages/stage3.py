@@ -33,6 +33,7 @@ class Stage3(Stage1):
         self._door_motion = DoorMotion(tile_map.bounds_for_tile(doors[0]))
         self.switch_active = False
         self.door_open = False
+        self._awakening_door_latched = False
         self.echo_disarmed = False
         self.recorder = InputRecorder()
         self.clone: Clone | None = None
@@ -74,6 +75,7 @@ class Stage3(Stage1):
         )
         self.switch_active = False
         self.door_open = False
+        self._awakening_door_latched = False
         self._door_motion.reset()
         self._reset_keys()
         self.tile_map.update_exit(False)
@@ -91,7 +93,8 @@ class Stage3(Stage1):
 
         clone = self.clone
         if clone is not None:
-            clone.update(delta_time, player)
+            if clone.update(delta_time, player) and clone.overlaps(self.switch_bounds):
+                self._awakening_door_latched = True
             if self.trap.touches(clone):
                 self.echo_disarmed = clone.clone_state is CloneState.CHASE
                 clone.remove()
@@ -109,7 +112,7 @@ class Stage3(Stage1):
         self.switch_active = any(self._holds_switch(actor) for actor in actors)
         super().update(player, delta_time)
         self.door_open = self._door_motion.update(
-            delta_time, self.switch_active or self.has_key, self.door_open, actors,
+            delta_time, self.switch_active or self.has_key or self._awakening_door_latched, self.door_open, actors,
         )
 
     def _holds_switch(self, actor: Player) -> bool:

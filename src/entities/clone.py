@@ -96,27 +96,30 @@ class Clone(Player):
     def remaining_awakening_seconds(self) -> float:
         return (self._awakening_frame - self._elapsed_frames) / LOGIC_FPS
 
-    def update(self, delta_time: float, target: Player | None = None) -> None:
-        """Advance one replay frame, with awakening enabled when a target is given."""
+    def update(self, delta_time: float, target: Player | None = None) -> bool:
+        """Advance one frame and return whether awakening just interrupted a held press."""
         if self.clone_state is CloneState.REMOVED:
-            return
+            return False
 
         if self.clone_state is CloneState.CHASE:
             if target is not None:
                 self._chase(target, delta_time)
-            return
+            return False
 
         self._replay(delta_time)
         if target is None:
-            return
+            return False
 
         self._elapsed_frames += 1
         if self._elapsed_frames == self._awakening_frame:
+            held_press = self.is_interacting
             self.clone_state = CloneState.CHASE
             self.is_interacting = False
             self._update_animation_state(False, 0.0)
+            return held_press
         elif self._elapsed_frames == self._awakening_frame - self.WARNING_FRAMES:
             self.clone_state = CloneState.WARNING
+        return False
 
     def _replay(self, delta_time: float) -> None:
         if not self.replay_finished:

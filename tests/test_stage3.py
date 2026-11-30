@@ -6,10 +6,11 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
 import pico2d
 
-from entities.clone import CloneState
+from entities.clone import Clone, CloneState
 from entities.player import Player
 from stages.stage3 import Stage3
 from stages.tile_map import TileMap
+from systems.input_recorder import InputFrame, Recording
 
 
 class Stage3Tests(unittest.TestCase):
@@ -97,6 +98,35 @@ class Stage3Tests(unittest.TestCase):
         self._step(self.stage.FAILURE_DISPLAY_FRAMES)
         self.assertTrue(self.stage.restart_ready)
         self.assertFalse(self.stage.finish_recording(self.player))
+
+    def test_door_stays_open_if_echo_awakens_during_a_plate_press(self) -> None:
+        x, y = self.stage.tile_map.position_for_tile(self.stage.switch_position)
+        recording = Recording((InputFrame(frozenset(), True),))
+        clone = Clone(recording, x, y - Clone.SPRITE_FOOT_OFFSET, 1440, 880, self.stage._intersects_solid)
+        clone._elapsed_frames = clone._awakening_frame - 20
+        self.stage.clone = clone
+        self._step(20)
+        self.assertIs(clone.clone_state, CloneState.CHASE)
+        self.assertFalse(self.stage.switch_active)
+        self._step(30)
+        self.assertFalse(clone.overlaps(self.stage.switch_bounds))
+        self.assertFalse(self.stage.has_key)
+        self.assertTrue(self.stage.door_open)
+        self.assertEqual(self.stage._door_motion.open_fraction, 1.0)
+
+    def test_stepping_off_on_the_awakening_frame_does_not_latch(self) -> None:
+        _, right, bottom, top = self.stage.switch_bounds
+        x = right + Clone.COLLISION_WIDTH / 2 - 1
+        y = (bottom + top) / 2 - Clone.SPRITE_FOOT_OFFSET
+        recording = Recording((InputFrame(frozenset({pico2d.SDLK_RIGHT}), True),))
+        clone = Clone(recording, x, y, 1440, 880, self.stage._intersects_solid)
+        clone._elapsed_frames = clone._awakening_frame - 1
+        self.stage.clone = clone
+        self.assertTrue(clone.overlaps(self.stage.switch_bounds))
+        self._step(1)
+        self.assertIs(clone.clone_state, CloneState.CHASE)
+        self.assertFalse(clone.overlaps(self.stage.switch_bounds))
+        self.assertFalse(self.stage.door_open)
 
     def test_overlap_is_safe_during_replay_but_not_after_awakening(self) -> None:
         self._step(31, pico2d.SDLK_UP)
