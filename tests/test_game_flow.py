@@ -631,7 +631,7 @@ class GameFlowTests(unittest.TestCase):
 
     def test_campaign_spike_traps_leave_a_lane_to_walk_past(self) -> None:
         with patch.object(main, "STAGES_PATH", CAMPAIGN_MAPS):
-            for number, count in ((4, 2),):
+            for number, count in ((4, 2), (5, 2)):
                 with self.subTest(stage=number):
                     main.load_stage(number)
                     rows = main.stage_map.rows
