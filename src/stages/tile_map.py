@@ -187,6 +187,10 @@ class TileMap:
         return self._exit_elapsed
 
     @property
+    def exit_jambs(self) -> tuple[AABB, AABB]:
+        return self._exit_jambs
+
+    @property
     def exit_solid_bounds(self) -> tuple[AABB, ...]:
         """The jambs always block movement. The leaves clear when fully open."""
         return self._exit_jambs if self.exit_animation_finished else (*self._exit_jambs, self.exit_bounds)

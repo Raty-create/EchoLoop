@@ -159,6 +159,7 @@ class MainEffectsTests(unittest.TestCase):
 
     def test_unlocking_the_exit_pans_opens_lingers_and_returns(self) -> None:
         main.update(TICK)
+        main.exit_seen = True
         exit_x, exit_y = main._exit_focus_point()
         start_distance = abs(main.camera.tracked_x - exit_x) + abs(main.camera.y - main.camera._origin(exit_x, exit_y)[1])
         player_position = main.player.x, main.player.y
@@ -192,14 +193,52 @@ class MainEffectsTests(unittest.TestCase):
         self.assertFalse(main.exit_cinematic.active)
 
     def test_camera_rests_on_the_exit_during_the_hold(self) -> None:
+        main.exit_seen = True
         main.stage.has_key = True
         main.update(TICK)
         exit_x, _ = main._exit_focus_point()
-        while main.exit_cinematic.phase is not ExitPhase.HOLD:
+        for _ in range(120):
+            if main.exit_cinematic.phase is ExitPhase.HOLD:
+                break
             main.update(TICK)
+        self.assertIs(main.exit_cinematic.phase, ExitPhase.HOLD)
         for _ in range(60):
             main.update(TICK)
         self.assertLess(abs(main.camera.tracked_x - exit_x), 2)
+
+    def test_an_unseen_exit_only_stalls_and_shakes_in_place(self) -> None:
+        main.update(TICK)
+        self.assertFalse(main.exit_seen)
+        camera_position = main.camera.x, main.camera.y
+        player_position = main.player.x, main.player.y
+        main.stage.has_key = True
+        main.update(TICK)
+        self.assertIs(main.exit_cinematic.phase, ExitPhase.STALL)
+        elapsed = main.stage_map.exit_elapsed
+        paused, shaken = 0, False
+        for _ in range(90):
+            if not main.exit_cinematic.active:
+                break
+            main.update(TICK)
+            paused += 1
+            shaken |= main.effects.shake_offset() != (0, 0)
+            self.assertEqual((main.camera.x, main.camera.y), camera_position)
+            self.assertEqual(main.stage_map.exit_elapsed, elapsed)
+        self.assertEqual(paused, round(ExitCinematic.STALL_SECONDS * main.LOGIC_FPS))
+        self.assertTrue(shaken)
+        self.assertEqual((main.player.x, main.player.y), player_position)
+        self.assertFalse(main.stage_map.exit_animation_finished)
+
+    def test_seeing_the_whole_exit_is_remembered_for_the_stage(self) -> None:
+        exit_x, exit_y = main.stage_map.position_for_tile(main.stage_map.exit_position)
+        main.player.move_to(exit_x, exit_y - 60 - main.player.SPRITE_FOOT_OFFSET)
+        main.update(TICK)
+        self.assertTrue(main.exit_seen)
+        main.restart_stage()
+        main.update(TICK)
+        self.assertTrue(main.exit_seen)
+        main.load_stage(2)
+        self.assertFalse(main.exit_seen)
 
     def test_restarting_cancels_the_exit_cinematic(self) -> None:
         main.stage.has_key = True

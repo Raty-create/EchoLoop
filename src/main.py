@@ -72,6 +72,8 @@ perspective_enabled = True
 perspective_renderer = PerspectiveRenderer()
 effects = Effects()
 exit_cinematic = ExitCinematic()
+# Whether the player has ever had the whole exit in sight on the current stage.
+exit_seen = False
 
 
 def intersects_solid(bounds: AABB) -> bool:
@@ -106,7 +108,7 @@ hud = Hud()
 def load_stage(number: int) -> None:
     """Load a fresh stage and size the camera to its world."""
     global player, stage, stage_map, stage_lighting, stage_number, title_screen, fade_remaining, fade_target
-    global fade_duration
+    global fade_duration, exit_seen
     stage_type, map_name, tint = STAGES[number]
     stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE, TileMap.LAB_TILESET_PATH)
     stage_map.environment_tint = tint
@@ -131,6 +133,7 @@ def load_stage(number: int) -> None:
     fade_duration = STAGE_FADE_IN_SECONDS
     effects.clear()
     exit_cinematic.reset()
+    exit_seen = False
 
 
 def show_ending() -> None:
@@ -332,8 +335,9 @@ def update(delta_time: float) -> None:
     stage.update(player, delta_time)
     _play_stage_effects()
     if not stage.is_complete:
-        exit_cinematic.observe(stage.exit_unlocked, _exit_focus_point())
+        exit_cinematic.observe(stage.exit_unlocked, _exit_focus_point(), exit_seen, effects)
     stage.observe_player(player, delta_time)
+    _remember_exit_sight()
     if isinstance(stage, Stage4):
         echoes = tuple(stage.clones)
     elif isinstance(stage, Stage3) and stage.clone is not None:
@@ -358,6 +362,20 @@ def update(delta_time: float) -> None:
 def _exit_focus_point() -> tuple[float, float]:
     x, y = stage_map.position_for_tile(stage_map.exit_position)
     return x, y + TILE_SIZE * 0.45
+
+
+def _remember_exit_sight() -> None:
+    """Note once the player's sight has covered the whole exit frame."""
+    global exit_seen
+    if exit_seen:
+        return
+    if not stage.vision_enabled:
+        exit_seen = True
+        return
+    (left, _, front, back), (_, right, _, _) = stage_map.exit_jambs
+    x, y = stage_map.position_for_tile(stage_map.exit_position)
+    corners = ((left + 1, front + 1), (right - 1, front + 1), (left + 1, back - 1), (right - 1, back - 1), (x, y))
+    exit_seen = all(stage.vision.is_visible(*point) for point in corners)
 
 
 def _focus_exit(delta_time: float) -> None:
