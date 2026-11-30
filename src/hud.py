@@ -126,16 +126,16 @@ class Hud:
                 if not stage.clones:
                     return HudStatus(f"{title}  ·  출구 잠김", "R로 재시작해 각성 분신을 유인하세요",
                                      cls.WARNING_COLOR)
-                hint = "열쇠가 장벽을 열어 둡니다. 가시를 우회해 각성 분신을 유인하세요"
+                hint = "출구는 가시에 쓰러진 추격 분신을 요구합니다"
                 label = "함정 유도"
             elif stage.route_transferred:
-                hint = "전원 전환 완료  ·  C로 마지막 문을 열 수 있습니다"
+                hint = "전원 전환 완료  ·  이제 C가 출구동 문을 엽니다"
             elif stage.router_feedback is not None:
                 hint = stage.router_feedback
             elif stage.linked_pressure_count < len(stage.linked_plates):
-                hint = f"연동 압력판 {stage.linked_pressure_count}/2  ·  A와 B에서 동시에 Space"
+                hint = f"연동 압력판 {stage.linked_pressure_count}/2  ·  발판 넷, 분신 셋  ·  책상의 중계 규정 참고"
             else:
-                hint = "연동 2/2  ·  장벽 너머 책상에서 전원 전환 절차를 확인하세요"
+                hint = "연동 2/2  ·  C가 빈 순간에 전환기에서 Space"
         elif stage.has_key:
             hint = "열쇠를 모두 모았습니다  ·  출구로 이동하세요"
         if any(clone.clone_state is CloneState.CHASE for clone in stage.clones):
