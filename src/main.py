@@ -55,6 +55,8 @@ STAGES = {
 }
 WARNING_SOUND_PATH = STAGES_PATH.parents[1] / "assets" / "awakening_warning.wav"
 warning_sound: pico2d.Wav | None = None
+FOOTSTEP_SOUND_PATH = WARNING_SOUND_PATH.with_name("footstep.wav")
+footstep_sound: pico2d.Wav | None = None
 stage_map = TileMap.from_file(STAGES_PATH / "test_map.txt", TILE_SIZE, TileMap.LAB_TILESET_PATH)
 stage_map.environment_tint = STAGES[1][2]
 stage_map.wall_landmarks = WALL_LANDMARKS[1]
@@ -326,6 +328,8 @@ def update(delta_time: float) -> None:
 
     previous_position = player.x, player.y
     player.update(delta_time)
+    if player.footstep:
+        play_footstep()
     if isinstance(stage, (Stage2, Stage3, Stage4)):
         stage.record_frame(
             player.pressed_keys,
@@ -406,6 +410,16 @@ def play_awakening_warning() -> None:
     if warning_sound is None:
         warning_sound = pico2d.load_wav(str(WARNING_SOUND_PATH))
     warning_sound.play()
+
+
+def play_footstep() -> None:
+    """Play a soft step when the player's walk cycle plants a foot."""
+    global footstep_sound
+    if not pico2d_backend.audio_on:
+        return
+    if footstep_sound is None:
+        footstep_sound = pico2d.load_wav(str(FOOTSTEP_SOUND_PATH))
+    footstep_sound.play()
 
 
 SPIKE_SPARKS = ((255, 238, 196), (255, 170, 92), (214, 64, 58))

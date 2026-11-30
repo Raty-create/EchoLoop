@@ -87,6 +87,19 @@ class MainEffectsTests(unittest.TestCase):
         self.assertGreater(main.player.x, x)
         self.assertEqual(main.stage.recorder.frame_count, frames + 1)
 
+    def test_footsteps_follow_the_player_walk_but_not_echoes(self) -> None:
+        main.load_stage(4)
+        with patch.object(main, "play_footstep") as footstep:
+            self._press_right(16)
+            self.assertEqual(footstep.call_count, 1)
+            main.finish_recording()
+            footstep.reset_mock()
+            echo_start = [(clone.x, clone.y) for clone in main.stage.clones]
+            for _ in range(16):
+                main.update(TICK)
+            self.assertNotEqual([(clone.x, clone.y) for clone in main.stage.clones], echo_start)
+            footstep.assert_not_called()
+
     def test_shake_is_applied_to_a_render_copy_of_the_camera(self) -> None:
         camera_position = main.camera.x, main.camera.y
         shaken = main._shaken_view(main.camera, (5, -3))

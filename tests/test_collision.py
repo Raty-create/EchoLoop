@@ -252,6 +252,19 @@ class CollisionTests(unittest.TestCase):
         player.apply_input({pico2d.SDLK_RIGHT}, True, 1 / Player.WALK_FPS)
         self.assertEqual(player._animation_frame, 0)
 
+    def test_footsteps_land_on_the_walk_cycle_heel_strikes(self) -> None:
+        player = Player(200, 200, 800, 600)
+        steps = []
+        for tick in range(1, 2 * Player.STATE_FRAME_COUNTS[PlayerState.MOVE] + 1):
+            player.apply_input({pico2d.SDLK_RIGHT}, False, 1 / Player.WALK_FPS)
+            if player.footstep:
+                steps.append(tick)
+        self.assertEqual(steps, [8, 24, 40, 56])
+        player.apply_input({pico2d.SDLK_RIGHT}, False, 20 / Player.WALK_FPS)
+        self.assertTrue(player.footstep)
+        player.apply_input(set(), False, 1 / 60)
+        self.assertFalse(player.footstep)
+
     def test_player_settles_into_idle_after_stopping(self) -> None:
         player = Player(200, 200, 800, 600)
         player.apply_input({pico2d.SDLK_RIGHT}, False, 16 / Player.WALK_FPS)

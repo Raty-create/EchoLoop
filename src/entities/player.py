@@ -52,6 +52,8 @@ class Player:
     INTERACT_FPS = 36.0
     FALL_FPS = 30.0
     SETTLE_FRAMES = 2
+    # Walk frames where the leading heel lands (widest stride in the sheet).
+    FOOTFALL_FRAMES = (8, 24)
     DIRECTION_ROWS = {
         PlayerDirection.UP: 0,
         PlayerDirection.UP_RIGHT: 1,
@@ -107,6 +109,8 @@ class Player:
         self._animation_state = PlayerState.IDLE
         self._press_contact_pending = False
         self._shadow: pico2d.Image | None = None
+        # Presentation-only cue: a foot touched the ground during the last tick.
+        self.footstep = False
 
     def handle_key_event(self, event_type: int, key: int) -> None:
         """Update the set of currently pressed movement keys."""
@@ -171,6 +175,7 @@ class Player:
         delta_time: float,
     ) -> None:
         """Apply one frame of input using the shared player movement rules."""
+        self.footstep = False
         if self.state is PlayerState.DEAD:
             self._update_animation_state(False, delta_time)
             return
@@ -281,6 +286,11 @@ class Player:
             if animation_state is PlayerState.INTERACT and self._animation_frame == frame_count - 1:
                 self._press_contact_pending = False
         else:
+            if animation_state is PlayerState.MOVE:
+                start = self._animation_frame
+                self.footstep = any(
+                    0 < (frame - start) % frame_count <= steps for frame in self.FOOTFALL_FRAMES
+                )
             self._animation_frame = (self._animation_frame + steps) % frame_count
 
     def _advance_settle(self, delta_time: float) -> None:
