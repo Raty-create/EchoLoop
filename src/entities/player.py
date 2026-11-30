@@ -115,6 +115,12 @@ class Player:
             pico2d.SDLK_LEFT,
             pico2d.SDLK_RIGHT,
         }
+        if key == pico2d.SDLK_SPACE:
+            if event_type == pico2d.SDL_KEYDOWN:
+                self.is_interacting = True
+            elif event_type == pico2d.SDL_KEYUP:
+                self.is_interacting = False
+            return
         if key not in movement_keys:
             return
 
@@ -152,27 +158,6 @@ class Player:
         """Teleport the player, used when a new stage round starts."""
         self.x = x
         self.y = y
-
-    def enter_map(self, x: float, y: float, width: int, height: int, *, keep_input: bool = False) -> None:
-        """Move to a floor entrance and update the movement bounds."""
-        self.move_to(x, y)
-        self._canvas_width, self._canvas_height = width, height
-        if not keep_input:
-            self.clear_input()
-
-    def clear_input(self) -> None:
-        self._pressed_keys.clear()
-        self.is_interacting = False
-
-    def walk_scripted_to(self, x: float, y: float, delta_time: float) -> None:
-        """Animate movement controlled by a scene, such as a stair transition."""
-        dx, dy = x - self.x, y - self.y
-        moving = bool(dx or dy)
-        if moving:
-            self._update_direction((dx > 0) - (dx < 0), (dy > 0) - (dy < 0))
-        self.is_interacting = False
-        self.move_to(x, y)
-        self._update_animation_state(moving, delta_time)
 
     def update(self, delta_time: float) -> None:
         """Move using the currently pressed keys."""

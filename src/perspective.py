@@ -111,10 +111,6 @@ class PerspectiveView(Camera):
     def project_plane(self, x: float, y: float) -> Point:
         return self.projection.project(x - self._pad_x, y - self._pad_y)
 
-    def plane_from_screen(self, x: float, y: float) -> Point:
-        px, py = self.projection.unproject_ground(x, y)
-        return px + self._pad_x, py + self._pad_y
-
     def scale_on_plane(self, y: float) -> float:
         return self.projection.scale_at(y - self._pad_y)
 
@@ -124,11 +120,11 @@ class PerspectiveView(Camera):
         return x + self._pad_x, y + self._pad_y
 
     def world_clip(self) -> sdl.SDL_Rect:
-        left = max(0, floor(-self.x))
-        top = max(0, floor(self.viewport_height - (self.world_height - self.y)))
-        right = min(self.viewport_width, ceil(self.world_width - self.x))
-        bottom = min(self.viewport_height, ceil(self.viewport_height + self.y))
-        return sdl.SDL_Rect(left, top, max(0, right - left), max(0, bottom - top))
+        left = max(0, -self.x)
+        top = max(0, self.viewport_height - (self.world_height - self.y))
+        right = min(self.viewport_width, self.world_width - self.x)
+        bottom = min(self.viewport_height, self.viewport_height + self.y)
+        return sdl.SDL_Rect(left, top, right - left, bottom - top)
 
     def draw_billboard(
         self, image: pico2d.Image, source: Region, ground: Point,
@@ -170,10 +166,10 @@ class PerspectiveRenderer:
             sdl.SDL_DestroyTexture(self._target)
         self._target = self._mesh = self._size = None
 
-    def draw(self, camera: Camera, draw_world: Callable[[Camera], None], *, focus: Point) -> PerspectiveView | None:
+    def draw(self, camera: Camera, draw_world: Callable[[Camera], None], *, focus: Point) -> bool:
         renderer = sdl.renderer
         if not sdl.SDL_RenderTargetSupported(renderer):
-            return None
+            return False
         pad_x = ceil(camera.viewport_width * 0.16)
         pad_y = ceil(camera.playfield_height * 0.20)
         view = PerspectiveView(camera, pad_x, pad_y, focus)
@@ -189,7 +185,7 @@ class PerspectiveRenderer:
                     self._target_scale = scale
                     break
             if not self._target:
-                return None
+                return False
             sdl.SDL_SetTextureScaleMode(self._target, sdl.SDL_ScaleModeLinear)
             self._mesh = self._build_mesh(view, pad_x, pad_y)
             self._size = size
@@ -199,7 +195,7 @@ class PerspectiveRenderer:
         logical_width, logical_height = c_int(), c_int()
         sdl.SDL_RenderGetLogicalSize(renderer, byref(logical_width), byref(logical_height))
         if sdl.SDL_SetRenderTarget(renderer, self._target) != 0:
-            return None
+            return False
         try:
             sdl.SDL_RenderSetLogicalSize(renderer, 0, 0)
             # Preserve sprite detail for the projection pass while the world
@@ -213,9 +209,8 @@ class PerspectiveRenderer:
             sdl.SDL_RenderSetLogicalSize(renderer, logical_width.value, logical_height.value)
 
         vertices, indices = self._mesh
-        if sdl.SDL_RenderGeometry(renderer, self._target, vertices, len(vertices), indices, len(indices)) != 0:
-            return None
-        return view
+        return sdl.SDL_RenderGeometry(renderer, self._target, vertices, len(vertices),
+                                      indices, len(indices)) == 0
 
     def _build_mesh(self, view: PerspectiveView, pad_x: int, pad_y: int):
         width, height = view.viewport_width, view.viewport_height

@@ -73,11 +73,9 @@ class StageLighting:
             for column, tile in enumerate(tiles) if tile in heights
         )
         self._lanterns = WallLanterns(number, tile_map, static_casters)
-        self._exit_light = None
-        if tile_map.exit_position is not None:
-            x, y = tile_map.position_for_tile(tile_map.exit_position)
-            self._exit_light = PointLight(x, y + 6 * scale, scale, EXIT_COLORS[number - 1],
-                                          static_casters, reach=96, strength=0.54)
+        x, y = tile_map.position_for_tile(tile_map.exit_position)
+        self._exit_light = PointLight(x, y + 6 * scale, scale, EXIT_COLORS[number - 1],
+                                      static_casters, reach=96, strength=0.54)
 
     def draw_point_lights(self, camera: Camera, layer: WorldLayer) -> None:
         casters: list[ShadowCaster] = list(layer.gate_occluders)
@@ -94,8 +92,7 @@ class StageLighting:
         self._lanterns.draw(camera, layer, moving, self._map.environment_elapsed)
         elapsed = self._map.exit_elapsed
         strength = exit_light_strength(elapsed) * (0.93 + 0.07 * math.sin(2.5 * elapsed))
-        if self._exit_light is not None:
-            self._exit_light.draw(camera, moving, strength)
+        self._exit_light.draw(camera, moving, strength)
 
     def _draw_world_texture(self, texture: pico2d.Image, camera: Camera) -> None:
         width = self._map.width * self._map.tile_size

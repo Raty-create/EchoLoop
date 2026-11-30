@@ -13,7 +13,7 @@ from camera import Camera
 from perspective import PerspectiveView
 from entities.player import Player, PlayerDirection, PlayerState
 from systems.collision import AABB
-from systems.input_recorder import LOGIC_FPS, RecordedPose, Recording
+from systems.input_recorder import LOGIC_FPS, Recording
 
 
 class CloneState(Enum):
@@ -65,7 +65,6 @@ class Clone(Player):
         self._awakening_frame = round(recording.awakening_seconds * LOGIC_FPS)
         self._elapsed_frames = 0
         self._replay_frame = 0
-        self.replay_pose: RecordedPose | None = None
         self._chase_sheet: pico2d.Image | None = None
         self._final_interaction = bool(
             recording.frames and recording.frames[-1].interacting
@@ -85,7 +84,7 @@ class Clone(Player):
         return (self._awakening_frame - self._elapsed_frames) / LOGIC_FPS
 
     def update(self, delta_time: float, target: Player | None = None) -> None:
-        """Advance the round clock even while the player is on another floor."""
+        """Advance one replay frame, with awakening enabled when a target is given."""
         if self.clone_state is CloneState.REMOVED:
             return
 
@@ -95,6 +94,9 @@ class Clone(Player):
             return
 
         self._replay(delta_time)
+        if target is None:
+            return
+
         self._elapsed_frames += 1
         if self._elapsed_frames == self._awakening_frame:
             self.clone_state = CloneState.CHASE
@@ -107,16 +109,7 @@ class Clone(Player):
         if not self.replay_finished:
             frame = self.recording.frames[self._replay_frame]
             self._replay_frame += 1
-            if frame.pose is None:
-                self.apply_input(frame.pressed_keys, frame.interacting, delta_time)
-            elif self.replay_pose is not None and self.replay_pose.floor != frame.pose.floor:
-                self.move_to(frame.pose.x, frame.pose.y)
-                self._update_animation_state(False, delta_time)
-            else:
-                # The facility keeps running between rounds, so the recorded route
-                # is independent of the current lift, water, and door positions.
-                self.walk_scripted_to(frame.pose.x, frame.pose.y, delta_time)
-            self.replay_pose = frame.pose
+            self.apply_input(frame.pressed_keys, frame.interacting, delta_time)
             return
 
         # Once playback ends the echo stops moving but keeps holding an

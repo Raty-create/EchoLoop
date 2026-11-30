@@ -42,9 +42,9 @@ class TileMap:
     SWITCH = "S"
     TOGGLE_SWITCH = "B"
     POWER_ROUTER = "V"
+    RECORDING_PAD = "A"
     SEQUENCE_SWITCHES = ("X", "G", "Y", "Z")
-    LIFT_OPENING = "-"
-    SWITCH_TILES = (SWITCH, TOGGLE_SWITCH, POWER_ROUTER, *SEQUENCE_SWITCHES)
+    SWITCH_TILES = (SWITCH, TOGGLE_SWITCH, POWER_ROUTER, RECORDING_PAD, *SEQUENCE_SWITCHES)
     CLUE_DESKS = ("?", "!", "%")
     DOOR = "D"
     SLIDING_WALL = "M"
@@ -87,8 +87,6 @@ class TileMap:
         rows: list[str],
         tile_size: int,
         stage_tileset_path: Path | None = None,
-        *,
-        require_goal: bool = True,
     ) -> None:
         if not rows or any(len(row) != len(rows[0]) for row in rows):
             raise ValueError("Tile map must contain equally sized rows.")
@@ -110,18 +108,23 @@ class TileMap:
 
         keys = self._find_tiles(self.KEY)
         exits = self._find_tiles(self.EXIT)
-        if len(exits) > 1 or (require_goal and (not keys or not exits)):
+        if not keys or len(exits) != 1:
             raise ValueError("Tile map must contain at least one key and exactly one exit.")
 
-        self.key_position = keys[0] if keys else None
+        self.key_position = keys[0]
         self.key_locations = {tile: self.interaction_bounds(tile) for tile in keys}
-        self.exit_position = exits[0] if exits else None
+        self.exit_position = exits[0]
         self._door_positions = tuple(self._find_tiles(self.DOOR))
-        self.key_bounds = self.key_locations.get(self.key_position)
-        self._exit_jambs: tuple[AABB, ...] = ()
-        self.exit_bounds: AABB | None = None
-        if self.exit_position is not None:
-            self._set_exit_bounds(self.exit_position)
+        self.key_bounds = self.key_locations[self.key_position]
+        x, y = self.position_for_tile(self.exit_position)
+        scale = tile_size / 40
+        threshold = y + EXIT_THRESHOLD_LIFT * scale
+        outer, inner = EXIT_FRAME_HALF_WIDTH * scale, EXIT_OPENING_HALF_WIDTH * scale
+        front, back = threshold + EXIT_JAMB_FRONT * scale, threshold + EXIT_JAMB_BACK * scale
+        self._exit_jambs = ((x - outer, x - inner, front, back),
+                            (x + inner, x + outer, front, back))
+        self.exit_bounds = (x - inner, x + inner, threshold + EXIT_LEAF_FRONT * scale,
+                            threshold + EXIT_LEAF_BACK * scale)
         self.stage_tileset_path = stage_tileset_path or self.STAGE_TILESET_PATH
         self.environment_tint = (255, 255, 255)
         self.wall_landmarks: tuple[tuple[int, int, int], ...] = ()
@@ -141,17 +144,6 @@ class TileMap:
         self._lab_landmarks: pico2d.Image | None = None
         self._key_animation_elapsed = 0.0
         self._key_frame = 0
-
-    def _set_exit_bounds(self, tile: tuple[int, int]) -> None:
-        x, y = self.position_for_tile(tile)
-        scale = self.tile_size / 40
-        threshold = y + EXIT_THRESHOLD_LIFT * scale
-        outer, inner = EXIT_FRAME_HALF_WIDTH * scale, EXIT_OPENING_HALF_WIDTH * scale
-        front, back = threshold + EXIT_JAMB_FRONT * scale, threshold + EXIT_JAMB_BACK * scale
-        self._exit_jambs = ((x - outer, x - inner, front, back),
-                            (x + inner, x + outer, front, back))
-        self.exit_bounds = (x - inner, x + inner, threshold + EXIT_LEAF_FRONT * scale,
-                            threshold + EXIT_LEAF_BACK * scale)
 
     def _find_tiles(self, tile_type: str) -> list[tuple[int, int]]:
         return [
@@ -188,7 +180,7 @@ class TileMap:
 
     @property
     def exit_animation_finished(self) -> bool:
-        return self.exit_bounds is not None and self._exit_elapsed >= self.EXIT_OPEN_SECONDS
+        return self._exit_elapsed >= self.EXIT_OPEN_SECONDS
 
     @property
     def exit_elapsed(self) -> float:
@@ -197,14 +189,10 @@ class TileMap:
     @property
     def exit_solid_bounds(self) -> tuple[AABB, ...]:
         """The jambs always block movement. The leaves clear when fully open."""
-        if self.exit_bounds is None or self.exit_animation_finished:
-            return self._exit_jambs
-        return (*self._exit_jambs, self.exit_bounds)
+        return self._exit_jambs if self.exit_animation_finished else (*self._exit_jambs, self.exit_bounds)
 
     def can_exit(self, bounds: AABB) -> bool:
         """Require the actor's whole footprint width to fit inside the doorway."""
-        if self.exit_bounds is None:
-            return False
         left, right, bottom, top = bounds
         lo, hi, front, back = self.exit_bounds
         return self.exit_animation_finished and lo <= left < right <= hi and top > front and bottom < back
@@ -328,8 +316,6 @@ class TileMap:
             y = (self.height - row - 0.5) * self.tile_size
             for column in range(first_col, last_col):
                 tile = self.rows[row][column]
-                if tile == self.LIFT_OPENING:
-                    continue
                 x = (column + 0.5) * self.tile_size
                 screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
                 lateral_depth = abs(screen_x - eye_x) if eye_x is not None else 0
@@ -675,19 +661,14 @@ class TileMap:
     def _wall_tile_index(self, column: int, row: int) -> int:
         """Select a wall surface for the low top-down view.
 
-        Every wall shows its raised top face. A wall also shows its darker
-        southern front face where it is exposed to open space, meaning floor
-        or a door is directly below it. A wall above a door therefore forms a
-        lintel over the doorway, while thick wall blocks stay solid instead
-        of gaining a dark stripe wherever floor happens to be above them.
+        Every wall shows its raised top face. Only the southern edge of a
+        wall, where floor is directly below it, also shows the darker front
+        face. Thick wall blocks therefore stay solid instead of gaining a
+        dark stripe wherever floor happens to be above them.
         """
-        below_is_door = (
-            0 <= row + 1 < self.height
-            and self.rows[row + 1][column] == self.DOOR
-        )
-        if below_is_door or not self._is_wall_tile(column, row + 1):
-            return self.WALL_TOP_FRONT
-        return self.WALL_TOP
+        if self._is_wall_tile(column, row + 1):
+            return self.WALL_TOP
+        return self.WALL_TOP_FRONT
 
     def _door_is_horizontal(self, column: int, row: int) -> bool:
         """Return whether a door is set into a horizontally running wall."""

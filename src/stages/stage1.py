@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from camera import Camera
+from entities.door_motion import DoorMotion
 from entities.player import Player
 from lab_depth import LabDepthRoom
 from player_vision import PlayerVision
@@ -16,10 +17,13 @@ class Stage1:
 
     def __init__(self, tile_map: TileMap) -> None:
         self.tile_map = tile_map
+        self.recording_start = tile_map.player_start_position()
         self.tile_map.update_exit(False)
         self.has_key = False
         self.collected_keys: set[tuple[int, int]] = set()
         self.is_complete = False
+        self.door_open = False
+        self._door_motion: DoorMotion | None = None
         self.vision_enabled = True
         self.lab_depth = LabDepthRoom(tile_map) if tile_map.zone_style is not None else None
         self.reset_vision()
@@ -34,13 +38,24 @@ class Stage1:
         if self.lab_depth is not None:
             self.lab_depth.observe(player, delta_time)
         if self.vision_enabled:
-            self.vision.update(player.x, player.y + player.SPRITE_FOOT_OFFSET, False,
+            see_through = (
+                self.door_open and self._door_motion is not None and self._door_motion.open_fraction >= 0.7
+            )
+            self.vision.update(player.x, player.y + player.SPRITE_FOOT_OFFSET, see_through,
                                delta_time, barriers=self._vision_barriers())
 
     def draw_visibility(self, camera: Camera) -> None:
         if self.vision_enabled:
             self.vision.draw(camera)
             self.vision.draw_remembered_controls(camera)
+
+    def _draw_echo(self, echo: Player, camera: Camera | None, layer: WorldLayer | None) -> None:
+        if self.vision_enabled and not self.vision.is_visible(echo.x, echo.y + echo.SPRITE_FOOT_OFFSET):
+            return
+        if layer is None:
+            echo.draw(camera)
+        else:
+            layer.actor(echo, camera)
 
     def update(self, player: Player, delta_time: float = 1.0 / 60.0) -> None:
         """Collect the key and complete the stage at the unlocked exit."""
@@ -57,6 +72,10 @@ class Stage1:
                 if tile not in self.collected_keys and player.overlaps(bounds):
                     self.collected_keys.add(tile)
             self.has_key = len(self.collected_keys) == len(self.tile_map.key_locations)
+
+    def _reset_keys(self) -> None:
+        self.collected_keys.clear()
+        self.has_key = False
 
     @property
     def exit_unlocked(self) -> bool:
