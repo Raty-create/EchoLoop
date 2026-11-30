@@ -20,6 +20,36 @@ if TYPE_CHECKING:
     from stages.tile_map import TileMap
 
 
+def _rasterize_convex(points: tuple[tuple[float, float], ...], rows: list[int], width: int) -> None:
+    """Fill a convex polygon with the same pixel-center rule as `rasterize_polygon`.
+
+    A convex outline crosses each scanline exactly twice, so the crossings can be
+    collected edge by edge instead of testing every edge on every scanline.
+    """
+    height = len(rows)
+    left: dict[int, float] = {}
+    right: dict[int, float] = {}
+    for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]):
+        if y0 == y1:
+            continue
+        if y0 > y1:
+            x0, x1, y0, y1 = x1, x0, y1, y0
+        slope = (x1 - x0) / (y1 - y0)
+        for row in range(max(0, math.ceil(y0 - 0.5)), min(height, math.ceil(y1 - 0.5))):
+            x = x0 + (row + 0.5 - y0) * slope
+            first = left.get(row)
+            if first is None:
+                left[row] = x
+            elif x < first:
+                left[row], right[row] = x, first
+            else:
+                right[row] = x
+    for row, x1 in right.items():
+        low, high = max(0, math.ceil(left[row] - 0.5)), min(width - 1, math.floor(x1 - 0.5))
+        if low <= high:
+            rows[row] |= ((1 << (high - low + 1)) - 1) << low
+
+
 class PlayerVision:
     SAMPLE_SIZE = 3
     VISIBLE_FEATHER = 12
@@ -175,7 +205,7 @@ class PlayerVision:
                 polygon = projected_shadow(x, y, 64, caster)
                 local = tuple((px * self._sx - start, (self._world_height - py) * self._sy - top)
                               for px, py in polygon)
-                rasterize_polygon(local, blocked, stop - start)
+                _rasterize_convex(local, blocked, stop - start)
 
         visible = [0] * self._height
         for sample_row in range(top, bottom):
