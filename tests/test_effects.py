@@ -1,0 +1,107 @@
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
+
+import pico2d
+
+import main
+from effects import EffectLevel, Effects
+
+
+TICK = 1 / main.LOGIC_FPS
+
+
+class EffectsTests(unittest.TestCase):
+    def test_shake_offsets_fade_back_to_zero(self) -> None:
+        effects = Effects()
+        effects.shake(1.0, 0.25)
+        offsets = []
+        for _ in range(30):
+            effects.update(TICK)
+            offsets.append(effects.shake_offset())
+        self.assertTrue(any(offset != (0, 0) for offset in offsets[:10]))
+        self.assertTrue(all(abs(x) <= Effects.MAX_SHAKE and abs(y) <= Effects.MAX_SHAKE for x, y in offsets))
+        self.assertEqual(offsets[-1], (0, 0))
+
+    def test_hit_stop_freezes_whole_ticks_and_scales_with_the_level(self) -> None:
+        for level, frames in ((EffectLevel.FULL, 3), (EffectLevel.REDUCED, 1), (EffectLevel.OFF, 0)):
+            effects = Effects(level)
+            effects.hit_stop(3)
+            frozen = [effects.update(TICK) for _ in range(5)]
+            self.assertEqual(frozen, [True] * frames + [False] * (5 - frames))
+
+    def test_disabled_effects_ignore_every_trigger(self) -> None:
+        effects = Effects(EffectLevel.OFF)
+        effects.shake(1.0, 0.5)
+        effects.flash((255, 0, 0), 200, 0.5)
+        effects.vignette((255, 0, 0), 200, 0.5)
+        effects.burst(10, 10, ((255, 255, 255),))
+        effects.set_warning_pulse(True)
+        effects.update(TICK)
+        self.assertEqual(effects.shake_offset(), (0, 0))
+        self.assertEqual(effects.particles, [])
+        with patch.object(pico2d, "draw_rectangle") as draw:
+            effects.draw_overlay(800, 540)
+        draw.assert_not_called()
+
+    def test_particles_expire_and_stay_capped(self) -> None:
+        effects = Effects()
+        for _ in range(20):
+            effects.burst(0, 0, ((255, 255, 255),), count=20, life=0.2)
+        self.assertEqual(len(effects.particles), Effects.MAX_PARTICLES)
+        for _ in range(15):
+            effects.update(TICK)
+        self.assertEqual(effects.particles, [])
+
+    def test_levels_cycle_through_full_reduced_and_off(self) -> None:
+        self.assertEqual(EffectLevel.next(EffectLevel.FULL), EffectLevel.REDUCED)
+        self.assertEqual(EffectLevel.next(EffectLevel.REDUCED), EffectLevel.OFF)
+        self.assertEqual(EffectLevel.next(EffectLevel.OFF), EffectLevel.FULL)
+
+
+class MainEffectsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        maps = patch.object(main, "STAGES_PATH", Path(__file__).with_name("fixtures"))
+        maps.start()
+        self.addCleanup(maps.stop)
+        self.addCleanup(main.load_stage, 1)
+        main.load_stage(2)
+
+    def _press_right(self, frames: int) -> None:
+        main.player.handle_key_event(pico2d.SDL_KEYDOWN, pico2d.SDLK_RIGHT)
+        for _ in range(frames):
+            main.update(TICK)
+        main.player.handle_key_event(pico2d.SDL_KEYUP, pico2d.SDLK_RIGHT)
+
+    def test_hit_stop_holds_movement_and_recording_without_dropping_input(self) -> None:
+        self._press_right(4)
+        x, frames = main.player.x, main.stage.recorder.frame_count
+        main.effects.hit_stop(3)
+        self._press_right(3)
+        self.assertEqual((main.player.x, main.stage.recorder.frame_count), (x, frames))
+        self._press_right(1)
+        self.assertGreater(main.player.x, x)
+        self.assertEqual(main.stage.recorder.frame_count, frames + 1)
+
+    def test_shake_is_applied_to_a_render_copy_of_the_camera(self) -> None:
+        camera_position = main.camera.x, main.camera.y
+        shaken = main._shaken_view(main.camera, (5, -3))
+        self.assertIsNot(shaken, main.camera)
+        self.assertEqual((shaken.x, shaken.y), (camera_position[0] + 5, camera_position[1] - 3))
+        self.assertEqual((main.camera.x, main.camera.y), camera_position)
+        self.assertIs(main._shaken_view(main.camera, (0, 0)), main.camera)
+
+    def test_loading_or_restarting_a_stage_clears_running_effects(self) -> None:
+        main.effects.shake(1.0, 1.0)
+        main.effects.burst(0, 0, ((255, 255, 255),))
+        main.effects.update(TICK)
+        main.restart_stage()
+        self.assertEqual(main.effects.shake_offset(), (0, 0))
+        self.assertEqual(main.effects.particles, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

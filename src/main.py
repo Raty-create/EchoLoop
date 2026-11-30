@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import time
 from ctypes import byref, c_int
 from pathlib import Path
@@ -11,6 +12,7 @@ import pico2d.pico2d as pico2d_backend
 
 from camera import Camera
 from clue_document import draw_clue_prompt
+from effects import Effects
 from ending_screen import EndingScreen
 from entities.clone import CloneState
 from entities.player import Player
@@ -67,6 +69,7 @@ fade_duration = SCENE_FADE_OUT_SECONDS
 show_hitboxes = False
 perspective_enabled = True
 perspective_renderer = PerspectiveRenderer()
+effects = Effects()
 
 
 def intersects_solid(bounds: AABB) -> bool:
@@ -124,6 +127,7 @@ def load_stage(number: int) -> None:
     fade_remaining = None
     fade_target = None
     fade_duration = STAGE_FADE_IN_SECONDS
+    effects.clear()
 
 
 def show_ending() -> None:
@@ -161,6 +165,7 @@ def restart_stage(*, after_failure: bool = False) -> None:
         player.move_to(*stage.recording_start)
     stage.observe_player(player)
     camera.follow(player.x, player.y)
+    effects.clear()
 
 
 def finish_recording() -> bool:
@@ -258,6 +263,7 @@ def update(delta_time: float) -> None:
     global fade_remaining, fade_target, fade_duration
     if title_screen is not None:
         title_screen.update(delta_time)
+    logic_frozen = effects.update(delta_time)
 
     if fade_remaining is not None:
         if title_screen is None and ending_screen is None and stage.is_complete:
@@ -283,6 +289,10 @@ def update(delta_time: float) -> None:
             begin_stage_fade(TITLE, ENDING_FADE_SECONDS)
         return
     if isinstance(stage, Stage5) and stage.open_document is not None:
+        return
+    if logic_frozen:
+        # Hit-stop skips whole ticks for every actor and the recorder alike,
+        # so recordings and replays stay frame-aligned.
         return
     if stage.is_complete:
         stage_map.update_exit(True, delta_time)
@@ -378,6 +388,7 @@ def _draw_playfield(view: Camera, clue_position: tuple[float, float] | None = No
         elif isinstance(stage, (Stage2, Stage3)) and stage.switch_active:
             active_switches = (stage.switch_position,)
         stage_lighting.draw(view, collected_keys=stage.collected_keys, active_switches=active_switches)
+        effects.draw_particles(view)
         stage.draw_visibility(view)
         if show_hitboxes:
             draw_hitboxes(stage, player, view)
@@ -399,20 +410,33 @@ def render() -> None:
         nearby_desk = (stage.nearby_desk(player)
                        if isinstance(stage, Stage5) and fade_remaining is None else None)
         clue_position = nearby_desk[0] if nearby_desk is not None else None
+        shake = effects.shake_offset()
         projected = (perspective_enabled
                      and perspective_renderer.draw(
                          camera, lambda view: _draw_playfield(view, clue_position),
                          focus=(player.x, player.y + player.SPRITE_FOOT_OFFSET),
+                         offset=shake,
                      ))
         if not projected:
-            _draw_playfield(camera, clue_position)
+            _draw_playfield(_shaken_view(camera, shake), clue_position)
         width, height = camera.viewport_width, camera.viewport_height
+        effects.draw_overlay(width, camera.playfield_height)
         hud.draw(stage_number, stage, width, height, document_nearby=nearby_desk is not None)
         if isinstance(stage, Stage5) and stage.open_document is not None:
             hud.draw_document(stage.open_document, width, height)
     if fade_remaining is not None:
         draw_scene_fade(fade_remaining)
     pico2d.update_canvas()
+
+
+def _shaken_view(view: Camera, offset: tuple[int, int]) -> Camera:
+    """Return a render-only copy of the camera moved by the shake offset."""
+    if offset == (0, 0):
+        return view
+    shaken = copy.copy(view)
+    shaken.x += offset[0]
+    shaken.y += offset[1]
+    return shaken
 
 
 def draw_scene_fade(remaining: float) -> None:

@@ -166,13 +166,19 @@ class PerspectiveRenderer:
             sdl.SDL_DestroyTexture(self._target)
         self._target = self._mesh = self._size = None
 
-    def draw(self, camera: Camera, draw_world: Callable[[Camera], None], *, focus: Point) -> bool:
+    def draw(
+        self, camera: Camera, draw_world: Callable[[Camera], None], *,
+        focus: Point, offset: tuple[int, int] = (0, 0),
+    ) -> bool:
         renderer = sdl.renderer
         if not sdl.SDL_RenderTargetSupported(renderer):
             return False
         pad_x = ceil(camera.viewport_width * 0.16)
         pad_y = ceil(camera.playfield_height * 0.20)
         view = PerspectiveView(camera, pad_x, pad_y, focus)
+        # Render-only shake: slide the world inside the padded target.
+        view.x += offset[0]
+        view.y += offset[1]
         size = (view.viewport_width, view.viewport_height, sdl.canvas_height)
         if size != self._size:
             self.close()
