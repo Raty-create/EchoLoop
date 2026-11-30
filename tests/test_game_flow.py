@@ -629,6 +629,19 @@ class GameFlowTests(unittest.TestCase):
                     self.assertGreater(len(mounts), 10)
                     self.assertEqual(set(mounted_lantern_tiles(number, tile_map)), mounts)
 
+    def test_campaign_spike_traps_leave_a_lane_to_walk_past(self) -> None:
+        with patch.object(main, "STAGES_PATH", CAMPAIGN_MAPS):
+            for number, count in ((4, 2),):
+                with self.subTest(stage=number):
+                    main.load_stage(number)
+                    rows = main.stage_map.rows
+                    traps = main.stage_map._find_tiles("T")
+                    self.assertEqual(len(main.stage.traps), count)
+                    for column, row in traps:
+                        sides = ((rows[row][column - 1], rows[row][column + 1]),
+                                 (rows[row - 1][column], rows[row + 1][column]))
+                        self.assertTrue(any(all(tile == "." for tile in pair) for pair in sides))
+
     def test_stage5_failure_restarts_at_the_unlocked_recording_pad(self) -> None:
         with patch.object(main, "STAGES_PATH", CAMPAIGN_MAPS):
             main.load_stage(5)
