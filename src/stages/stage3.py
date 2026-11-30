@@ -30,6 +30,7 @@ class Stage3(Stage1):
         self.trap = Trap(*tile_map.position_for_tile(traps[0]), tile_map.tile_size)
         self.switch_position = switches[0]
         self.switch_bounds = tile_map.interaction_bounds(self.switch_position)
+        self.door_position = doors[0]
         self._door_motion = DoorMotion(tile_map.bounds_for_tile(doors[0]))
         self.switch_active = False
         self.door_open = False
