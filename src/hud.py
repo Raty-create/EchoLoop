@@ -12,6 +12,8 @@ import pico2d.pico2d as sdl
 
 from clue_document import ClueDocument
 from entities.clone import CloneState
+from key_art import HUD_ICON_REGION
+from lab_art import LAB_OBJECTS_PATH
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
 from stages.stage3 import Stage3
@@ -39,6 +41,8 @@ class Hud:
     WARNING_COLOR: Color = (255, 131, 126)
     REPLAY_COLOR: Color = (108, 190, 255)
     KEY_COLOR: Color = (250, 220, 139)
+    KEY_ICON_SIZE = (22, 10)
+    KEY_ICON_MUTED: Color = (96, 104, 118)
     URGENT_SECONDS = 7.0
     URGENT_FLASH: Color = (255, 236, 236)
     MIN_BLINK_HZ = 1.5
@@ -47,6 +51,7 @@ class Hud:
     def __init__(self) -> None:
         self._font: pico2d.Font | None = None
         self._font_loaded = False
+        self._key_icon: pico2d.Image | None = None
         self._labels: dict[str, tuple[tuple[str, Color], pico2d.Image]] = {}
         self._blink_phase = 0.0
         self._blink_clock: float | None = None
@@ -159,9 +164,10 @@ class Hud:
         inner_width = self.PANEL_WIDTH - 2 * self.PADDING
         y = top - 23
         key_color = self.KEY_COLOR if stage.has_key else self.MUTED_COLOR
-        pico2d.draw_rectangle(inner_left, y - 5, inner_left + 10, y + 5, *key_color, filled=True)
+        self._draw_key_icon(inner_left, y, stage.has_key)
+        label_offset = self.KEY_ICON_SIZE[0] + 8
         self._draw_label(self._label("key", self.key_text(stage), key_color),
-                         inner_left + 18, y, inner_width - 18)
+                         inner_left + label_offset, y, inner_width - label_offset)
 
         if timer is not None:
             label, seconds = timer
@@ -181,6 +187,18 @@ class Hud:
             self._draw_label(self._label("prediction", f"다음 기록 예상 {prediction:.1f}초",
                                          self._awakening_color(prediction)),
                              inner_left, y, inner_width)
+
+    def _draw_key_icon(self, left: float, y: float, collected: bool) -> None:
+        """Show the same golden key as the pickup, dimmed until every key is held."""
+        if self._key_icon is None:
+            self._key_icon = pico2d.load_image(str(LAB_OBJECTS_PATH))
+        color = (255, 255, 255) if collected else self.KEY_ICON_MUTED
+        sdl.SDL_SetTextureColorMod(self._key_icon.texture, *color)
+        try:
+            width, height = self.KEY_ICON_SIZE
+            self._key_icon.clip_draw(*HUD_ICON_REGION, left + width / 2, y, width, height)
+        finally:
+            sdl.SDL_SetTextureColorMod(self._key_icon.texture, 255, 255, 255)
 
     def _draw_failure(self, reason: str, width: int, height: int) -> None:
         label = self._label("failure", f"{reason}  ·  잠시 후 다시 시작합니다", self.WARNING_COLOR)

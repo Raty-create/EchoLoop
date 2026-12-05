@@ -15,6 +15,7 @@ from exit_art import (
     EXIT_FRAME_HALF_WIDTH, EXIT_JAMB_BACK, EXIT_JAMB_FRONT, EXIT_LEAF_BACK,
     EXIT_LEAF_FRONT, EXIT_OPENING_HALF_WIDTH, EXIT_THRESHOLD_LIFT, ExitArt,
 )
+from key_art import KeyArt
 from lab_art import (
     LAB_FIXTURES_PATH, LAB_LANDMARKS_PATH, LAB_OBJECTS_PATH,
     draw_lab_fixture, draw_lab_landmark, draw_lab_object,
@@ -145,6 +146,7 @@ class TileMap:
         self._lab_landmarks: pico2d.Image | None = None
         self._key_animation_elapsed = 0.0
         self._key_frame = 0
+        self._key_art: KeyArt | None = None
 
     def _find_tiles(self, tile_type: str) -> list[tuple[int, int]]:
         return [
@@ -396,6 +398,18 @@ class TileMap:
                         layer.add(y + rise, draw, *args)
                     continue
                 key_collected = (column, row) in collected_keys
+                if tile == self.KEY:
+                    self._draw_tile(self._floor_tile_index(column, row), screen_x, screen_y, column, row)
+                    if not key_collected:
+                        if self._key_art is None:
+                            self._key_art = KeyArt(size)
+                        args = (screen_x, screen_y, self._environment_elapsed,
+                                (column * 3 + row * 5) % 7 / 7, perspective)
+                        if layer is None:
+                            self._key_art.draw(*args)
+                        else:
+                            layer.add(y, self._key_art.draw, *args, lateral_depth=lateral_depth)
+                    continue
                 tile_index = self._tile_index(
                     column,
                     row,
