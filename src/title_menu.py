@@ -21,6 +21,10 @@ class TitleMenu:
     BORDER = (113, 103, 152)
     ACCENT = (135, 223, 230)
     QUIT_PROMPT = "정말로 종료하시겠습니까?"
+    MAIN_LABELS = ("플레이", "설정", "종료")
+    PRIMARY_LABELS = ("플레이", "아니오")
+    # Main-page buttons that finish the menu with an action for the caller.
+    ACTIONS = {"플레이": "play", "예": "quit"}
 
     def __init__(self) -> None:
         self.page = "main"
@@ -30,7 +34,7 @@ class TitleMenu:
         self._hovered: str | None = None
         self._pressed: str | None = None
         self._dragging = False
-        self._hover = dict.fromkeys(("플레이", "설정", "종료", "예", "아니오", "뒤로", "화면 효과"), 0.0)
+        self._hover = dict.fromkeys((*self.MAIN_LABELS, "예", "아니오", "뒤로", "화면 효과"), 0.0)
         self._font = None
         self._labels: dict[str, pico2d.Image] = {}
 
@@ -46,11 +50,15 @@ class TitleMenu:
                 "화면 효과": centered_bounds(x, y - 32, 100, 19),
                 "뒤로": centered_bounds(x, y - 86, 55, 19),
             }
+        return self._main_buttons(width, height)
+
+    def _main_buttons(self, width: int, height: int) -> dict[str, AABB]:
+        x = width / 2
         half_width = min(68, width / 7)
         spacing = 2 * half_width + 16
         return {
             label: centered_bounds(x + offset * spacing, height * 0.165, half_width, 21)
-            for offset, label in zip((-1, 0, 1), ("플레이", "설정", "종료"))
+            for offset, label in zip((-1, 0, 1), self.MAIN_LABELS)
         }
 
     @staticmethod
@@ -72,7 +80,10 @@ class TitleMenu:
 
     def handle_event(self, event: pico2d.Event, width: int, height: int) -> str | None:
         if event.type == pico2d.SDL_KEYDOWN and event.key == pico2d.SDLK_ESCAPE:
-            self._show_page("confirm_exit" if self.page == "main" else "main", width, height)
+            if self.page == "main":
+                return self._escape_main_page(width, height)
+            self._show_page("main", width, height)
+            return None
         if event.type not in (pico2d.SDL_MOUSEMOTION, pico2d.SDL_MOUSEBUTTONDOWN,
                               pico2d.SDL_MOUSEBUTTONUP):
             return None
@@ -107,16 +118,19 @@ class TitleMenu:
 
         clicked = self._pressed if self._pressed == self._hovered else None
         self._pressed = None
-        if clicked == "플레이":
-            return "play"
-        if clicked == "예":
-            return "quit"
+        if clicked in self.ACTIONS:
+            return self.ACTIONS[clicked]
         if clicked == "화면 효과":
             self.effects_level = EffectLevel.next(self.effects_level)
             return "effects"
         page = {"설정": "settings", "종료": "confirm_exit", "아니오": "main", "뒤로": "main"}.get(clicked)
         if page is not None:
             self._show_page(page, width, height)
+        return None
+
+    def _escape_main_page(self, width: int, height: int) -> str | None:
+        """Escape on the title asks whether to quit the game."""
+        self._show_page("confirm_exit", width, height)
         return None
 
     def update(self, delta_time: float) -> None:
@@ -157,7 +171,7 @@ class TitleMenu:
         scale = 1 + 0.075 * hover
         edges = centered_bounds(x, y, (right - left) / 2 * scale, (top - bottom) / 2 * scale)
         left, right, bottom, top = edges
-        primary = label in ("플레이", "아니오")
+        primary = label in self.PRIMARY_LABELS
         border = self.ACCENT if primary else tuple(
             round(base + (accent - base) * hover) for base, accent in zip(self.BORDER, self.ACCENT)
         )

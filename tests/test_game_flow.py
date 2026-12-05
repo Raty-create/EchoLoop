@@ -170,8 +170,117 @@ class GameFlowTests(unittest.TestCase):
         self._step(30)
         self.assertAlmostEqual(menu._hover["플레이"], 0, places=3)
 
+    def test_escape_pauses_gameplay_and_echo_timers_until_resumed(self) -> None:
+        main.load_stage(3)
+        self._step(10, pico2d.SDLK_RIGHT)
+        recorded = main.stage.recorder.frame_count
+        self._key(pico2d.SDLK_ESCAPE)
+        for _ in range(60):
+            main.update(1 / 60)
+        self.assertEqual(main.stage.recorder.frame_count, recorded)
+        self._key(pico2d.SDLK_ESCAPE)
+        self._step(10, pico2d.SDLK_RIGHT)
+        self.assertEqual(main.stage.recorder.frame_count, recorded + 10)
+        self.assertTrue(main.finish_recording())
+        self._step(5)
+        stage, clone = main.stage, main.stage.clone
+        self.assertIsNotNone(clone)
+        self._key(pico2d.SDLK_UP)
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertIsInstance(main.pause_menu, main.PauseMenu)
+        self.assertFalse(main.player.pressed_keys)
+        snapshot = ((main.player.x, main.player.y), (clone.x, clone.y), clone.replay_frame,
+                    clone.remaining_awakening_seconds)
+        self._key(pico2d.SDLK_r)
+        self._key(pico2d.SDLK_c)
+        self._key(pico2d.SDLK_RETURN)
+        for _ in range(120):
+            main.update(1 / 60)
+        self.assertIs(main.stage, stage)
+        self.assertEqual(main.stage_number, 3)
+        self.assertEqual(snapshot, ((main.player.x, main.player.y), (clone.x, clone.y), clone.replay_frame,
+                                    clone.remaining_awakening_seconds))
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertIsNone(main.pause_menu)
+        self._step(1)
+        self.assertEqual(clone.replay_frame, snapshot[2] + 1)
+
+    def test_pause_keeps_the_stage_music_playing(self) -> None:
+        main.music.track = "stage1"
+        self.addCleanup(setattr, main.music, "track", None)
+        with patch.object(main.music, "fade_out") as fade_out, patch.object(main.music, "stop") as stop:
+            self._key(pico2d.SDLK_ESCAPE)
+            for _ in range(30):
+                main.update(1 / 60)
+            self._key(pico2d.SDLK_ESCAPE)
+        fade_out.assert_not_called()
+        stop.assert_not_called()
+        self.assertEqual(main.music.track, "stage1")
+
+    def test_pause_menu_continue_button_resumes_play(self) -> None:
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertEqual(main.pause_menu.page, "main")
+        self.assertTrue(self._click_title_button("계속하기"))
+        self.assertIsNone(main.pause_menu)
+        start_x = main.player.x
+        self._step(2, pico2d.SDLK_RIGHT)
+        self.assertGreater(main.player.x, start_x)
+
+    def test_pause_menu_returns_to_the_title(self) -> None:
+        self.addCleanup(main.load_stage, 1)
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertTrue(self._click_title_button("타이틀로 돌아가기"))
+        self.assertIsNone(main.pause_menu)
+        self.assertEqual(main.fade_target, main.TITLE)
+        for _ in range(round(main.SCENE_FADE_OUT_SECONDS * 60) + 1):
+            main.update(1 / 60)
+        self.assertIsInstance(main.title_screen, TitleScreen)
+
+    def test_pause_menu_quit_requires_confirmation(self) -> None:
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertTrue(self._click_title_button("종료"))
+        self.assertEqual(main.pause_menu.page, "confirm_exit")
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertEqual(main.pause_menu.page, "main")
+        self.assertTrue(self._click_title_button("종료"))
+        self.assertTrue(self._click_title_button("아니오"))
+        self.assertEqual(main.pause_menu.page, "main")
+        self.assertTrue(self._click_title_button("종료"))
+        self.assertFalse(self._click_title_button("예"))
+
+    @patch.object(main.pico2d_backend, "Mix_Volume")
+    @patch.object(main.pico2d_backend, "audio_on", True)
+    def test_pause_settings_share_volume_and_effects_with_the_title(self, mix_volume) -> None:
+        self.addCleanup(main.load_stage, 1)
+        self.addCleanup(setattr, main, "effects_volume", main.effects_volume)
+        self.addCleanup(setattr, main.effects, "level", main.effects.level)
+        self._key(pico2d.SDLK_ESCAPE)
+        menu = main.pause_menu
+        self.assertTrue(self._click_title_button("설정"))
+        self.assertEqual(menu.page, "settings")
+        left, right, bottom, top = menu._slider(main.camera.viewport_width, main.camera.viewport_height)
+        y = round((bottom + top) / 2)
+        self._title_mouse(pico2d.SDL_MOUSEBUTTONDOWN, round((left + right) / 2), y)
+        self._title_mouse(pico2d.SDL_MOUSEBUTTONUP, round((left + right) / 2), y)
+        mix_volume.assert_called_with(-1, 64)
+        self.assertTrue(self._click_title_button("화면 효과"))
+        self.assertEqual(main.effects.level, 0.5)
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertEqual(menu.page, "main")
+        self.assertIs(main.pause_menu, menu)
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertIsNone(main.pause_menu)
+
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertEqual((main.pause_menu.effects_volume, main.pause_menu.effects_level), (50, 0.5))
+        main.show_title()
+        self.assertIsNone(main.pause_menu)
+        title_menu = main.title_screen.menu
+        self.assertEqual((title_menu.effects_volume, title_menu.effects_level), (50, 0.5))
+
     def _title_button_center(self, label: str) -> tuple[int, int]:
-        left, right, bottom, top = main.title_screen.menu._buttons(
+        menu = main.pause_menu if main.pause_menu is not None else main.title_screen.menu
+        left, right, bottom, top = menu._buttons(
             main.camera.viewport_width, main.camera.viewport_height
         )[label]
         return round((left + right) / 2), round((bottom + top) / 2)

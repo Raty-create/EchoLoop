@@ -20,6 +20,7 @@ from entities.clone import CloneState
 from entities.player import Player
 from hitbox_overlay import draw_hitboxes
 from hud import Hud
+from pause_menu import PauseMenu
 from lab_art import WALL_LANDMARKS
 from perspective import PerspectiveRenderer, PerspectiveView
 from stage_lighting import StageLighting
@@ -69,6 +70,9 @@ stage: Stage1 | Stage2 = Stage1(stage_map)
 stage_number = 1
 title_screen: TitleScreen | None = None
 ending_screen: EndingScreen | None = None
+pause_menu: PauseMenu | None = None
+# Effects volume in percent, shared by the title and pause settings pages.
+effects_volume = 100
 fade_remaining: float | None = None
 fade_target: int | str | None = None
 fade_duration = SCENE_FADE_OUT_SECONDS
@@ -134,6 +138,7 @@ def load_stage(number: int) -> None:
         title_screen.close()
     title_screen = None
     _close_ending()
+    close_pause_menu()
     fade_remaining = None
     fade_target = None
     fade_duration = STAGE_FADE_IN_SECONDS
@@ -155,9 +160,11 @@ def show_title() -> None:
     """Return from the ending to the title menu."""
     global title_screen
     _close_ending()
+    close_pause_menu()
     if title_screen is not None:
         title_screen.close()
     title_screen = TitleScreen()
+    title_screen.menu.effects_volume = effects_volume
     title_screen.menu.effects_level = effects.level
     music.play(track_for(TITLE))
 
@@ -167,6 +174,26 @@ def _close_ending() -> None:
     if ending_screen is not None:
         ending_screen.close()
     ending_screen = None
+
+
+def open_pause_menu() -> None:
+    """Freeze gameplay behind the pause menu; the background music keeps playing."""
+    global pause_menu
+    if pause_menu is not None:
+        return
+    # Release held keys so the player does not keep walking after resuming.
+    for key in (*player.pressed_keys, pico2d.SDLK_SPACE):
+        player.handle_key_event(pico2d.SDL_KEYUP, key)
+    pause_menu = PauseMenu()
+    pause_menu.effects_volume = effects_volume
+    pause_menu.effects_level = effects.level
+
+
+def close_pause_menu() -> None:
+    global pause_menu
+    if pause_menu is not None:
+        pause_menu.close()
+    pause_menu = None
 
 
 def restart_stage(*, after_failure: bool = False) -> None:
@@ -235,6 +262,20 @@ def handle_events() -> bool:
                 elif action == "effects":
                     effects.level = title_screen.menu.effects_level
             continue
+        if pause_menu is not None:
+            action = pause_menu.handle_event(event, camera.viewport_width, camera.viewport_height)
+            if action == "resume":
+                close_pause_menu()
+            elif action == "title":
+                close_pause_menu()
+                begin_stage_fade(TITLE)
+            elif action == "quit":
+                return False
+            elif action == "volume":
+                set_effects_volume(pause_menu.effects_volume)
+            elif action == "effects":
+                effects.level = pause_menu.effects_level
+            continue
         if event.type not in (pico2d.SDL_KEYDOWN, pico2d.SDL_KEYUP):
             continue
         key_down = event.type == pico2d.SDL_KEYDOWN
@@ -247,9 +288,10 @@ def handle_events() -> bool:
             if key_down and event.key in (pico2d.SDLK_f, pico2d.SDLK_ESCAPE):
                 stage.open_document = None
             continue
-        if key_down and event.key == pico2d.SDLK_ESCAPE:
-            return False
         if fade_remaining is not None:
+            continue
+        if key_down and event.key == pico2d.SDLK_ESCAPE:
+            open_pause_menu()
             continue
         if key_down and event.key in (pico2d.SDLK_c, pico2d.SDLK_b):
             target = stage_number + (1 if event.key == pico2d.SDLK_c else -1)
@@ -285,6 +327,11 @@ def update(delta_time: float) -> None:
     global fade_remaining, fade_target, fade_duration
     if title_screen is not None:
         title_screen.update(delta_time)
+    if pause_menu is not None:
+        # Everything in the stage, including echo timers and the recorder,
+        # waits while the menu is open.
+        pause_menu.update(delta_time)
+        return
     logic_frozen = effects.update(delta_time)
 
     if fade_remaining is not None:
@@ -406,6 +453,8 @@ def _begin_next_stage_when_exit_opens() -> None:
 
 def set_effects_volume(percent: int) -> None:
     """Set WAV channel volume for current and future sound effects."""
+    global effects_volume
+    effects_volume = percent
     if pico2d_backend.audio_on:
         volume = round(pico2d_backend.MIX_MAX_VOLUME * percent / 100)
         pico2d_backend.Mix_Volume(-1, volume)
@@ -525,9 +574,19 @@ def render() -> None:
         hud.draw(stage_number, stage, width, height, document_nearby=nearby_desk is not None)
         if isinstance(stage, Stage5) and stage.open_document is not None:
             hud.draw_document(stage.open_document, width, height)
+        if pause_menu is not None:
+            draw_pause_menu(width, height)
     if fade_remaining is not None:
         draw_scene_fade(fade_remaining)
     pico2d.update_canvas()
+
+
+def draw_pause_menu(width: int, height: int) -> None:
+    pico2d_backend.SDL_SetRenderDrawBlendMode(pico2d_backend.renderer, pico2d.SDL_BLENDMODE_BLEND)
+    try:
+        pause_menu.draw(width, height)
+    finally:
+        pico2d_backend.SDL_SetRenderDrawBlendMode(pico2d_backend.renderer, pico2d.SDL_BLENDMODE_NONE)
 
 
 def _perspective_focus() -> tuple[float, float]:
@@ -628,6 +687,7 @@ def run() -> None:
             title_screen.close()
         title_screen = None
         _close_ending()
+        close_pause_menu()
         fade_remaining = None
         fade_target = None
         music.stop()
