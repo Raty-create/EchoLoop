@@ -56,6 +56,22 @@ class HudTests(unittest.TestCase):
         stage.is_complete = True
         self.assertIsNone(Hud.awakening_timer(stage))
 
+    def test_gauge_starts_blinking_at_seven_seconds_and_speeds_up(self) -> None:
+        self.assertEqual(Hud.blink_hz(7.1), 0.0)
+        self.assertEqual(Hud.urgency(7.1), 0.0)
+        self.assertGreater(Hud.blink_hz(7.0), 0.0)
+        self.assertLess(Hud.blink_hz(7.0), Hud.blink_hz(3.0))
+        self.assertLess(Hud.blink_hz(3.0), Hud.blink_hz(0.5))
+        self.assertEqual(Hud.urgency(0.0), 1.0)
+
+    def test_blink_resets_when_time_is_safe_again(self) -> None:
+        hud = Hud()
+        hud._advance_blink(5.0)
+        hud._blink_clock -= 0.05
+        self.assertLess(hud._advance_blink(5.0), 1.0)
+        self.assertEqual(hud._advance_blink(10.0), 0.0)
+        self.assertEqual(hud._blink_phase, 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

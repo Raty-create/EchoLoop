@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import os
+import time
 from pathlib import Path
 
 import pico2d
@@ -37,11 +39,17 @@ class Hud:
     WARNING_COLOR: Color = (255, 131, 126)
     REPLAY_COLOR: Color = (108, 190, 255)
     KEY_COLOR: Color = (250, 220, 139)
+    URGENT_SECONDS = 7.0
+    URGENT_FLASH: Color = (255, 236, 236)
+    MIN_BLINK_HZ = 1.5
+    MAX_BLINK_HZ = 7.0
 
     def __init__(self) -> None:
         self._font: pico2d.Font | None = None
         self._font_loaded = False
         self._labels: dict[str, tuple[tuple[str, Color], pico2d.Image]] = {}
+        self._blink_phase = 0.0
+        self._blink_clock: float | None = None
 
     @staticmethod
     def awakening_timer(stage: Stage1) -> Timer | None:
@@ -82,6 +90,32 @@ class Hud:
         return "열쇠 획득" if stage.has_key else "열쇠 필요"
 
     @classmethod
+    def urgency(cls, seconds: float) -> float:
+        """0 above the 7-second mark, rising to 1 as the echo awakens."""
+        if seconds > cls.URGENT_SECONDS:
+            return 0.0
+        return min(1.0, max(0.0, 1.0 - seconds / cls.URGENT_SECONDS))
+
+    @classmethod
+    def blink_hz(cls, seconds: float) -> float:
+        """Blink speed for the gauge: 0 when calm, faster as time runs out."""
+        if seconds > cls.URGENT_SECONDS:
+            return 0.0
+        return cls.MIN_BLINK_HZ + (cls.MAX_BLINK_HZ - cls.MIN_BLINK_HZ) * cls.urgency(seconds)
+
+    def _advance_blink(self, seconds: float | None) -> float:
+        """Accumulate blink phase so speeding up never makes the pulse jump."""
+        now = time.perf_counter()
+        elapsed = 0.0 if self._blink_clock is None else min(0.1, now - self._blink_clock)
+        self._blink_clock = now
+        if seconds is None or seconds > self.URGENT_SECONDS:
+            self._blink_phase = 0.0
+            return 0.0
+        self._blink_phase = (self._blink_phase + elapsed * self.blink_hz(seconds)) % 1.0
+        # 1 at the start of every cycle (so it lights up the moment it crosses 7s).
+        return 0.5 + 0.5 * math.cos(2 * math.pi * self._blink_phase)
+
+    @classmethod
     def _awakening_color(cls, seconds: float) -> Color:
         ratio = max(0.0, (seconds - MIN_AWAKENING_SECONDS) / (
             BASE_AWAKENING_SECONDS - MIN_AWAKENING_SECONDS
@@ -107,11 +141,16 @@ class Hud:
 
         timer = self.awakening_timer(stage)
         prediction = self.next_prediction(stage)
+        pulse = self._advance_blink(timer[1] if timer is not None else None)
+        urgency = self.urgency(timer[1]) if timer is not None else 0.0
         panel_height = 46 + 34 * (timer is not None) + 30 * (prediction is not None)
         right = width - self.MARGIN
         left = right - self.PANEL_WIDTH
         top = height - self.MARGIN
-        self._panel(left, top - panel_height, right, top)
+        border = None
+        if urgency > 0:
+            border = self._mix(self.BORDER_COLOR, self.WARNING_COLOR, pulse * (0.4 + 0.6 * urgency))
+        self._panel(left, top - panel_height, right, top, border)
 
         inner_left = left + self.PADDING
         inner_width = self.PANEL_WIDTH - 2 * self.PADDING
@@ -127,8 +166,12 @@ class Hud:
             y -= 30
             self._draw_label(self._label("timer", f"{label} {seconds:.1f}초", color),
                              inner_left, y, inner_width)
-            self._draw_gauge(inner_left, y - 18, inner_width,
-                             seconds / BASE_AWAKENING_SECONDS, color)
+            ratio = seconds / BASE_AWAKENING_SECONDS
+            if urgency > 0:
+                self._draw_urgent_gauge(inner_left, y - 18, inner_width, ratio, color,
+                                        urgency, pulse)
+            else:
+                self._draw_gauge(inner_left, y - 18, inner_width, ratio, color)
             y -= 4
         if prediction is not None:
             y -= 30
@@ -147,14 +190,15 @@ class Hud:
         self._panel(left - 18, y - 19, left + text_width + 18, y + 19)
         self._draw_label(label, left, y, text_width)
 
-    def _panel(self, left: int, bottom: int, right: int, top: int) -> None:
+    def _panel(self, left: int, bottom: int, right: int, top: int,
+               border: Color | None = None) -> None:
         sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, pico2d.SDL_BLENDMODE_BLEND)
         try:
             pico2d.draw_rectangle(left, bottom, right, top, *self.PANEL_COLOR,
                                   self.PANEL_ALPHA, filled=True)
         finally:
             sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, pico2d.SDL_BLENDMODE_NONE)
-        pico2d.draw_rectangle(left, bottom, right, top, *self.BORDER_COLOR)
+        pico2d.draw_rectangle(left, bottom, right, top, *(border or self.BORDER_COLOR))
 
     def draw_document(self, document: ClueDocument, width: int, height: int) -> None:
         if self._get_font() is None:
@@ -201,6 +245,35 @@ class Hud:
         width = label.w if available is None else min(label.w, available)
         if width > 0:
             label.draw(left + width / 2, y, width, label.h * width / label.w)
+
+    @staticmethod
+    def _mix(a: Color, b: Color, amount: float) -> Color:
+        amount = min(1.0, max(0.0, amount))
+        return tuple(round(x + (y - x) * amount) for x, y in zip(a, b))
+
+    def _draw_urgent_gauge(self, x: int, y: int, width: int, ratio: float, color: Color,
+                           urgency: float, pulse: float) -> None:
+        """Thicker gauge that flashes between dim red and near-white as time runs out."""
+        thickness = 3 + round(3 * urgency)
+        bottom = y + 1 - thickness // 2
+        fill = round(width * min(1.0, max(0.0, ratio)))
+        dim = self._mix(color, (70, 18, 24), 0.75)
+        bright = self._mix(color, self.URGENT_FLASH, 0.35 + 0.45 * urgency)
+        bar = self._mix(dim, bright, pulse)
+        sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, pico2d.SDL_BLENDMODE_BLEND)
+        try:
+            # Red halo around the whole track grows with urgency, peaking on each flash.
+            glow = round(150 * urgency * pulse)
+            if glow > 0:
+                pad = 2 + round(2 * urgency)
+                pico2d.draw_rectangle(x - pad, bottom - pad, x + width + pad,
+                                      bottom + thickness + pad, *self.WARNING_COLOR, glow,
+                                      filled=True)
+        finally:
+            sdl.SDL_SetRenderDrawBlendMode(sdl.renderer, pico2d.SDL_BLENDMODE_NONE)
+        pico2d.draw_rectangle(x, bottom, x + width, bottom + thickness, 46, 24, 32, filled=True)
+        if fill > 0:
+            pico2d.draw_rectangle(x, bottom, x + fill, bottom + thickness, *bar, filled=True)
 
     @staticmethod
     def _draw_gauge(x: int, y: int, width: int, ratio: float, color: Color) -> None:
