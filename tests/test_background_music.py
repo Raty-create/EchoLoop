@@ -37,6 +37,32 @@ class BackgroundMusicTests(unittest.TestCase):
             fade_in.assert_called_once_with(loaded.music, -1, background_music.FADE_IN_MS)
             self.assertEqual(music.track, "stage1")
 
+    def test_set_volume_scales_the_music_and_applies_it_at_once(self) -> None:
+        music = BackgroundMusic()
+        with patch.object(pico2d_backend, "audio_on", True), \
+                patch.object(pico2d_backend, "Mix_VolumeMusic") as set_volume:
+            music.set_volume(50)
+            music.set_volume(0)
+            music.set_volume(100)
+        self.assertEqual([call.args for call in set_volume.call_args_list],
+                         [(32,), (0,), (background_music.MUSIC_VOLUME,)])
+        self.assertEqual(music.volume, background_music.MUSIC_VOLUME)
+
+    def test_set_volume_is_kept_for_the_next_track_without_audio(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "title.wav").write_bytes(b"")
+            music = BackgroundMusic(Path(directory))
+            with patch.object(pico2d_backend, "audio_on", False), \
+                    patch.object(pico2d_backend, "Mix_VolumeMusic") as set_volume:
+                music.set_volume(25)
+            set_volume.assert_not_called()
+            with patch.object(pico2d_backend, "audio_on", True), \
+                    patch.object(background_music.pico2d, "load_music", return_value=MagicMock()), \
+                    patch.object(pico2d_backend, "Mix_VolumeMusic") as set_volume, \
+                    patch.object(pico2d_backend, "Mix_FadeInMusic"):
+                music.play("title")
+            set_volume.assert_called_once_with(16)
+
     def test_missing_track_halts_music_instead_of_failing(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             music = BackgroundMusic(Path(directory))

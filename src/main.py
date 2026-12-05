@@ -71,8 +71,9 @@ stage_number = 1
 title_screen: TitleScreen | None = None
 ending_screen: EndingScreen | None = None
 pause_menu: PauseMenu | None = None
-# Effects volume in percent, shared by the title and pause settings pages.
+# Effects and music volume in percent, shared by the title and pause settings pages.
 effects_volume = 100
+music_volume = 100
 fade_remaining: float | None = None
 fade_target: int | str | None = None
 fade_duration = SCENE_FADE_OUT_SECONDS
@@ -165,6 +166,7 @@ def show_title() -> None:
         title_screen.close()
     title_screen = TitleScreen()
     title_screen.menu.effects_volume = effects_volume
+    title_screen.menu.music_volume = music_volume
     title_screen.menu.effects_level = effects.level
     music.play(track_for(TITLE))
 
@@ -186,6 +188,7 @@ def open_pause_menu() -> None:
         player.handle_key_event(pico2d.SDL_KEYUP, key)
     pause_menu = PauseMenu()
     pause_menu.effects_volume = effects_volume
+    pause_menu.music_volume = music_volume
     pause_menu.effects_level = effects.level
 
 
@@ -259,6 +262,8 @@ def handle_events() -> bool:
                     return False
                 elif action == "volume":
                     set_effects_volume(title_screen.menu.effects_volume)
+                elif action == "music_volume":
+                    set_music_volume(title_screen.menu.music_volume)
                 elif action == "effects":
                     effects.level = title_screen.menu.effects_level
             continue
@@ -273,6 +278,8 @@ def handle_events() -> bool:
                 return False
             elif action == "volume":
                 set_effects_volume(pause_menu.effects_volume)
+            elif action == "music_volume":
+                set_music_volume(pause_menu.music_volume)
             elif action == "effects":
                 effects.level = pause_menu.effects_level
             continue
@@ -458,6 +465,13 @@ def set_effects_volume(percent: int) -> None:
     if pico2d_backend.audio_on:
         volume = round(pico2d_backend.MIX_MAX_VOLUME * percent / 100)
         pico2d_backend.Mix_Volume(-1, volume)
+
+
+def set_music_volume(percent: int) -> None:
+    """Set the background music volume; the playing track follows at once."""
+    global music_volume
+    music_volume = percent
+    music.set_volume(percent)
 
 
 def play_awakening_warning() -> None:

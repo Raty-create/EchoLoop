@@ -9,8 +9,8 @@ import pico2d.pico2d as pico2d_backend
 
 
 BGM_PATH = Path(__file__).parents[1] / "bgm"
-# Music volume (0-128). Kept under the effects so cues like the awakening
-# warning still cut through.
+# Music volume (0-128) at 100% on the settings slider. Kept under the effects so
+# cues like the awakening warning still cut through.
 MUSIC_VOLUME = 64
 FADE_IN_MS = 600
 
@@ -23,6 +23,12 @@ class BackgroundMusic:
         self.volume = volume
         self.track: str | None = None
         self._music: pico2d.Music | None = None
+
+    def set_volume(self, percent: int) -> None:
+        """Scale the music to ``percent`` of ``MUSIC_VOLUME``, applied at once."""
+        self.volume = round(MUSIC_VOLUME * percent / 100)
+        if pico2d_backend.audio_on:
+            pico2d_backend.Mix_VolumeMusic(self.volume)
 
     def play(self, track: str) -> None:
         """Start ``track`` looping, unless it is already the current track."""

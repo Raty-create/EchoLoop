@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 import pico2d
 
 import main
+from background_music import MUSIC_VOLUME
 from entities.clone import Clone, CloneState
 from entities.player import PlayerState
 from hud import Hud
@@ -135,6 +136,35 @@ class GameFlowTests(unittest.TestCase):
         self.assertEqual(menu.page, "main")
         self.assertTrue(self._click_title_button("설정"))
         self.assertEqual(menu.effects_volume, 50)
+
+    @patch.object(main.pico2d_backend, "Mix_Volume")
+    @patch.object(main.pico2d_backend, "Mix_VolumeMusic")
+    @patch.object(main.pico2d_backend, "audio_on", True)
+    def test_title_music_slider_adjusts_only_the_background_music(self, mix_volume_music, mix_volume) -> None:
+        self.addCleanup(main.load_stage, 1)
+        self.addCleanup(main.set_music_volume, main.music_volume)
+        main.title_screen = TitleScreen()
+        menu = main.title_screen.menu
+        self.assertTrue(self._click_title_button("설정"))
+        width, height = main.camera.viewport_width, main.camera.viewport_height
+        left, right, bottom, top = menu._slider(width, height, "music")
+        effects_bottom, effects_top = menu._slider(width, height)[2:]
+        self.assertGreater(bottom, effects_top + 20)
+        y = round((bottom + top) / 2)
+        mid = round((left + right) / 2)
+        self._title_mouse(pico2d.SDL_MOUSEBUTTONDOWN, mid, y)
+        self.assertEqual((menu.music_volume, main.music_volume), (50, 50))
+        mix_volume_music.assert_called_with(32)
+        self._title_mouse(pico2d.SDL_MOUSEMOTION, round(left) - 20, y - 60)
+        self.assertEqual(main.music_volume, 0)
+        mix_volume_music.assert_called_with(0)
+        self._title_mouse(pico2d.SDL_MOUSEBUTTONUP, round(right) + 20, y)
+        self.assertEqual(main.music_volume, 100)
+        mix_volume_music.assert_called_with(MUSIC_VOLUME)
+        self._title_mouse(pico2d.SDL_MOUSEMOTION, mid, y)
+        self.assertEqual(main.music_volume, 100)
+        self.assertEqual(menu.effects_volume, 100)
+        mix_volume.assert_not_called()
 
     def test_title_effects_button_cycles_and_applies_the_screen_effect_level(self) -> None:
         self.addCleanup(main.load_stage, 1)
@@ -277,6 +307,35 @@ class GameFlowTests(unittest.TestCase):
         self.assertIsNone(main.pause_menu)
         title_menu = main.title_screen.menu
         self.assertEqual((title_menu.effects_volume, title_menu.effects_level), (50, 0.5))
+
+    @patch.object(main.pico2d_backend, "Mix_VolumeMusic")
+    @patch.object(main.pico2d_backend, "audio_on", True)
+    def test_pause_music_slider_applies_while_paused_and_is_shared_with_the_title(self, mix_volume_music) -> None:
+        self.addCleanup(main.load_stage, 1)
+        self.addCleanup(main.set_music_volume, main.music_volume)
+        main.music.track = "stage1"
+        self.addCleanup(setattr, main.music, "track", None)
+        self._key(pico2d.SDLK_ESCAPE)
+        menu = main.pause_menu
+        self.assertTrue(self._click_title_button("설정"))
+        left, right, bottom, top = menu._slider(
+            main.camera.viewport_width, main.camera.viewport_height, "music"
+        )
+        y = round((bottom + top) / 2)
+        x = round(left + (right - left) / 4)
+        self._title_mouse(pico2d.SDL_MOUSEBUTTONDOWN, x, y)
+        self._title_mouse(pico2d.SDL_MOUSEBUTTONUP, x, y)
+        self.assertEqual(main.music_volume, 25)
+        mix_volume_music.assert_called_with(16)
+        self.assertEqual(main.music.track, "stage1")
+
+        self._key(pico2d.SDLK_ESCAPE)
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertIsNone(main.pause_menu)
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertEqual(main.pause_menu.music_volume, 25)
+        main.show_title()
+        self.assertEqual(main.title_screen.menu.music_volume, 25)
 
     def _title_button_center(self, label: str) -> tuple[int, int]:
         menu = main.pause_menu if main.pause_menu is not None else main.title_screen.menu

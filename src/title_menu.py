@@ -25,15 +25,22 @@ class TitleMenu:
     PRIMARY_LABELS = ("플레이", "아니오")
     # Main-page buttons that finish the menu with an action for the caller.
     ACTIONS = {"플레이": "play", "예": "quit"}
+    # Settings sliders, top to bottom: attribute holding the percent, label and
+    # the action returned to the caller when the value changes.
+    SLIDERS = {
+        "music": ("music_volume", "배경음 음량", "music_volume"),
+        "effects": ("effects_volume", "효과음 음량", "volume"),
+    }
 
     def __init__(self) -> None:
         self.page = "main"
         self.effects_volume = 100
+        self.music_volume = 100
         self.effects_level = EffectLevel.FULL
         self._pointer = (-1, -1)
         self._hovered: str | None = None
         self._pressed: str | None = None
-        self._dragging = False
+        self._dragging: str | None = None
         self._hover = dict.fromkeys((*self.MAIN_LABELS, "예", "아니오", "뒤로", "화면 효과"), 0.0)
         self._font = None
         self._labels: dict[str, pico2d.Image] = {}
@@ -47,8 +54,8 @@ class TitleMenu:
             }
         if self.page == "settings":
             return {
-                "화면 효과": centered_bounds(x, y - 32, 100, 19),
-                "뒤로": centered_bounds(x, y - 86, 55, 19),
+                "화면 효과": centered_bounds(x, y - 48, 100, 19),
+                "뒤로": centered_bounds(x, y - 106, 55, 19),
             }
         return self._main_buttons(width, height)
 
@@ -62,13 +69,14 @@ class TitleMenu:
         }
 
     @staticmethod
-    def _slider(width: int, height: int) -> AABB:
-        return centered_bounds(width / 2, height / 2 + 18, min(149, width / 2 - 38), 3)
+    def _slider(width: int, height: int, name: str = "effects") -> AABB:
+        offset = {"music": 52, "effects": 2}[name]
+        return centered_bounds(width / 2, height / 2 + offset, min(149, width / 2 - 38), 3)
 
     def _show_page(self, page: str, width: int, height: int) -> None:
         self.page = page
         self._pressed = None
-        self._dragging = False
+        self._dragging = None
         self._update_hover(width, height)
 
     def _update_hover(self, width: int, height: int) -> None:
@@ -94,21 +102,24 @@ class TitleMenu:
         if not moving and event.button != pico2d.SDL_BUTTON_LEFT:
             return None
         if self.page == "settings":
-            left, right, bottom, top = self._slider(width, height)
             x, y = self._pointer
-            if (
-                event.type == pico2d.SDL_MOUSEBUTTONDOWN
-                and left - 10 <= x <= right + 10 and bottom - 10 <= y <= top + 10
-            ):
-                self._dragging = True
-                self._pressed = None
-            if self._dragging:
+            if event.type == pico2d.SDL_MOUSEBUTTONDOWN:
+                for name in self.SLIDERS:
+                    left, right, bottom, top = self._slider(width, height, name)
+                    if left - 10 <= x <= right + 10 and bottom - 10 <= y <= top + 10:
+                        self._dragging = name
+                        self._pressed = None
+                        break
+            if self._dragging is not None:
+                name = self._dragging
                 if event.type == pico2d.SDL_MOUSEBUTTONUP:
-                    self._dragging = False
+                    self._dragging = None
+                left, right, _, _ = self._slider(width, height, name)
+                attribute, _, action = self.SLIDERS[name]
                 volume = round(100 * min(1, max(0, (x - left) / (right - left))))
-                if volume != self.effects_volume:
-                    self.effects_volume = volume
-                    return "volume"
+                if volume != getattr(self, attribute):
+                    setattr(self, attribute, volume)
+                    return action
                 return None
         if moving:
             return None
@@ -148,18 +159,21 @@ class TitleMenu:
                 self._box(centered_bounds(x, y, half_width, 78), self.PANEL, self.BORDER)
                 self._draw_label(self.QUIT_PROMPT, x, y + 29, 1.12)
             else:
-                self._box(centered_bounds(x, y, half_width, 122), self.PANEL, self.BORDER)
-                self._draw_label("설정", x, y + 88, 1.25)
-                self._draw_slider(width, height)
+                self._box(centered_bounds(x, y, half_width, 148), self.PANEL, self.BORDER)
+                self._draw_label("설정", x, y + 116, 1.25)
+                for name in self.SLIDERS:
+                    self._draw_slider(width, height, name)
         for label, bounds in self._buttons(width, height).items():
             self._draw_button(label, bounds)
 
-    def _draw_slider(self, width: int, height: int) -> None:
-        left, right, bottom, top = self._slider(width, height)
+    def _draw_slider(self, width: int, height: int, name: str) -> None:
+        left, right, bottom, top = self._slider(width, height, name)
         y = (bottom + top) / 2
-        thumb = left + (right - left) * self.effects_volume / 100
-        self._draw_label("효과음 음량", left + 50, y + 26, 0.92)
-        self._draw_label(f"{self.effects_volume}%", right - 24, y + 26, 0.92)
+        attribute, label, _ = self.SLIDERS[name]
+        volume = getattr(self, attribute)
+        thumb = left + (right - left) * volume / 100
+        self._draw_label(label, left + 50, y + 26, 0.92)
+        self._draw_label(f"{volume}%", right - 24, y + 26, 0.92)
         pico2d.draw_rectangle(left, bottom, right, top, *self.BORDER, filled=True)
         pico2d.draw_rectangle(left, bottom, thumb, top, *self.ACCENT, filled=True)
         self._box(centered_bounds(thumb, y, 6, 10), self.ACCENT, self.INK)
