@@ -46,6 +46,20 @@ class BackgroundMusicTests(unittest.TestCase):
             halt.assert_called_once_with()
             self.assertEqual(music.track, "stage9")
 
+    def test_unloadable_track_plays_on_in_silence(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "title.wav").write_bytes(b"")
+            music = BackgroundMusic(Path(directory))
+            with patch.object(pico2d_backend, "audio_on", True), \
+                    patch.object(background_music.pico2d, "load_music", side_effect=OSError), \
+                    patch.object(pico2d_backend, "Mix_HaltMusic") as halt, \
+                    patch.object(pico2d_backend, "Mix_FadeInMusic") as fade_in:
+                music.play("title")
+            halt.assert_called_once_with()
+            fade_in.assert_not_called()
+            self.assertEqual(music.track, "title")
+            self.assertIsNone(music._music)
+
     def test_fade_out_clears_track_so_it_can_restart(self) -> None:
         music = BackgroundMusic()
         music.track = "title"

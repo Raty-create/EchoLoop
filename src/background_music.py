@@ -37,7 +37,14 @@ class BackgroundMusic:
             self._music = None
             return
         previous = self._music
-        self._music = pico2d.load_music(str(path))
+        try:
+            self._music = pico2d.load_music(str(path))
+        except OSError:
+            # The mixer may be unusable (no output device, mixer not opened yet);
+            # play on in silence rather than stop the game.
+            pico2d_backend.Mix_HaltMusic()
+            self._music = None
+            return
         pico2d_backend.Mix_VolumeMusic(self.volume)
         # Fading in also halts whatever was still playing or fading out.
         pico2d_backend.Mix_FadeInMusic(self._music.music, -1, FADE_IN_MS)
