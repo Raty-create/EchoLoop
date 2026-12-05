@@ -1529,6 +1529,21 @@ class GameFlowTests(unittest.TestCase):
         self.assertEqual(main.stage.sequence.entered, (0,))
         self.assertFalse(main.stage.sequence.rejected)
 
+    def test_stage5_pressing_a_lit_sequence_button_again_turns_it_off(self) -> None:
+        main.load_stage(5)
+        first, second, *_ = main.stage.sequence_tiles
+        x, y = main.stage_map.position_for_tile(second)
+        main.player.move_to(x, y - main.player.SPRITE_FOOT_OFFSET)
+        self._step(1, pico2d.SDLK_SPACE)
+        self._step(1)
+        self.assertEqual(main.stage.sequence.entered, (1,))
+        self.assertIn(second, main.stage.active_switches)
+        self._step(1, pico2d.SDLK_SPACE)
+        self._step(1)
+        self.assertEqual(main.stage.sequence.entered, ())
+        self.assertNotIn(second, main.stage.active_switches)
+        self.assertFalse(main.stage.sequence.rejected)
+
     def test_stage5_echo_cannot_enter_a_sequence_input(self) -> None:
         main.load_stage(5)
         stage = main.stage

@@ -1,4 +1,8 @@
-"""Collect a full attempt before checking the order of a player-only switch circuit."""
+"""Collect a full attempt before checking the order of a player-only switch circuit.
+
+A pressed button stays lit after release; pressing a lit button again cancels that
+input. Once the full order is solved the circuit locks.
+"""
 
 from entities.player import Player
 from systems.collision import AABB
@@ -33,6 +37,9 @@ class SequenceSwitch:
         for index, bounds in enumerate(self.bounds):
             if player.overlaps(bounds):
                 self.rejected = False
+                if index in self._entered:
+                    self._entered.remove(index)
+                    break
                 self._entered.append(index)
                 if len(self._entered) == len(self.bounds) and not self.is_complete:
                     self._entered.clear()
