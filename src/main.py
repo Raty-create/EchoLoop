@@ -10,6 +10,7 @@ from pathlib import Path
 import pico2d
 import pico2d.pico2d as pico2d_backend
 
+from background_music import BackgroundMusic, track_for
 from camera import Camera
 from clue_document import draw_clue_prompt
 from effects import Effects
@@ -75,6 +76,7 @@ show_hitboxes = False
 perspective_enabled = True
 perspective_renderer = PerspectiveRenderer()
 effects = Effects()
+music = BackgroundMusic()
 exit_cinematic = ExitCinematic()
 # Whether the player has ever had the whole exit in sight on the current stage.
 exit_seen = False
@@ -138,6 +140,7 @@ def load_stage(number: int) -> None:
     effects.clear()
     exit_cinematic.reset()
     exit_seen = False
+    music.play(track_for(number))
 
 
 def show_ending() -> None:
@@ -145,6 +148,7 @@ def show_ending() -> None:
     global ending_screen
     _close_ending()
     ending_screen = EndingScreen()
+    music.play(track_for(ENDING))
 
 
 def show_title() -> None:
@@ -155,6 +159,7 @@ def show_title() -> None:
         title_screen.close()
     title_screen = TitleScreen()
     title_screen.menu.effects_level = effects.level
+    music.play(track_for(TITLE))
 
 
 def _close_ending() -> None:
@@ -206,6 +211,8 @@ def begin_stage_fade(number: int | str, seconds: float = SCENE_FADE_OUT_SECONDS)
     fade_remaining = seconds
     fade_duration = seconds
     fade_target = number
+    if track_for(number) != music.track:
+        music.fade_out(seconds)
 
 
 def handle_events() -> bool:
@@ -599,6 +606,7 @@ def run() -> None:
     camera.set_viewport(viewport_width, viewport_height)
     camera.follow(player.x, player.y)
     title_screen = TitleScreen()
+    music.play(track_for(TITLE))
     fade_remaining = None
     fade_target = None
     next_tick = time.perf_counter()
@@ -622,6 +630,7 @@ def run() -> None:
         _close_ending()
         fade_remaining = None
         fade_target = None
+        music.stop()
         hud.close()
         perspective_renderer.close()
         Player.release_sprite_sheet()
