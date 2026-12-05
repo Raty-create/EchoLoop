@@ -5,6 +5,7 @@ from __future__ import annotations
 from clue_document import ClueDocument
 from entities.clone import Clone, CloneState
 from entities.player import Player
+from stages.journals import JOURNALS
 from stages.stage5 import Stage5
 from stages.tile_map import TileMap
 from switch_art import SwitchMark
@@ -19,6 +20,7 @@ class Stage6(Stage5):
     was empty). Keys no longer hold barriers open, so one echo has to cover two plates.
     """
 
+    JOURNAL = JOURNALS[6]
     VAULT_PLATES = 1
     EXIT_PLATES = 1
     SEQUENCE_MARKS = (SwitchMark.SQUARE, SwitchMark.DIAMOND, SwitchMark.TRIANGLE, SwitchMark.RING)

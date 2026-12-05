@@ -8,6 +8,7 @@ from camera import Camera
 from entities.clone import Clone
 from entities.door_motion import DoorMotion
 from entities.player import Player
+from stages.journals import JOURNALS
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 from world_layer import WorldLayer
@@ -25,6 +26,7 @@ class Stage2Phase(Enum):
 class Stage2(Stage1):
     """Manage the key, switch, door, and echo rounds for stage 2."""
 
+    JOURNAL = JOURNALS[2]
     MAX_CLONES = 1
 
     def __init__(self, tile_map: TileMap) -> None:

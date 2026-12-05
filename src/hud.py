@@ -275,7 +275,7 @@ class Hud:
         pico2d.draw_rectangle(left + 5, bottom + 5, right - 5, top - 5, 175, 150, 114)
         text_left = left + 30
         usable = paper_width - 60
-        self._draw_label(self._label("document_header", "연구 시설 내부 기록", muted_ink),
+        self._draw_label(self._label("document_header", document.header, muted_ink),
                          text_left, top - 29, usable)
         self._draw_label(self._label("document_title", document.title, ink),
                          text_left, top - 57, usable)

@@ -8,6 +8,7 @@ from entities.door_motion import DoorMotion
 from entities.player import Player
 from entities.sliding_wall import SlidingWall
 from entities.trap import Trap
+from stages.journals import JOURNALS
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
 from switch_art import SwitchMark
@@ -17,6 +18,7 @@ from world_layer import WorldLayer
 
 
 class Stage4(Stage1):
+    JOURNAL = JOURNALS[4]
     MAX_CLONES = 2
     WALL_TILE = TileMap.SLIDING_WALL
     FAILURE_DISPLAY_FRAMES = int(LOGIC_FPS)

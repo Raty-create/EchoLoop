@@ -46,12 +46,13 @@ class TileMap:
     SEQUENCE_SWITCHES = ("X", "G", "Y", "Z")
     SWITCH_TILES = (SWITCH, DIAMOND_PLATE, POWER_ROUTER, RECORDING_PAD, *SEQUENCE_SWITCHES)
     CLUE_DESKS = ("?", "!", "%")
+    JOURNAL_DESK = "J"
     DOOR = "D"
     SLIDING_WALL = "M"
     EQUIPMENT = "O"
     SERVICE_PROP = "o"
     LIQUID = "~"
-    SOLID_TILES = frozenset((WALL, EQUIPMENT, SERVICE_PROP, LIQUID, *CLUE_DESKS))
+    SOLID_TILES = frozenset((WALL, EQUIPMENT, SERVICE_PROP, LIQUID, *CLUE_DESKS, JOURNAL_DESK))
     STAGE_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage1_tileset.png"
     STAGE2_TILESET_PATH = Path(__file__).parents[2] / "assets" / "stage2_tileset.png"
     LAB_TILESET_PATH = STAGE_TILESET_PATH.with_name("lab_depth_tiles.png")

@@ -3,21 +3,35 @@
 from __future__ import annotations
 
 from camera import Camera
+from clue_document import ClueDocument, draw_clue_desk
 from entities.clone import Clone, CloneState
 from entities.door_motion import DoorMotion
 from entities.player import Player
 from lab_depth import LabDepthRoom
+from perspective import PerspectiveView
 from player_vision import PlayerVision
+from stages.journals import JOURNALS
 from stages.tile_map import TileMap
-from systems.collision import AABB
+from systems.collision import AABB, centered_bounds
 from world_layer import WorldLayer
 
 
 class Stage1:
     """Track key collection and exit completion for the first stage."""
 
+    # The journal page on the desk next to the start (map tile ``J``).
+    JOURNAL: ClueDocument | None = JOURNALS[1]
+
     def __init__(self, tile_map: TileMap) -> None:
         self.tile_map = tile_map
+        self.open_document: ClueDocument | None = None
+        journal_desks = tile_map._find_tiles(tile_map.JOURNAL_DESK)
+        if len(journal_desks) > 1:
+            raise ValueError("A stage holds at most one journal desk.")
+        self._desks: dict[tuple[float, float], ClueDocument] = {
+            tile_map.position_for_tile(tile): self.JOURNAL
+            for tile in journal_desks if self.JOURNAL is not None
+        }
         self.recording_start = tile_map.player_start_position()
         self.tile_map.update_exit(False)
         self.has_key = False
@@ -95,6 +109,18 @@ class Stage1:
     def exit_unlocked(self) -> bool:
         return self.has_key
 
+    def nearby_desk(self, player: Player) -> tuple[tuple[float, float], ClueDocument] | None:
+        """Return the desk whose paper the player can read with F, if any."""
+        if (self.open_document is not None or getattr(self, "failure_reason", None) is not None
+                or self.is_complete):
+            return None
+        half = self.tile_map.tile_size * 0.8
+        return next(
+            ((position, document) for position, document in self._desks.items()
+             if player.overlaps(centered_bounds(*position, half, half))),
+            None,
+        )
+
     def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
         """Draw stage 1 with its current objective state."""
         self._draw_tiles(camera, layer)
@@ -110,5 +136,16 @@ class Stage1:
             lab_depth=self.lab_depth,
             **door_and_switches,
         )
+        self._draw_desks(camera, layer)
         for echo in self._dying_echoes:
             self._draw_echo(echo, camera, layer)
+
+    def _draw_desks(self, camera: Camera | None, layer: WorldLayer | None) -> None:
+        for x, y in self._desks:
+            screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
+            view = camera if isinstance(camera, PerspectiveView) else None
+            args = (screen_x, screen_y, self.tile_map.tile_size / 40, view)
+            if layer is None:
+                draw_clue_desk(*args)
+            else:
+                layer.add(y - self.tile_map.tile_size / 2, draw_clue_desk, *args)

@@ -11,6 +11,7 @@ from perspective import PerspectiveView
 class ClueDocument:
     title: str
     lines: tuple[str, ...]
+    header: str = "연구 시설 내부 기록"
 
 
 def draw_clue_desk(x: float, y: float, scale: float, view: PerspectiveView | None = None) -> None:

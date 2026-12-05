@@ -284,7 +284,7 @@ def handle_events() -> bool:
                     pico2d.SDLK_SPACE, pico2d.SDLK_RETURN, pico2d.SDLK_KP_ENTER, pico2d.SDLK_ESCAPE):
                 ending_screen.skip()
             continue
-        if isinstance(stage, Stage5) and stage.open_document is not None:
+        if stage.open_document is not None:
             if key_down and event.key in (pico2d.SDLK_f, pico2d.SDLK_ESCAPE):
                 stage.open_document = None
             continue
@@ -301,7 +301,7 @@ def handle_events() -> bool:
         if stage.is_complete and stage_number + 1 in STAGES:
             continue
         if key_down:
-            if event.key == pico2d.SDLK_f and isinstance(stage, Stage5):
+            if event.key == pico2d.SDLK_f:
                 desk = stage.nearby_desk(player)
                 if desk is not None:
                     _, stage.open_document = desk
@@ -357,7 +357,7 @@ def update(delta_time: float) -> None:
         if ending_screen.finished:
             begin_stage_fade(TITLE, ENDING_FADE_SECONDS)
         return
-    if isinstance(stage, Stage5) and stage.open_document is not None:
+    if stage.open_document is not None:
         return
     if exit_cinematic.active:
         focus = exit_cinematic.update(delta_time, stage_map, (player.x, player.y), effects)
@@ -557,8 +557,7 @@ def render() -> None:
     elif ending_screen is not None:
         ending_screen.draw(camera.viewport_width, camera.viewport_height)
     else:
-        nearby_desk = (stage.nearby_desk(player)
-                       if isinstance(stage, Stage5) and fade_remaining is None else None)
+        nearby_desk = stage.nearby_desk(player) if fade_remaining is None else None
         clue_position = nearby_desk[0] if nearby_desk is not None else None
         shake = effects.shake_offset()
         projected = (perspective_enabled
@@ -572,7 +571,7 @@ def render() -> None:
         width, height = camera.viewport_width, camera.viewport_height
         effects.draw_overlay(width, camera.playfield_height)
         hud.draw(stage_number, stage, width, height, document_nearby=nearby_desk is not None)
-        if isinstance(stage, Stage5) and stage.open_document is not None:
+        if stage.open_document is not None:
             hud.draw_document(stage.open_document, width, height)
         if pause_menu is not None:
             draw_pause_menu(width, height)
