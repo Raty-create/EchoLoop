@@ -65,8 +65,13 @@ class SequenceSwitchTests(unittest.TestCase):
         self.assertTrue(self.switch.is_complete)
 
     def test_four_distinct_wrong_inputs_still_reject(self) -> None:
-        for button in (1, 0, 2, 3):
+        for button in (1, 0, 2):
             self.press(button)
+        self.actor.button = 3
+        self.actor.is_interacting = True
+        self.assertTrue(self.switch.update(self.actor))
+        self.actor.is_interacting = False
+        self.assertFalse(self.switch.update(self.actor))
         self.assertEqual(self.switch.entered, ())
         self.assertTrue(self.switch.rejected)
 

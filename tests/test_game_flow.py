@@ -1523,6 +1523,9 @@ class GameFlowTests(unittest.TestCase):
         self.assertFalse(main.stage.active_switches)
         self.assertTrue(main.stage.sequence.rejected)
         self.assertFalse(main.stage.wall.is_open)
+        self.assertEqual(main.stage.sequence_notice, "순서가 틀렸습니다")
+        self.assertGreater(main.effects._shake, 0)
+        self.assertIsNotNone(main.effects._vignette)
         self._step(1)
         move_to(first)
         self._step(1, pico2d.SDLK_SPACE)
@@ -1543,6 +1546,18 @@ class GameFlowTests(unittest.TestCase):
         self.assertEqual(main.stage.sequence.entered, ())
         self.assertNotIn(second, main.stage.active_switches)
         self.assertFalse(main.stage.sequence.rejected)
+
+    def test_stage5_wrong_order_notice_fades_after_a_moment(self) -> None:
+        main.load_stage(5)
+        for index in (1, 0, 2, 3):
+            x, y = main.stage_map.position_for_tile(main.stage.sequence_tiles[index])
+            main.player.move_to(x, y - main.player.SPRITE_FOOT_OFFSET)
+            self.assertIsNone(main.stage.sequence_notice)
+            self._step(1, pico2d.SDLK_SPACE)
+            self._step(1)
+        self.assertEqual(main.stage.sequence_notice, "순서가 틀렸습니다")
+        self._step(round(main.stage.SEQUENCE_NOTICE_SECONDS * 60))
+        self.assertIsNone(main.stage.sequence_notice)
 
     def test_stage5_echo_cannot_enter_a_sequence_input(self) -> None:
         main.load_stage(5)

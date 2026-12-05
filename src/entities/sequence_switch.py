@@ -27,13 +27,14 @@ class SequenceSwitch:
         self._was_held = False
         self.rejected = False
 
-    def update(self, player: Player) -> None:
+    def update(self, player: Player) -> bool:
+        """Read one tick of input; return True on the tick a wrong full order is rejected."""
         if self.is_complete:
-            return
+            return False
         pressed = player.is_interacting and not self._was_held
         self._was_held = player.is_interacting
         if not pressed:
-            return
+            return False
         for index, bounds in enumerate(self.bounds):
             if player.overlaps(bounds):
                 self.rejected = False
@@ -44,4 +45,6 @@ class SequenceSwitch:
                 if len(self._entered) == len(self.bounds) and not self.is_complete:
                     self._entered.clear()
                     self.rejected = True
+                    return True
                 break
+        return False

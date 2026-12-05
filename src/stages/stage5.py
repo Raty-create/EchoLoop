@@ -9,6 +9,7 @@ from stages.journals import JOURNALS
 from stages.stage4 import Stage4
 from stages.tile_map import TileMap
 from switch_art import SwitchMark
+from systems.input_recorder import LOGIC_FPS
 
 
 class Stage5(Stage4):
@@ -16,6 +17,8 @@ class Stage5(Stage4):
     MAX_CLONES = 3
     # Like stage 4, stage 5 shows its barriers with the exit door art.
     BARRIERS_USE_DOOR_ART = True
+    SEQUENCE_REJECTED_TEXT = "순서가 틀렸습니다"
+    SEQUENCE_NOTICE_SECONDS = 1.6
     SEQUENCE_MARKS = (SwitchMark.DIAMOND, SwitchMark.RING, SwitchMark.TRIANGLE, SwitchMark.SQUARE)
     DOCUMENTS = {
         "?": ClueDocument("센서 교정 일지", (
@@ -39,6 +42,7 @@ class Stage5(Stage4):
         self.sequence_tiles = tuple(tile for tiles in sequence_tiles for tile in tiles)
         super().__init__(tile_map, alternate_switches=self.sequence_tiles[:1])
         self.sequence = None
+        self.sequence_notice_seconds = 0.0
         pads = tile_map._find_tiles(tile_map.RECORDING_PAD)
         if len(pads) > 1 or (pads and not self.sequence_tiles):
             raise ValueError("A sequence may be followed by one recording pad.")
@@ -89,12 +93,23 @@ class Stage5(Stage4):
                 self.sequence.reset()
         return True
 
+    def update(self, player: Player, delta_time: float = 1.0 / LOGIC_FPS) -> None:
+        self.sequence_notice_seconds = max(0.0, self.sequence_notice_seconds - delta_time)
+        super().update(player, delta_time)
+
+    @property
+    def sequence_notice(self) -> str | None:
+        """Centre-screen text shown briefly after a wrong full order."""
+        return self.SEQUENCE_REJECTED_TEXT if self.sequence_notice_seconds > 0 else None
+
     def _update_switches(self, actors: tuple[Player, ...]) -> frozenset[tuple[int, int]]:
         active = super()._update_switches(actors)
         if self.sequence is None:
             return active
         player = actors[0]
-        self.sequence.update(player)
+        if self.sequence.update(player):
+            self.sequence_notice_seconds = self.SEQUENCE_NOTICE_SECONDS
+            self.effect_events.append(("sequence_rejected", player.x, player.y))
         if self.recording_pad is not None and self.sequence.is_complete:
             if not self.recording_ready and player.overlaps(self._recording_pad_bounds):
                 self.recording_start = player.x, player.y

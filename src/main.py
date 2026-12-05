@@ -514,6 +514,9 @@ def _play_stage_effects() -> None:
             effects.hit_stop(2)
             effects.shake(0.35, 0.22)
             effects.burst(x, y, ECHO_SPARKS, count=14, speed=230)
+        elif kind == "sequence_rejected":
+            effects.shake(0.6, 0.4)
+            effects.vignette((226, 30, 44), 230, 1.1)
     events.clear()
 
 

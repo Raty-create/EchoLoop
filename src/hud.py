@@ -136,6 +136,9 @@ class Hud:
         failure = getattr(stage, "failure_reason", None)
         if failure is not None:
             self._draw_failure(failure, width, height)
+        notice = getattr(stage, "sequence_notice", None)
+        if notice is not None and failure is None:
+            self._draw_center_notice(notice, width, height)
         if stage.is_complete:
             return
 
@@ -189,6 +192,18 @@ class Hud:
         y = height - self.MARGIN - 23
         self._panel(left - 18, y - 19, left + text_width + 18, y + 19)
         self._draw_label(label, left, y, text_width)
+
+    def _draw_center_notice(self, text: str, width: int, height: int) -> None:
+        label = self._label("notice", text, self.WARNING_COLOR)
+        if label is None:
+            return
+        scale = 1.6
+        text_width, text_height = round(label.w * scale), round(label.h * scale)
+        left = (width - text_width) // 2
+        y = height // 2
+        self._panel(left - 26, y - text_height // 2 - 14, left + text_width + 26,
+                    y + text_height // 2 + 14, self.WARNING_COLOR)
+        label.draw(width / 2, y, text_width, text_height)
 
     def _panel(self, left: int, bottom: int, right: int, top: int,
                border: Color | None = None) -> None:
