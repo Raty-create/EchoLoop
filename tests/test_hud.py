@@ -10,6 +10,7 @@ from entities.player import Player
 from hud import Hud
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
+from stages.stage3 import Stage3
 from stages.tile_map import TileMap
 
 
@@ -25,50 +26,35 @@ class HudTests(unittest.TestCase):
             40,
             TileMap.STAGE2_TILESET_PATH,
         )
-
-    def test_stage2_recording_round_shows_enter_instruction(self) -> None:
-        stage = Stage2(self.stage2_map)
-
-        status = Hud.status(2, stage)
-
-        self.assertIn("기록 라운드 1", status.title)
-        self.assertIn("어디서든 Enter로 기록 종료", status.hint)
-        self.assertIn("Space로 스위치", status.hint)
-
-    def test_stage2_replay_round_describes_the_cooperation(self) -> None:
-        stage = Stage2(self.stage2_map)
-        player = Player(
-            *self.stage2_map.position_for_tile(stage.switch_position),
-            self.stage2_map.width * 40,
-            self.stage2_map.height * 40,
+        cls.stage3_map = TileMap.from_file(
+            Path(__file__).parent / "fixtures" / "stage3_map.txt",
+            40,
+            Stage3.TILESET_PATH,
         )
-        player.is_interacting = True
-        stage.record_frame({pico2d.SDLK_RIGHT}, False, moved=True)
-        stage.finish_recording(player)
 
-        status = Hud.status(2, stage)
+    def test_hud_no_longer_reserves_a_top_band(self) -> None:
+        self.assertEqual(Hud.HEIGHT, 0)
 
-        self.assertIn("재생 라운드 2", status.title)
-        self.assertIn("스위치에 도착하면", status.hint)
-        stage.door_open = True
-        self.assertIn("열쇠를 먼저", Hud.status(2, stage).hint)
-        stage.has_key = True
-        self.assertIn("열린 문을 지나 출구", Hud.status(2, stage).hint)
+    def test_stages_without_echo_timers_show_only_the_key(self) -> None:
+        stage1 = Stage1(self.stage1_map)
+        stage2 = Stage2(self.stage2_map)
 
-    def test_stage2_clear_message(self) -> None:
-        stage = Stage2(self.stage2_map)
+        self.assertIsNone(Hud.awakening_timer(stage1))
+        self.assertIsNone(Hud.awakening_timer(stage2))
+        self.assertIsNone(Hud.next_prediction(stage2))
+        self.assertEqual(Hud.key_text(stage1), "열쇠 필요")
+        stage1.has_key = True
+        self.assertEqual(Hud.key_text(stage1), "열쇠 획득")
+
+    def test_stage3_recording_predicts_awakening(self) -> None:
+        stage = Stage3(self.stage3_map)
+
+        label, seconds = Hud.awakening_timer(stage)
+
+        self.assertEqual(label, "예상 각성")
+        self.assertEqual(seconds, stage.recorder.awakening_seconds)
         stage.is_complete = True
-
-        self.assertEqual(Hud.status(2, stage).title, "STAGE 2 CLEAR")
-
-    def test_stage1_shows_key_and_exit_objective(self) -> None:
-        stage = Stage1(self.stage1_map)
-
-        status = Hud.status(1, stage)
-        self.assertEqual(status.title, "STAGE 1")
-        self.assertIn("열쇠", status.hint)
-        stage.has_key = True
-        self.assertIn("출구", Hud.status(1, stage).hint)
+        self.assertIsNone(Hud.awakening_timer(stage))
 
 
 if __name__ == "__main__":

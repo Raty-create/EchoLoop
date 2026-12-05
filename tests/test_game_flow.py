@@ -813,7 +813,6 @@ class GameFlowTests(unittest.TestCase):
                 self._step(20)
                 self.assertEqual((clone.x, clone.y), recorded_end)
                 self.assertFalse(main.stage.door_open)
-                self.assertIn("R로 다시 기록", Hud.status(number, main.stage).hint)
 
     def test_f3_toggles_hitboxes_without_restarting_the_stage(self) -> None:
         current_stage = main.stage
@@ -934,7 +933,7 @@ class GameFlowTests(unittest.TestCase):
         self._step(31, pico2d.SDLK_UP)
         self._step(50, pico2d.SDLK_RIGHT)
         self._step(30, pico2d.SDLK_DOWN)
-        timer = Hud.status(3, main.stage).timer
+        timer = Hud.awakening_timer(main.stage)
         self.assertEqual(timer[0], "예상 각성")
         self.assertAlmostEqual(timer[1], 15 - 111 / 60)
         self._key(pico2d.SDLK_SPACE)
@@ -951,10 +950,10 @@ class GameFlowTests(unittest.TestCase):
         seconds_to_warning = main.stage.clone.remaining_awakening_seconds - 1
         self._step(round(seconds_to_warning * 60))
         play_warning.assert_called_once()
-        self.assertIn("각성 임박", Hud.status(3, main.stage).title)
-        self.assertEqual(Hud.status(3, main.stage).timer, ("각성까지", 1.0))
+        self.assertIs(main.stage.clone.clone_state, CloneState.WARNING)
+        self.assertEqual(Hud.awakening_timer(main.stage), ("각성까지", 1.0))
         self._step(60)
-        self.assertIn("추격 중", Hud.status(3, main.stage).title)
+        self.assertIs(main.stage.clone.clone_state, CloneState.CHASE)
         self._step(320)
         self.assertTrue(main.stage.exit_unlocked)
         self._step(30, pico2d.SDLK_DOWN)
@@ -962,7 +961,7 @@ class GameFlowTests(unittest.TestCase):
         self._step(80, pico2d.SDLK_UP)
         self._enter_exit()
         self.assertTrue(main.stage.is_complete)
-        self.assertEqual(Hud.status(3, main.stage).title, "STAGE 3 CLEAR")
+        self.assertTrue(main.stage.is_complete)
         self._verify_stage_transition(4)
 
         self._step(1, pico2d.SDLK_UP)
@@ -971,19 +970,21 @@ class GameFlowTests(unittest.TestCase):
         self._key(pico2d.SDLK_SPACE)
         self._key(pico2d.SDLK_RETURN)
         self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
-        self.assertIn("기록 2/2", Hud.status(4, main.stage).title)
+        self.assertEqual(len(main.stage.clones), 1)
+        self.assertTrue(main.stage.can_record)
         self._step(1, pico2d.SDLK_UP)
         self._step(110, pico2d.SDLK_RIGHT)
         self._step(20, pico2d.SDLK_DOWN)
         self._key(pico2d.SDLK_SPACE)
         self._key(pico2d.SDLK_RETURN)
         self._key(pico2d.SDLK_SPACE, pico2d.SDL_KEYUP)
-        self.assertIn("재생 2/2", Hud.status(4, main.stage).title)
+        self.assertEqual(len(main.stage.clones), 2)
+        self.assertFalse(main.stage.can_record)
         self._step(1, pico2d.SDLK_UP)
         self._step(220, pico2d.SDLK_RIGHT)
         self._enter_exit()
         self.assertTrue(main.stage.is_complete)
-        self.assertEqual(Hud.status(4, main.stage).title, "STAGE 4 CLEAR")
+        self.assertTrue(main.stage.is_complete)
         self._verify_stage_transition(5)
 
         # Each route starts from spawn. Row changes line up with the offset gates.
@@ -1013,7 +1014,7 @@ class GameFlowTests(unittest.TestCase):
         self._save_switch_recording()
 
         self.assertEqual(len(main.stage.clones), 2)
-        self.assertIn("기록 3/3", Hud.status(5, main.stage).title)
+        self.assertTrue(main.stage.can_record)
         for recording in (True, False):
             self._step(100)
             self._step(1, pico2d.SDLK_UP)
@@ -1027,7 +1028,7 @@ class GameFlowTests(unittest.TestCase):
                 self._step(20, pico2d.SDLK_DOWN)
                 self._save_switch_recording()
         self.assertEqual(len(main.stage.clones), 3)
-        self.assertIn("재생 3/3", Hud.status(5, main.stage).title)
+        self.assertFalse(main.stage.can_record)
         self._step(10, pico2d.SDLK_RIGHT)
         self.assertTrue(main.stage.has_key)
         self._step(10, pico2d.SDLK_DOWN)
@@ -1037,12 +1038,11 @@ class GameFlowTests(unittest.TestCase):
         self._step(40, pico2d.SDLK_RIGHT)
         self._enter_exit()
         self.assertTrue(main.stage.is_complete)
-        self.assertEqual(Hud.status(5, main.stage).title, "STAGE 5 CLEAR")
+        self.assertTrue(main.stage.is_complete)
         self._verify_stage_transition(6)
 
         self._clear_final_relay()
-        self.assertEqual(Hud.status(6, main.stage).title, "STAGE 6 CLEAR")
-        self.assertIn("연구소 탈출 성공", Hud.status(6, main.stage).hint)
+        self.assertTrue(main.stage.is_complete)
         self._verify_ending_returns_to_title()
 
     def test_stage4_two_echoes_hold_separate_plates_to_clear(self) -> None:
@@ -1245,13 +1245,13 @@ class GameFlowTests(unittest.TestCase):
         self.assertTrue(stage.can_record)
         prediction = stage.recorder.awakening_seconds
         self.assertLess(prediction, BASE_AWAKENING_SECONDS)
-        status = Hud.status(6, stage)
-        self.assertIn(f"예상 각성 {prediction:.1f}초", status.title)
-        self.assertEqual(status.timer, ("첫 각성까지", echo.remaining_awakening_seconds))
+        self.assertEqual(Hud.next_prediction(stage), prediction)
+        self.assertEqual(Hud.awakening_timer(stage),
+                         ("첫 각성까지", echo.remaining_awakening_seconds))
 
         ticks = 0
         while echo.clone_state is not CloneState.CHASE:
-            self.assertEqual(Hud.status(6, stage).timer[1], echo.remaining_awakening_seconds)
+            self.assertEqual(Hud.awakening_timer(stage)[1], echo.remaining_awakening_seconds)
             self._step(1)
             ticks += 1
         self.assertEqual(ticks, round(echo.recording.awakening_seconds * 60) - 30)
@@ -1542,7 +1542,8 @@ class GameFlowTests(unittest.TestCase):
         )
         self._step(8, pico2d.SDLK_RIGHT)
         failed_stage = main.stage
-        self.assertIn("실패", Hud.status(3, failed_stage).title)
+        self.assertIsNotNone(failed_stage.failure_reason)
+        self.assertIsNone(Hud.awakening_timer(failed_stage))
         self.assertEqual(main.player.state, PlayerState.DEAD)
         death_position = main.player.x, main.player.y
         self._step(8, pico2d.SDLK_RIGHT)
