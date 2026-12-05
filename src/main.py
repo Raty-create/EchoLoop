@@ -23,6 +23,7 @@ from hud import Hud
 from pause_menu import PauseMenu
 from lab_art import WALL_LANDMARKS
 from perspective import PerspectiveRenderer, PerspectiveView
+from stage_banner import StageBanner
 from stage_lighting import StageLighting
 from stages.stage1 import Stage1
 from stages.stage2 import Stage2
@@ -114,6 +115,7 @@ camera = Camera(
 )
 camera.follow(player.x, player.y)
 hud = Hud()
+stage_banner = StageBanner()
 
 
 def load_stage(number: int) -> None:
@@ -146,6 +148,7 @@ def load_stage(number: int) -> None:
     effects.clear()
     exit_cinematic.reset()
     exit_seen = False
+    stage_banner.show(number, tint)
     music.play(track_for(number))
 
 
@@ -153,6 +156,7 @@ def show_ending() -> None:
     """Replace the cleared final stage with the closing monologue."""
     global ending_screen
     _close_ending()
+    stage_banner.hide()
     ending_screen = EndingScreen()
     music.play(track_for(ENDING))
 
@@ -162,6 +166,7 @@ def show_title() -> None:
     global title_screen
     _close_ending()
     close_pause_menu()
+    stage_banner.hide()
     if title_screen is not None:
         title_screen.close()
     title_screen = TitleScreen()
@@ -340,6 +345,7 @@ def update(delta_time: float) -> None:
         pause_menu.update(delta_time)
         return
     logic_frozen = effects.update(delta_time)
+    stage_banner.update(delta_time)
 
     if fade_remaining is not None:
         if title_screen is None and ending_screen is None and stage.is_complete:
@@ -588,6 +594,7 @@ def render() -> None:
         width, height = camera.viewport_width, camera.viewport_height
         effects.draw_overlay(width, camera.playfield_height)
         hud.draw(stage_number, stage, width, height, document_nearby=nearby_desk is not None)
+        stage_banner.draw(width, height)
         if stage.open_document is not None:
             hud.draw_document(stage.open_document, width, height)
         if pause_menu is not None:
@@ -708,6 +715,7 @@ def run() -> None:
         fade_target = None
         music.stop()
         hud.close()
+        stage_banner.close()
         perspective_renderer.close()
         Player.release_sprite_sheet()
         pico2d.close_canvas()

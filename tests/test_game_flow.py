@@ -200,6 +200,51 @@ class GameFlowTests(unittest.TestCase):
         self._step(30)
         self.assertAlmostEqual(menu._hover["플레이"], 0, places=3)
 
+    def test_entering_a_stage_shows_its_number_then_fades_it_away(self) -> None:
+        main.load_stage(3)
+        banner = main.stage_banner
+        self.assertEqual(banner.text, "STAGE 3")
+        self.assertEqual(banner.accent, main.STAGES[3][2])
+        self.assertEqual(banner.opacity, 1.0)
+
+        # Gameplay is not held back by the banner.
+        self._step(round(main.STAGE_FADE_IN_SECONDS * 60) + 1)
+        start_x = main.player.x
+        self._step(5, pico2d.SDLK_RIGHT)
+        self.assertGreater(main.player.x, start_x)
+
+        total = banner.HOLD_SECONDS + banner.FADE_SECONDS
+        for _ in range(round(total * 60) + 1):
+            main.update(1 / 60)
+        self.assertFalse(banner.active)
+
+    def test_stage_banner_is_not_repeated_on_restart_and_waits_while_paused(self) -> None:
+        main.load_stage(2)
+        banner = main.stage_banner
+        self._step(round(banner.HOLD_SECONDS * 60) + 10)
+        fading = banner.opacity
+        self.assertLess(fading, 1.0)
+
+        self._key(pico2d.SDLK_ESCAPE)
+        for _ in range(120):
+            main.update(1 / 60)
+        self.assertEqual(banner.opacity, fading)
+        self._key(pico2d.SDLK_ESCAPE)
+
+        self._key(pico2d.SDLK_r)
+        self.assertEqual(main.stage_number, 2)
+        self.assertLessEqual(banner.opacity, fading)
+
+    def test_next_stage_and_title_reset_the_stage_banner(self) -> None:
+        main.load_stage(2)
+        main.stage_banner.update(10.0)
+        self.assertFalse(main.stage_banner.active)
+        main.load_stage(3)
+        self.assertEqual(main.stage_banner.text, "STAGE 3")
+        main.show_title()
+        self.addCleanup(main.load_stage, 1)
+        self.assertFalse(main.stage_banner.active)
+
     def test_escape_pauses_gameplay_and_echo_timers_until_resumed(self) -> None:
         main.load_stage(3)
         self._step(10, pico2d.SDLK_RIGHT)
