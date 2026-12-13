@@ -16,7 +16,7 @@ FADE_IN_MS = 600
 
 
 class BackgroundMusic:
-    """Stream one looping track at a time from ``bgm/<track>.wav``."""
+    """Stream one looping Ogg Vorbis track at a time from the BGM directory."""
 
     def __init__(self, directory: Path = BGM_PATH, volume: int = MUSIC_VOLUME) -> None:
         self.directory = directory
@@ -37,7 +37,7 @@ class BackgroundMusic:
         self.track = track
         if not pico2d_backend.audio_on:
             return
-        path = self.directory / f"{track}.wav"
+        path = self.directory / f"{track}.ogg"
         if not path.is_file():
             pico2d_backend.Mix_HaltMusic()
             self._music = None

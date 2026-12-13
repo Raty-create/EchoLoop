@@ -19,11 +19,11 @@ class BackgroundMusicTests(unittest.TestCase):
         self.assertEqual(names[-2:], ["title", "ending"])
         for name in names:
             with self.subTest(name=name):
-                self.assertTrue((BGM_PATH / f"{name}.wav").is_file())
+                self.assertTrue((BGM_PATH / f"{name}.ogg").is_file())
 
     def test_play_loops_track_and_skips_repeat_requests(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            (Path(directory) / "stage1.wav").write_bytes(b"")
+            (Path(directory) / "stage1.ogg").write_bytes(b"")
             music = BackgroundMusic(Path(directory), volume=50)
             loaded = MagicMock()
             with patch.object(pico2d_backend, "audio_on", True), \
@@ -32,7 +32,7 @@ class BackgroundMusicTests(unittest.TestCase):
                     patch.object(pico2d_backend, "Mix_FadeInMusic") as fade_in:
                 music.play("stage1")
                 music.play("stage1")
-            load.assert_called_once_with(str(Path(directory) / "stage1.wav"))
+            load.assert_called_once_with(str(Path(directory) / "stage1.ogg"))
             set_volume.assert_called_once_with(50)
             fade_in.assert_called_once_with(loaded.music, -1, background_music.FADE_IN_MS)
             self.assertEqual(music.track, "stage1")
@@ -50,7 +50,7 @@ class BackgroundMusicTests(unittest.TestCase):
 
     def test_set_volume_is_kept_for_the_next_track_without_audio(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            (Path(directory) / "title.wav").write_bytes(b"")
+            (Path(directory) / "title.ogg").write_bytes(b"")
             music = BackgroundMusic(Path(directory))
             with patch.object(pico2d_backend, "audio_on", False), \
                     patch.object(pico2d_backend, "Mix_VolumeMusic") as set_volume:
@@ -74,7 +74,7 @@ class BackgroundMusicTests(unittest.TestCase):
 
     def test_unloadable_track_plays_on_in_silence(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            (Path(directory) / "title.wav").write_bytes(b"")
+            (Path(directory) / "title.ogg").write_bytes(b"")
             music = BackgroundMusic(Path(directory))
             with patch.object(pico2d_backend, "audio_on", True), \
                     patch.object(background_music.pico2d, "load_music", side_effect=OSError), \
