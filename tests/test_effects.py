@@ -100,14 +100,6 @@ class MainEffectsTests(unittest.TestCase):
             self.assertNotEqual([(clone.x, clone.y) for clone in main.stage.clones], echo_start)
             footstep.assert_not_called()
 
-    def test_shake_is_applied_to_a_render_copy_of_the_camera(self) -> None:
-        camera_position = main.camera.x, main.camera.y
-        shaken = main._shaken_view(main.camera, (5, -3))
-        self.assertIsNot(shaken, main.camera)
-        self.assertEqual((shaken.x, shaken.y), (camera_position[0] + 5, camera_position[1] - 3))
-        self.assertEqual((main.camera.x, main.camera.y), camera_position)
-        self.assertIs(main._shaken_view(main.camera, (0, 0)), main.camera)
-
     def test_loading_or_restarting_a_stage_clears_running_effects(self) -> None:
         main.effects.shake(1.0, 1.0)
         main.effects.burst(0, 0, ((255, 255, 255),))

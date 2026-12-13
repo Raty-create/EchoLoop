@@ -35,7 +35,7 @@ Tests run headless (no window is opened). Each test file inserts `src/` into `sy
 
 `audit.py` is a separate standalone tool that generates `git-audit-report.html` from the repo's git history; it is not part of the game.
 
-In-game debug keys: `C`/`B` next/previous stage, `R` restart stage, `F3` hitbox overlay, `Q` toggle line-of-sight fog, `V` toggle perspective vs flat 2.5D view, `Enter` finish recording (stages 2+).
+In-game controls include `R` to restart the stage and `Enter` to finish recording (stages 2+). Debug keys are `C`/`B` for next/previous stage, `F3` for the hitbox overlay, and `Q` for line-of-sight fog.
 
 ## Architecture
 
@@ -47,6 +47,6 @@ In-game debug keys: `C`/`B` next/previous stage, `R` restart stage, `F3` hitbox 
 
 **Record/replay must stay deterministic.** `systems/input_recorder.py` stores one `InputFrame` (pressed keys, interacting, moved) per logic tick; `Recording.awakening_seconds = max(4, 15 − movement_seconds)` and only frames where the player actually moved count. `entities/clone.py` `Clone` subclasses `Player` and replays frames through the same movement code; its states are `CloneState` replay → warning (1 s before awakening, warning sound) → chase → removed. Chasing goes straight at the player and falls back to A* (`systems/chase_navigation.py`) when walls or closed doors block it; the A* path avoids traps, the direct chase does not (so players can lure clones into traps). If a clone awakens while holding a plate, the barriers that plate opened stay open for that round.
 
-**Rendering pipeline** (`main._draw_playfield`): the stage pushes sprites into a `WorldLayer`, which depth-sorts by ground y; then `StageLighting` / `point_light.py` draw lights and shadows, then `PlayerVision` draws line-of-sight fog with explored-area memory. `perspective.py` can project the whole playfield through a pinhole camera (`V` toggles it); everything must draw correctly through both a plain `Camera` and a `PerspectiveView`. The art modules (`lab_art`, `lab_depth`, `zone_art`, `door_art`, `exit_art`, `switch_art`, `wall_lanterns`, `vent_fan`) load sprite sheets from `assets/`; per-stage zone styles are indexed by `stage_number - 1`. The asset generation prompts and art conventions are documented in `docs/lab-art.md`.
+**Rendering pipeline** (`main._draw_playfield`): the stage pushes sprites into a `WorldLayer`, which depth-sorts by ground y; then `StageLighting` / `point_light.py` draw lights and shadows, then `PlayerVision` draws line-of-sight fog with explored-area memory. `perspective.py` builds a `PerspectiveView` from the tracking `Camera` and projects the whole playfield through a pinhole camera using an SDL render target. The art modules (`lab_art`, `lab_depth`, `zone_art`, `door_art`, `exit_art`, `switch_art`, `wall_lanterns`, `vent_fan`) draw the environment; per-stage zone styles are indexed by `stage_number - 1`. The asset generation prompts and art conventions are documented in `docs/lab-art.md`.
 
 **Collision** uses `AABB` from `systems/collision.py`. Player movement takes an `intersects_solid(bounds)` callback supplied by the stage, so door, sliding-wall and plate state decides what is solid.

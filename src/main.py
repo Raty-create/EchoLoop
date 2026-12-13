@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import time
 from ctypes import byref, c_int
 from pathlib import Path
@@ -79,7 +78,6 @@ fade_remaining: float | None = None
 fade_target: int | str | None = None
 fade_duration = SCENE_FADE_OUT_SECONDS
 show_hitboxes = False
-perspective_enabled = True
 perspective_renderer = PerspectiveRenderer()
 effects = Effects()
 music = BackgroundMusic()
@@ -252,7 +250,7 @@ def begin_stage_fade(number: int | str, seconds: float = SCENE_FADE_OUT_SECONDS)
 
 def handle_events() -> bool:
     """Return whether the application should continue running."""
-    global show_hitboxes, perspective_enabled
+    global show_hitboxes
     for event in pico2d.get_events():
         if event.type == pico2d.SDL_QUIT:
             return False
@@ -321,8 +319,6 @@ def handle_events() -> bool:
                         player.handle_key_event(pico2d.SDL_KEYUP, key)
             elif event.key == pico2d.SDLK_F3:
                 show_hitboxes = not show_hitboxes
-            elif event.key == pico2d.SDLK_v:
-                perspective_enabled = not perspective_enabled
             elif event.key == pico2d.SDLK_q:
                 stage.vision_enabled = not stage.vision_enabled
                 stage.observe_player(player)
@@ -538,18 +534,14 @@ def play_awakening_effects() -> None:
     effects.vignette((214, 24, 40), 190, 0.9)
 
 
-def _draw_playfield(view: Camera, clue_position: tuple[float, float] | None = None) -> None:
+def _draw_playfield(view: PerspectiveView, clue_position: tuple[float, float] | None = None) -> None:
     playfield = pico2d.SDL_Rect(0, view.top_inset, view.viewport_width, view.playfield_height)
     pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, playfield)
     try:
-        background = (
-            stage.vision.FOG_COLOR
-            if isinstance(view, PerspectiveView) and stage.vision_enabled else (14, 17, 25)
-        )
+        background = stage.vision.FOG_COLOR if stage.vision_enabled else (14, 17, 25)
         pico2d.draw_rectangle(0, 0, view.viewport_width, view.playfield_height,
                               *background, filled=True)
-        if isinstance(view, PerspectiveView):
-            pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, view.world_clip())
+        pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, view.world_clip())
         layer = WorldLayer()
         stage.draw(view, layer)
         layer.actor(player, view)
@@ -566,8 +558,7 @@ def _draw_playfield(view: Camera, clue_position: tuple[float, float] | None = No
         if show_hitboxes:
             draw_hitboxes(stage, player, view)
         if clue_position is not None:
-            projection = view if isinstance(view, PerspectiveView) else None
-            draw_clue_prompt(*view.world_to_screen(*clue_position), projection, stage_map.tile_size / 40)
+            draw_clue_prompt(*view.world_to_screen(*clue_position), view, stage_map.tile_size / 40)
     finally:
         pico2d_backend.SDL_RenderSetClipRect(pico2d_backend.renderer, None)
 
@@ -582,15 +573,10 @@ def render() -> None:
     else:
         nearby_desk = stage.nearby_desk(player) if fade_remaining is None else None
         clue_position = nearby_desk[0] if nearby_desk is not None else None
-        shake = effects.shake_offset()
-        projected = (perspective_enabled
-                     and perspective_renderer.draw(
-                         camera, lambda view: _draw_playfield(view, clue_position),
-                         focus=_perspective_focus(),
-                         offset=shake,
-                     ))
-        if not projected:
-            _draw_playfield(_shaken_view(camera, shake), clue_position)
+        perspective_renderer.draw(
+            camera, lambda view: _draw_playfield(view, clue_position),
+            focus=_perspective_focus(), offset=effects.shake_offset(),
+        )
         width, height = camera.viewport_width, camera.viewport_height
         effects.draw_overlay(width, camera.playfield_height)
         hud.draw(stage_number, stage, width, height, document_nearby=nearby_desk is not None)
@@ -617,16 +603,6 @@ def _perspective_focus() -> tuple[float, float]:
     if exit_cinematic.active:
         return camera.x + camera.viewport_width / 2, camera.y + camera.playfield_height / 2
     return player.x, player.y + player.SPRITE_FOOT_OFFSET
-
-
-def _shaken_view(view: Camera, offset: tuple[int, int]) -> Camera:
-    """Return a render-only copy of the camera moved by the shake offset."""
-    if offset == (0, 0):
-        return view
-    shaken = copy.copy(view)
-    shaken.x += offset[0]
-    shaken.y += offset[1]
-    return shaken
 
 
 def draw_scene_fade(remaining: float) -> None:

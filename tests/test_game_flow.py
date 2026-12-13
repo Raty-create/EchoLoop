@@ -686,15 +686,23 @@ class GameFlowTests(unittest.TestCase):
         self._key(pico2d.SDLK_c)
         self.assertIsNone(main.fade_target)
 
-    def test_perspective_debug_key_persists_between_stages(self) -> None:
-        with patch.object(main, "perspective_enabled", True):
-            self._key(pico2d.SDLK_v)
-            self.assertFalse(main.perspective_enabled)
-            main.load_stage(2)
-            self.assertFalse(main.perspective_enabled)
-            self._key(pico2d.SDLK_v)
-            main.load_stage(6)
-            self.assertTrue(main.perspective_enabled)
+    def test_v_key_leaves_the_perspective_playfield_and_shake_enabled(self) -> None:
+        self._key(pico2d.SDLK_v)
+        camera_position = main.camera.x, main.camera.y
+        with (
+            patch.object(pico2d, "clear_canvas"),
+            patch.object(pico2d, "update_canvas"),
+            patch.object(main.perspective_renderer, "draw") as draw,
+            patch.object(main.hud, "draw"),
+            patch.object(main.stage_banner, "draw"),
+            patch.object(main.effects, "draw_overlay"),
+            patch.object(main.effects, "shake_offset", return_value=(5, -3)),
+        ):
+            main.render()
+        draw.assert_called_once()
+        self.assertIs(draw.call_args.args[0], main.camera)
+        self.assertEqual(draw.call_args.kwargs["offset"], (5, -3))
+        self.assertEqual((main.camera.x, main.camera.y), camera_position)
 
     def test_perspective_sliding_wall_shadow_matches_the_exposed_panel(self) -> None:
         main.load_stage(4)
