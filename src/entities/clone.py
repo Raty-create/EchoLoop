@@ -7,8 +7,8 @@ from collections import deque
 from collections.abc import Callable
 from enum import Enum, auto
 
-from camera import Camera
 from entities.player import Player, PlayerState
+from perspective import PerspectiveView
 from systems.chase_navigation import Cell, ChaseNavigation, Point
 from systems.collision import AABB
 from systems.input_recorder import LOGIC_FPS, Recording
@@ -188,7 +188,7 @@ class Clone(Player):
         """Remove the echo from rendering and updates."""
         self.clone_state = CloneState.REMOVED
 
-    def draw(self, camera: Camera | None = None) -> None:
+    def draw(self, camera: PerspectiveView) -> None:
         """Tint the player sprite by echo state and pulse its alpha during the warning."""
         if self.clone_state is CloneState.REMOVED:
             return

@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
+from perspective import PerspectiveView
 from world_layer import WorldLayer
 
 
@@ -17,8 +18,9 @@ class WorldLayerTests(unittest.TestCase):
         front.draw.side_effect = lambda camera: draws.append("front")
         back = Mock(y=44, SPRITE_FOOT_OFFSET=24)
         back.draw.side_effect = lambda camera: draws.append("back")
-        layer.actor(front, None)
-        layer.actor(back, None)
+        view = Mock(spec=PerspectiveView)
+        layer.actor(front, view)
+        layer.actor(back, view)
         layer.add(60, draws.append, "equipment")
 
         layer.draw()

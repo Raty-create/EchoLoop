@@ -7,8 +7,8 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from camera import Camera
     from entities.player import Player
+    from perspective import PerspectiveView
     from point_light import Occluder
 
 
@@ -22,7 +22,7 @@ class WorldLayer:
         """Draw farther columns first when objects share a ground row."""
         self._items.append((ground_y, lateral_depth, partial(draw, *args)))
 
-    def actor(self, actor: Player, camera: Camera | None) -> None:
+    def actor(self, actor: Player, camera: PerspectiveView) -> None:
         self.actors.append(actor)
         self.add(actor.y + actor.SPRITE_FOOT_OFFSET, actor.draw, camera)
 

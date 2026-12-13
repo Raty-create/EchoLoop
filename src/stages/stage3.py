@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from camera import Camera
 from entities.clone import Clone, CloneState
 from entities.door_motion import DoorMotion
 from entities.player import Player
 from entities.trap import Trap
+from perspective import PerspectiveView
 from stages.journals import JOURNALS
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
@@ -19,7 +19,6 @@ class Stage3(Stage1):
     """Use an echo to open the door, then lure it into spikes to unlock the exit."""
 
     JOURNAL = JOURNALS[3]
-    TILESET_PATH = TileMap.STAGE_TILESET_PATH.with_name("stage3_tileset.png")
     FAILURE_DISPLAY_FRAMES = int(LOGIC_FPS)
 
     def __init__(self, tile_map: TileMap) -> None:
@@ -131,10 +130,9 @@ class Stage3(Stage1):
     def _intersects_solid(self, bounds: AABB) -> bool:
         return self.tile_map.intersects_solid(bounds, self.door_open)
 
-    def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
+    def draw(self, camera: PerspectiveView, layer: WorldLayer) -> None:
         self._draw_tiles(
             camera, layer,
-            door_open=self.door_open,
             door_fraction=self._door_motion.open_fraction,
             switch_active=self.switch_active,
         )

@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-EchoLoop is a top-down 2D puzzle-action game in Python + `pico2d` (SDL2). The player records inputs, the recording is replayed by a blue "echo" clone that helps solve the puzzle, and after an awakening timer the clone turns red and hunts the player. Game rules and scope live in `PRD.md`; README and docs are written in Korean, code and docstrings in English.
+EchoLoop is a top-down 2.5D puzzle-action game in Python + `pico2d` (SDL2). The player records inputs, the recording is replayed by a blue "echo" clone that helps solve the puzzle, and after an awakening timer the clone turns red and hunts the player. Game rules and scope live in `PRD.md`; README and docs are written in Korean, code and docstrings in English.
 
 ## 작업 규칙
 

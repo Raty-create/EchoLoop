@@ -43,7 +43,7 @@ class Stage1:
         self.effect_events: list[tuple[str, float, float]] = []
         self._door_motion: DoorMotion | None = None
         self.vision_enabled = True
-        self.lab_depth = LabDepthRoom(tile_map) if tile_map.zone_style is not None else None
+        self.lab_depth = LabDepthRoom(tile_map)
         self.reset_vision()
 
     def reset_vision(self) -> None:
@@ -53,8 +53,7 @@ class Stage1:
         return None
 
     def observe_player(self, player: Player, delta_time: float = 0.0) -> None:
-        if self.lab_depth is not None:
-            self.lab_depth.observe(player, delta_time)
+        self.lab_depth.observe(player, delta_time)
         if self.vision_enabled:
             see_through = (
                 self.door_open and self._door_motion is not None and self._door_motion.open_fraction >= 0.7
@@ -67,13 +66,10 @@ class Stage1:
             self.vision.draw(camera)
             self.vision.draw_remembered_controls(camera)
 
-    def _draw_echo(self, echo: Player, camera: Camera | None, layer: WorldLayer | None) -> None:
+    def _draw_echo(self, echo: Player, camera: PerspectiveView, layer: WorldLayer) -> None:
         if self.vision_enabled and not self.vision.is_visible(echo.x, echo.y + echo.SPRITE_FOOT_OFFSET):
             return
-        if layer is None:
-            echo.draw(camera)
-        else:
-            layer.actor(echo, camera)
+        layer.actor(echo, camera)
 
     def _start_echo_death(self, echo: Clone) -> None:
         echo.set_dead()
@@ -121,13 +117,12 @@ class Stage1:
             None,
         )
 
-    def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
+    def draw(self, camera: PerspectiveView, layer: WorldLayer) -> None:
         """Draw stage 1 with its current objective state."""
         self._draw_tiles(camera, layer)
 
-    def _draw_tiles(self, camera: Camera | None, layer: WorldLayer | None, **door_and_switches) -> None:
-        if self.lab_depth is not None:
-            self.lab_depth.prepare(camera)
+    def _draw_tiles(self, camera: PerspectiveView, layer: WorldLayer, **door_and_switches) -> None:
+        self.lab_depth.prepare(camera)
         self.tile_map.draw(
             collected_keys=frozenset(self.collected_keys),
             exit_unlocked=self.exit_unlocked,
@@ -140,12 +135,8 @@ class Stage1:
         for echo in self._dying_echoes:
             self._draw_echo(echo, camera, layer)
 
-    def _draw_desks(self, camera: Camera | None, layer: WorldLayer | None) -> None:
+    def _draw_desks(self, camera: PerspectiveView, layer: WorldLayer) -> None:
         for x, y in self._desks:
-            screen_x, screen_y = camera.world_to_screen(x, y) if camera else (x, y)
-            view = camera if isinstance(camera, PerspectiveView) else None
-            args = (screen_x, screen_y, self.tile_map.tile_size / 40, view)
-            if layer is None:
-                draw_clue_desk(*args)
-            else:
-                layer.add(y - self.tile_map.tile_size / 2, draw_clue_desk, *args)
+            screen_x, screen_y = camera.world_to_screen(x, y)
+            layer.add(y - self.tile_map.tile_size / 2, draw_clue_desk,
+                      screen_x, screen_y, self.tile_map.tile_size / 40, camera)

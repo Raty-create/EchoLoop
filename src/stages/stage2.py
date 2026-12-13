@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from enum import Enum, auto
 
-from camera import Camera
 from entities.clone import Clone
 from entities.door_motion import DoorMotion
 from entities.player import Player
+from perspective import PerspectiveView
 from stages.journals import JOURNALS
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
@@ -126,11 +126,10 @@ class Stage2(Stage1):
         """Use the current door state for clone collision."""
         return self.tile_map.intersects_solid(bounds, self.door_open)
 
-    def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
+    def draw(self, camera: PerspectiveView, layer: WorldLayer) -> None:
         """Draw stage 2, its echoes, and its current objective state."""
         self._draw_tiles(
             camera, layer,
-            door_open=self.door_open,
             door_fraction=self._door_motion.open_fraction,
             switch_active=self.switch_active,
         )

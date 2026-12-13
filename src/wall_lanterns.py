@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pico2d
 import pico2d.pico2d as sdl
 
-from camera import Camera
 from lab_depth import LabDepthRoom, LabModel
 from light_texture import soft_glow_texture
 from perspective import PerspectiveView
@@ -20,7 +18,6 @@ if TYPE_CHECKING:
     from stages.tile_map import TileMap
 
 
-LANTERN_ATLAS_PATH = Path(__file__).parents[1] / "assets" / "lab_wall_lanterns.png"
 # Authored mounts use the text map's top-left coordinates.
 LANTERN_TILES = {
     1: ((5, 0), (19, 0), (8, 4), (12, 4), (8, 8), (12, 8), (24, 11), (26, 11),
@@ -36,10 +33,6 @@ LANTERN_TILES = {
     6: ((5, 7), (12, 7), (15, 7), (19, 8), (24, 8), (29, 8), (35, 8), (40, 10),
         (43, 21), (47, 21), (52, 21)),
 }
-REGIONS = (
-    (129, 547, 288, 422), (614, 547, 308, 422), (1080, 559, 365, 407),
-    (94, 57, 353, 399), (585, 57, 366, 399), (1084, 56, 356, 399),
-)
 HEIGHTS = (15, 20, 17, 16, 17, 16)
 LIGHT_TINTS = ((240, 215, 170), (232, 169, 109), (104, 211, 213),
                (238, 198, 103), (246, 170, 116), (161, 154, 236))
@@ -59,7 +52,6 @@ def mounted_lantern_tiles(number: int, tile_map: TileMap) -> tuple[tuple[int, in
 class WallLanterns:
     def __init__(self, number: int, tile_map: TileMap, static_casters: tuple[Occluder, ...]) -> None:
         style = number - 1
-        self._region = REGIONS[style]
         self._height = HEIGHTS[style]
         self._tint = LIGHT_TINTS[style]
         self._scale = tile_map.tile_size / 40
@@ -80,11 +72,10 @@ class WallLanterns:
             for x, y, is_fan in mounts
         )
         self._fan = VentFan() if number == 3 else None
-        self._atlas: pico2d.Image | None = None
         self._glow: pico2d.Image | None = None
 
     def draw(
-        self, camera: Camera, layer: WorldLayer, casters: tuple[ShadowCaster, ...], elapsed: float,
+        self, camera: PerspectiveView, layer: WorldLayer, casters: tuple[ShadowCaster, ...], elapsed: float,
     ) -> None:
         s = self._scale
         for x, y, is_fan, light in self._lights:
@@ -98,19 +89,11 @@ class WallLanterns:
             if self._glow is None:
                 self._glow = soft_glow_texture(falloff=2.2)
                 sdl.SDL_SetTextureColorMod(self._glow.texture, *self._tint)
-            if isinstance(camera, PerspectiveView):
-                face_y = screen_y - 20 * s
-                if is_fan:
-                    layer.add(y - 20.5 * s, self._draw_raised_fan_mount, screen_x, face_y, angle, camera)
-                else:
-                    layer.add(y - 20.5 * s, self._draw_raised_mount, screen_x, face_y, camera)
-                continue
+            face_y = screen_y - 20 * s
             if is_fan:
-                layer.add(y - 20.5 * s, self._draw_fan_mount, screen_x, screen_y - 10 * s, angle)
+                layer.add(y - 20.5 * s, self._draw_raised_fan_mount, screen_x, face_y, angle, camera)
             else:
-                if self._atlas is None:
-                    self._atlas = pico2d.load_image(str(LANTERN_ATLAS_PATH))
-                layer.add(y - 20.5 * s, self._draw_mount, screen_x, screen_y - 10 * s)
+                layer.add(y - 20.5 * s, self._draw_raised_mount, screen_x, face_y, camera)
 
     def _draw_raised_mount(self, x: float, y: float, view: PerspectiveView) -> None:
         s = self._scale
@@ -137,22 +120,3 @@ class WallLanterns:
                                           VentFan.HUB_HEIGHT * s * LabDepthRoom.Z_SCALE)
         self._glow.opacify(0.28)
         self._glow.draw(glow_x, glow_y, 22 * s, 21 * s)
-
-    def _draw_mount(self, x: float, y: float) -> None:
-        s = self._scale
-        self._glow.opacify(0.26)
-        self._glow.draw(x, y - 2 * s, 40 * s, 31 * s)
-        height = self._height * s
-        width = height * self._region[2] / self._region[3]
-        self._atlas.clip_draw(*self._region, x, y, width, height)
-        self._glow.opacify(0.18)
-        self._glow.draw(x, y - s, width * 0.9, height * 0.72)
-
-    def _draw_fan_mount(self, x: float, y: float, angle: float) -> None:
-        s = self._scale
-        self._glow.opacify(0.26)
-        self._glow.draw(x, y - 4 * s, 45 * s, 36 * s)
-        self._fan.draw_housing(x, y, s)
-        self._glow.opacify(0.37)
-        self._glow.draw(x, y, 22 * s, 22 * s)
-        self._fan.draw_blades(x, y, s, angle)

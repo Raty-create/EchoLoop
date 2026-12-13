@@ -852,8 +852,7 @@ class GameFlowTests(unittest.TestCase):
         outer_wall = (21, 19)
         x, y = tile_map.position_for_tile(outer_wall)
         advance(16, move_to(x, y + 28))
-        self.assertLess(depth.opacity_at(*outer_wall, True), 1.0)
-        self.assertIsNone(depth.opacity_at(*outer_wall, False))
+        self.assertLess(depth.opacity_at(*outer_wall), 1.0)
         self.assertTrue(main.intersects_solid(tile_map.bounds_for_tile(outer_wall)))
 
     def test_all_exits_have_a_wall_backing_and_reset_the_light(self) -> None:
@@ -944,7 +943,7 @@ class GameFlowTests(unittest.TestCase):
         stage.clone.move_to(switch[0], switch[1] - stage.clone.SPRITE_FOOT_OFFSET)
         layer = WorldLayer()
         with patch.object(m, "draw"), patch.object(stage.trap, "draw"):
-            stage.draw(main.camera, layer)
+            stage.draw(PerspectiveView(main.camera, 128, 108), layer)
         self.assertEqual(layer.actors, [])
         self._key(pico2d.SDLK_r)
         self.assertFalse(main.stage.vision.is_explored(*switch))

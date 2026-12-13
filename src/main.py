@@ -61,8 +61,7 @@ FOOTSTEP_SOUND_PATH = WARNING_SOUND_PATH.with_name("footstep.wav")
 footstep_sound: pico2d.Wav | None = None
 # Chunk volume (0-128) on top of the effects volume; steps stay in the background.
 FOOTSTEP_VOLUME = 48
-stage_map = TileMap.from_file(STAGES_PATH / "test_map.txt", TILE_SIZE, TileMap.LAB_TILESET_PATH)
-stage_map.environment_tint = STAGES[1][2]
+stage_map = TileMap.from_file(STAGES_PATH / "test_map.txt", TILE_SIZE)
 stage_map.wall_landmarks = WALL_LANDMARKS[1]
 stage_map.zone_style = 0
 stage_lighting = StageLighting(1, stage_map)
@@ -121,8 +120,7 @@ def load_stage(number: int) -> None:
     global player, stage, stage_map, stage_lighting, stage_number, title_screen, fade_remaining, fade_target
     global fade_duration, exit_seen
     stage_type, map_name, tint = STAGES[number]
-    stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE, TileMap.LAB_TILESET_PATH)
-    stage_map.environment_tint = tint
+    stage_map = TileMap.from_file(STAGES_PATH / map_name, TILE_SIZE)
     stage_map.wall_landmarks = WALL_LANDMARKS[number]
     stage_map.zone_style = number - 1
     stage_lighting = StageLighting(number, stage_map)

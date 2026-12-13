@@ -7,13 +7,12 @@ from math import cos, pi, sin
 import pico2d
 import pico2d.pico2d as sdl
 
-from lab_art import LAB_OBJECTS_PATH, OBJECT_REGIONS
+from lab_art import KEY_REGION, LAB_OBJECTS_PATH
 from light_texture import soft_glow_texture
 from perspective import PerspectiveView
 
 SHADOW_PATH = LAB_OBJECTS_PATH.with_name("character_shadow.png")
 SHADOW_CROP = (654, 259, 863, 208)
-KEY_REGION = OBJECT_REGIONS[4]
 HUD_ICON_REGION = KEY_REGION
 
 
@@ -21,9 +20,7 @@ class KeyArt:
     """Draw a pickup key standing up off the floor, like the actors around it.
 
     The key floats at a small height, bobs gently and slowly turns about its
-    vertical axis. Its shadow stays on the floor and tightens as the key rises,
-    so the gap reads as depth in both the flat 2.5D view and the perspective
-    projection.
+    vertical axis. Its shadow stays on the floor and tightens as the key rises.
     """
 
     WIDTH = 32
@@ -62,8 +59,7 @@ class KeyArt:
         self._halo = soft_glow_texture(2)
 
     def draw(
-        self, x: float, y: float, elapsed: float, phase: float = 0.0,
-        view: PerspectiveView | None = None,
+        self, x: float, y: float, elapsed: float, phase: float, view: PerspectiveView,
     ) -> None:
         """Draw the key whose floor contact point is the tile center ``(x, y)``."""
         if self._atlas is None:
@@ -83,14 +79,8 @@ class KeyArt:
         width = self.WIDTH * scale * turn
         center_y = y + height * scale
         halo = self.HALO_SIZE * scale
-        if view is not None:
-            ground = (x, y)
-            view.draw_billboard(self._halo, (0, 0, 32, 32), ground, (x, center_y, halo, halo),
-                                tint=self.HALO_COLOR)
-            view.draw_billboard(self._atlas, KEY_REGION, ground, (x, center_y, width, key_height),
-                                flip_horizontal=flipped)
-            return
-        sdl.SDL_SetTextureColorMod(self._halo.texture, *self.HALO_COLOR)
-        self._halo.draw(x, center_y, halo, halo)
-        self._atlas.clip_composite_draw(*KEY_REGION, 0, "h" if flipped else "", x, center_y,
-                                        width, key_height)
+        ground = (x, y)
+        view.draw_billboard(self._halo, (0, 0, 32, 32), ground, (x, center_y, halo, halo),
+                            tint=self.HALO_COLOR)
+        view.draw_billboard(self._atlas, KEY_REGION, ground, (x, center_y, width, key_height),
+                            flip_horizontal=flipped)

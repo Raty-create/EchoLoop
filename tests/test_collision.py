@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
 import pico2d
 
+from camera import Camera
 from entities.player import Player, PlayerDirection, PlayerState
 from stages.tile_map import TileMap
 
@@ -22,21 +23,6 @@ class CollisionTests(unittest.TestCase):
     def test_map_has_wall_and_floor_queries(self) -> None:
         self.assertEqual((self.stage.width, self.stage.height), (32, 24))
         self.assertEqual(self.stage.player_start_position(), (380.0, 480.0))
-        self.assertEqual(self.stage.TILESET_PATH.name, "stage1_tileset.png")
-        self.assertEqual(self.stage.STAGE2_TILESET_PATH.name, "stage2_tileset.png")
-        self.assertEqual(self.stage.OBJECT_TILESET_PATH.name, "lab_bunker_objects.png")
-        self.assertEqual(self.stage.TILESET_COLUMNS, 6)
-        self.assertEqual(self.stage.KEY_FRAMES, (4, 5, 6))
-        self.assertEqual(self.stage.SWITCH_OFF, 7)
-        self.assertEqual(self.stage.SWITCH_ON, 8)
-        self.assertEqual(self.stage.DOOR_CLOSED_HORIZONTAL, 0)
-        self.assertEqual(self.stage.DOOR_OPEN_HORIZONTAL, 1)
-        self.assertEqual(self.stage.DOOR_CLOSED_VERTICAL, 2)
-        self.assertEqual(self.stage.DOOR_OPEN_VERTICAL, 3)
-        self.assertEqual(self.stage.EXIT_OFF, 9)
-        self.assertEqual(self.stage.EXIT_ON, 10)
-        self.assertEqual(self.stage.WALL_TOP, 4)
-        self.assertEqual(self.stage.WALL_TOP_FRONT, 5)
         self.assertTrue(self.stage.is_wall_at(0, 0))
         self.assertFalse(self.stage.is_wall_at(1, 1))
         self.assertTrue(self.stage.is_solid_at(-1, 260))
@@ -46,101 +32,6 @@ class CollisionTests(unittest.TestCase):
         for column in (2, 3, 4):
             self.assertTrue(stage.intersects_solid(stage.bounds_for_tile((column, 1)), door_open=True))
         self.assertFalse(stage.intersects_solid(stage.bounds_for_tile((5, 1)), door_open=True))
-
-    def test_tileset_selects_state_and_surface_tiles(self) -> None:
-        floor_index = self.stage._tile_index(1, 3, self.stage.FLOOR, False, False, False, False)
-        shadow_index = self.stage._tile_index(1, 1, self.stage.FLOOR, False, False, False, False)
-        top_wall_index = self.stage._tile_index(
-            1, 0, self.stage.WALL, False, False, False, False
-        )
-        side_wall_index = self.stage._tile_index(
-            0, 1, self.stage.WALL, False, False, False, False
-        )
-        bottom_left_corner_index = self.stage._tile_index(
-            0, self.stage.height - 1, self.stage.WALL, False, False, False, False
-        )
-        bottom_right_corner_index = self.stage._tile_index(
-            self.stage.width - 1,
-            self.stage.height - 1,
-            self.stage.WALL,
-            False,
-            False,
-            False,
-            False,
-        )
-        self.assertIn(floor_index, self.stage.FLOOR_TILES)
-        self.assertEqual(shadow_index, self.stage.FLOOR_SHADOW)
-        self.assertEqual(top_wall_index, self.stage.WALL_TOP_FRONT)
-        self.assertEqual(side_wall_index, self.stage.WALL_TOP)
-        self.assertEqual(bottom_left_corner_index, self.stage.WALL_TOP)
-        self.assertEqual(bottom_right_corner_index, self.stage.WALL_TOP)
-        self.assertEqual(
-            self.stage._tile_index(7, 4, self.stage.WALL, False, False, False, False),
-            self.stage.WALL_TOP,
-        )
-        self.assertEqual(
-            self.stage._tile_index(13, 4, self.stage.WALL, False, False, False, False),
-            self.stage.WALL_TOP,
-        )
-        self.assertEqual(
-            self.stage._tile_index(8, 4, self.stage.WALL, False, False, False, False),
-            self.stage.WALL_TOP_FRONT,
-        )
-        self.assertEqual(
-            self.stage._tile_index(7, 5, self.stage.WALL, False, False, False, False),
-            self.stage.WALL_TOP,
-        )
-        self.assertEqual(
-            self.stage._tile_index(7, 8, self.stage.WALL, False, False, False, False),
-            self.stage.WALL_TOP_FRONT,
-        )
-        self.assertEqual(
-            self.stage._tile_index(11, 12, self.stage.SWITCH, False, False, False, True),
-            self.stage.SWITCH_ON,
-        )
-        self.assertEqual(
-            self.stage._tile_index(25, 12, self.stage.EXIT, False, True, False, False),
-            self.stage.EXIT_ON,
-        )
-        self.assertEqual(
-            self.stage._tile_index(8, 4, self.stage.DOOR, False, False, False, False),
-            self.stage.DOOR_CLOSED_HORIZONTAL,
-        )
-        self.assertEqual(
-            self.stage._tile_index(8, 4, self.stage.DOOR, False, False, True, False),
-            self.stage.DOOR_OPEN_HORIZONTAL,
-        )
-
-    def test_key_animation_cycles_through_three_object_frames(self) -> None:
-        initial_frame = self.stage._tile_index(
-            4, 12, self.stage.KEY, False, False, False, False
-        )
-
-        self.stage.update(self.stage.KEY_ANIMATION_INTERVAL)
-        second_frame = self.stage._tile_index(
-            4, 12, self.stage.KEY, False, False, False, False
-        )
-        self.stage.update(self.stage.KEY_ANIMATION_INTERVAL)
-        third_frame = self.stage._tile_index(
-            4, 12, self.stage.KEY, False, False, False, False
-        )
-        self.stage.update(self.stage.KEY_ANIMATION_INTERVAL)
-        cycled_frame = self.stage._tile_index(
-            4, 12, self.stage.KEY, False, False, False, False
-        )
-
-        self.assertEqual(
-            (initial_frame, second_frame, third_frame, cycled_frame),
-            self.stage.KEY_FRAMES + (self.stage.KEY_FRAMES[0],),
-        )
-
-    def test_collected_key_uses_floor_without_object_overlay(self) -> None:
-        self.assertTrue(self.stage._uses_object_tile(self.stage.KEY, False, False))
-        self.assertFalse(self.stage._uses_object_tile(self.stage.KEY, False, True))
-        self.assertIn(
-            self.stage._tile_index(4, 12, self.stage.KEY, True, False, False, False),
-            self.stage.FLOOR_TILES,
-        )
 
     def test_player_cannot_enter_wall(self) -> None:
         player = Player(220, 420, 800, 600, self.stage.intersects_solid)
@@ -157,7 +48,7 @@ class CollisionTests(unittest.TestCase):
         player = Player(200, 300, 800, 600)
 
         self.assertEqual(player.collision_bounds, (186, 214, 268, 284))
-        self.assertEqual(player._screen_ground(None), (200, 276))
+        self.assertEqual(player._screen_ground(Camera(800, 600, 800, 600)), (200, 276))
 
     def test_player_can_move_on_floor(self) -> None:
         with patch.object(self.stage, "intersects_solid", wraps=self.stage.intersects_solid) as check:
@@ -360,7 +251,7 @@ class CollisionTests(unittest.TestCase):
     def test_multiple_frames_align_their_anchors_to_one_ground_pixel(self) -> None:
         player = Player(100.4, 200.4, 800, 600)
         player.direction = PlayerDirection.RIGHT
-        ground = player._screen_ground(None)
+        ground = player._screen_ground(Camera(800, 600, 800, 600))
         self.assertEqual(ground, (100, 176))
 
         for state, frame in (

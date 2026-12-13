@@ -16,7 +16,7 @@ from systems.input_recorder import InputFrame, Recording
 class Stage3Tests(unittest.TestCase):
     def setUp(self) -> None:
         map_path = Path(__file__).parent / "fixtures" / "stage3_map.txt"
-        tile_map = TileMap.from_file(map_path, 40, Stage3.TILESET_PATH)
+        tile_map = TileMap.from_file(map_path, 40)
         self.stage = Stage3(tile_map)
         self.start = tile_map.player_start_position()
         self.player = Player(

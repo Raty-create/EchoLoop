@@ -2,25 +2,11 @@
 
 ## 구역별 벽 랜턴
 
-내장 ImageGen으로 [벽 랜턴 아틀라스](../assets/lab_wall_lanterns.png)를 만들었습니다. 실험동의 법랑 벽등, 기록 보관소의 황동 랜턴, 냉각실의 청록 방수등, 공방의 보호망 작업등, 물류 구역의 복숭아빛 격자등, 코어실의 연보라 차폐등을 사용합니다. 노출된 벽 앞면에 달고 빛은 등 주변과 그 아래 바닥에 따로 그립니다.
+벽 랜턴은 노출된 벽면에 입체 모델로 그립니다. 구역마다 랜턴의 높이와 색이 달라지며 등 주변과 아래쪽 바닥을 밝힙니다.
 
 랜턴과 열린 출구는 위치와 높이를 가진 광원입니다. 벽과 고정 설비의 바닥 그림자는 광원별로 한 번 계산해 저장합니다. 플레이어, 분신, 스위치 문은 광원 범위에 들어왔을 때만 움직이는 그림자에 반영합니다. 캐릭터는 머리·몸통·다리의 외곽선을 바닥에 투영하고 걸음 주기에 맞춰 발의 위치를 바꿉니다. 발밑에는 약한 접촉 그림자를 그립니다. 광원의 다섯 지점에서 투영하면 발 가까이에서는 윤곽이 모이고, 멀리 떨어진 그림자 끝에서는 퍼집니다.
 
-냉각실의 두 환기팬은 화면에 그리는 날개와 투영하는 그림자에 같은 각도를 사용합니다. [환기팬 금속 프레임](../assets/lab_vent_fan.png)은 내장 ImageGen으로 만들었습니다.
-
-<details>
-<summary>환기팬 프레임 생성 프롬프트</summary>
-
-> Use case: stylized-concept. One original compact industrial ventilation fan housing sprite for EchoLoop, a low-top-down pixel-art time lab. Genuine transparent RGBA with generous empty outer margins. North-up orthographic, front-facing with a tiny visible top lip, roughly square, housing only. Squared dark graphite and blue-petrol steel flange with four large restrained corner fasteners, a round wide shallow recessed circular fan chamber covering most of the center with concentric worn steel rings. The central chamber should be completely empty and smoothly dark charcoal, so separately animated blades can be composited inside it. No blade, grille, safety cross, turbine, motor axle, text, letters, labels, glow, floor or shadows outside the silhouette. Moody and hand-shaped industrial pixel clusters, legible at 27 by 27 game pixels, matches an underground coolant plant or turbine room.
-
-</details>
-
-<details>
-<summary>벽 랜턴 생성 프롬프트</summary>
-
-> Use case: stylized-concept. Six original small WALL-MOUNTED LANTERN sprites for EchoLoop, a moody low-top-down 2D pixel-art underground time laboratory. A full-width landscape 3:2 component atlas consisting of exactly 3 columns by 2 rows of equal square cells. One complete sconce centered in each cell with 12 percent genuinely transparent RGBA gutter; no art beyond the six isolated props. Orthographic SOUTH facing front elevations, all upright, a very slight visible top mounting bevel, no perspective rotation. Readable coherent chunky pixel shapes at a target of 13–24 game pixels. Each light has a visible lit glass lens INSIDE its fixture, softly saturated and pale, with no glow outside the hardware silhouette. Top left: clinical pale sage and ivory enamel oblong wall light, frosted champagne-white lens. Top middle: dark aubergine archive antique brass rectangular lantern with honey amber lens and two rails. Top right: deep teal steel submarine-style watertight octagonal fixture with an aqua porthole and steel bars. Bottom left: olive steel workshop caged work light, muted honey-yellow glass with dark crossed protective grid, squat profile. Bottom middle: freight bulkhead wall light in worn russet and gray housing with ribbed warm peach lens and side hooks. Bottom right: graphite-blue ceramic reactor wall luminaire, compact rounded violet aperture flanked by cold indigo side fins, pale lilac center. Small purposeful utilitarian designs consistent with retro-industrial lab. No text, logo, wire trailing outside, background, ground, shadow, or unconnected highlights. Render crisp steel construction, strong silhouettes, restrained luminance.
-
-</details>
+냉각실의 환기팬은 벽에 고정된 입체 프레임에 들어갑니다. 화면에 그리는 날개와 투영하는 그림자가 같은 각도로 회전합니다.
 
 ## 벽에 매립된 클리어 출구
 
@@ -48,7 +34,7 @@
 
 맵의 `O`는 구역 대표 설비, `o`는 보조 설비, `~`는 냉각수 또는 에너지 수로입니다. 세 타일은 AABB 통과 판정에 포함됩니다. 바닥은 세 타일 크기로 반복하며 물결과 설비 동작은 월드 좌표에 고정됩니다.
 
-내장 ImageGen으로 [구역별 바닥](../assets/lab_zone_floors.png)과 [대표 설비](../assets/lab_zone_equipment.png)를 생성했습니다. 공간에 따라 조명과 배경 사물의 움직임을 다르게 구성하는 데 Graytail의 개발 일지를 참고했습니다. [Concode 개발 일지](https://steamcommunity.com/app/2888960/announcements/)
+내장 ImageGen으로 [구역별 바닥](../assets/lab_zone_floors.png)을 생성했습니다. 대표 설비와 보조 설비는 구역별 색과 움직임을 적용한 입체 모델을 사용합니다. 공간에 따라 조명과 배경 사물의 움직임을 다르게 구성하는 데 Graytail의 개발 일지를 참고했습니다. [Concode 개발 일지](https://steamcommunity.com/app/2888960/announcements/)
 
 ### 실험동 바닥과 구역별 벽
 
@@ -66,11 +52,9 @@
 </details>
 
 <details>
-<summary>구역별 바닥과 설비 생성 프롬프트</summary>
+<summary>구역별 바닥 생성 프롬프트</summary>
 
 > Use case: stylized-concept. Production atlas of six ORIGINAL floor textures for EchoLoop, a low top-down pixel-art time research bunker. Exactly 3 columns by 2 rows of six square cells in a 3:2 full-bleed canvas, exactly equal width and height, edges aligned; no crop, gutters, labels, separating bars, or margins. Every cell is a DIFFERENT material repeated seamlessly with itself on all four edges. Orthographic from directly above, strict unrotated ground only, shapes at 40px tile scale, sparse coherent pixel clusters, quiet fine details and deliberate outlines. Make the six materials distinct in pattern and palette while keeping character and gold keys readable. TOP left: warm sand-gray terrazzo with large off-white inset rectangular circulation pavers and wear along seams, reception. TOP middle: aubergine charcoal smooth anti-static raised floor, recurring muted plum square panel grid and subtle copper corner pins, archives. TOP right: blue-petrol wet sealed metal slabs with a dark transverse ribbed drainage groove, irregular subtle wet patches, coolant plant. BOTTOM left: warm desaturated olive and ochre cast steel service plates, clearly broad embossed ribs and worn edges, workshop. BOTTOM middle: burnt umber clay-brown concrete divided by long pale warm gray aggregate strips, chipped slab edges, freight. BOTTOM right: deep blue-violet ceramic panels with restrained periodic midnight-purple inlaid circuits and a hairline dusty indigo seam, reactor. Low to medium contrast within each tile, distinct pattern size, broad atmosphere, original premium pixel-art RPG production craft. NO large objects, direction arrows, diagonal diamonds, text, glow, windows or scenery. Opaque RGB.
-
-> Use case: stylized-concept. ORIGINAL isolated prop atlas for EchoLoop, moody low top-down orthographic 2.5D pixel art in an underground time laboratory. Canvas exactly 3 columns × 2 rows of six equal square cells, 3:2 aspect ratio, genuine transparent RGBA. One complete prop per cell with at least 8% transparent gutter, no duplicated props or silhouettes crossing cells. Axes straight on with front and top visible, architecture-friendly, no dramatic perspective. Designed for 45 to 100 pixel high in-game sprites, intentional chunky pixel clusters, industrial wear and restrained metal details, dark outlines and strong silhouettes. TOP LEFT: cream enamel angled reception terminal with an amber CRT, long two-tier console and reddish upholstered back, bronze base. TOP MIDDLE: purple graphite archive cabinet with a bank of recessed tape spools, magenta status rows and dark slate drawers, upright. TOP RIGHT: blue-green upright coolant tank with transparent circular glass front, aqua liquid and pipes, squat radiator bolted to one side; tank is one object. BOTTOM LEFT: heavy olive/ochre hydraulic workbench with visible hydraulic arm and brass flywheel, wide, no loose props. BOTTOM MIDDLE: orange-brown freight pallet with one strapped group of yellow and charcoal industrial crates, top panels and worn lower skids. BOTTOM RIGHT: tall midnight-blue reactor column with three purple-blue energy windows, pale steel frame and broad dark pedestal. Same slightly from northwest lighting. No background, floor surfaces, glow outside silhouettes, text, letters, numbers, markers, or shadows outside props.
 
 </details>
 
@@ -89,24 +73,13 @@
 
 스테이지 1~6의 벽은 상판과 남쪽 전면을 나누어 그립니다. 벽과 설비, 플레이어, 분신은 각각 바닥에 닿는 위치에 따라 겹칩니다. 정적 벽의 그림자는 타일맵을 바탕으로 생성합니다.
 
-내장 ImageGen으로 [벽 아틀라스](../assets/lab_depth_tiles.png), [시간 연구소 설비](../assets/lab_depth_equipment.png), [저대비 바닥과 통로 표시](../assets/lab_depth_floor.png)를 생성했습니다. 통로 표시는 타일맵에서 문과 이동 벽의 방향을 읽어 자동으로 그립니다. Graytail의 2.5D 원근과 조명은 시각적 방향을 잡는 데 참고했습니다. [Graytail Steam](https://store.steampowered.com/app/2888960/Graytail/) · [Concode 개발 일지](https://steamcommunity.com/app/2888960/announcements/)
-
-<details>
-<summary>벽, 바닥, 설비 생성 프롬프트</summary>
-
-> Use case: stylized-concept. Production texture atlas for EchoLoop, an original low-top-down 2D pixel-art game about a brutalist underground time research station. EXACT layout: 3 columns by 2 rows of identical square cells, wide 3:2 aspect ratio, six cells fill the full canvas shore to shore without gutters, no grid outlines, labels, or borders. Top row three seamless square floor tiles: fine-grained worn dark slate teal terrazzo, same material with sparse ochre scratches, same material with a small recessed steel drainage strip. Same teal floor colors along all four edges across all three tiles. Bottom row from left: same teal floor, subtly shaded just at the north edge; a continuous wall upper cap of mineral blue-gray board-formed concrete with occasional irregular embedded steel, north-west lighting on wear and cracks, full-bleed; an uninterrupted SOUTH-FACING deep vertical wall facade with pale worn cap line, blue charcoal ribbed steel/concrete face, subtle warm oxidation, crisp cut horizontal edges, full-bleed. The facade is a wall texture, not a standalone block; it repeats horizontally. Ink-blue shadows, slate and pale cement, sparse warm ochre inlays. Polished authored pixel clusters, strong dark/light plane separation while avoiding noisy microtexturing. Legible and distinct at 40px per tile. Strict straight-on orthographic low top-down axis aligned textures with no diagonal isometric edges. No text, lettering, scenery, characters, margins, light bloom, or transparency.
-
-> Use case: stylized-concept. Production sprite atlas for EchoLoop, an original low top-down time-research facility. Exact 3 columns by 2 rows of equal square cells, one fully isolated prop per cell centered, generous transparent gutters, genuine transparent alpha background. Fixed north-up orthographic low-top-down 2.5D camera, tops visible and south-facing vertical sides clearly visible; no diagonal isometric diamonds, each prop casts no separate drop shadow, same north-west light. Original atmospheric, tightly authored 32-bit pixel art with legible silhouettes at 40–70 px. Worn deep navy steel, bone white enamel, tarnished copper, amber and dim cyan instruments. TOP ROW: one upright rack of stacked old oscilloscopes with amber glass; one compact ivory-and-copper transformer with ribbed housing and bent conduits; one upright graphite temporal diagnostic column with thin cyan glass. BOTTOM ROW: a shallow squat coolant manifold with pale ceramic pipes; two bundled copper cable coils and a service case; a small industrial rolling cabinet with slate panels and a warm indicator. Small intentional chunky pixel clusters, clear highlights, strong form and material separation. No dividers, floor tiles, scenes, logos, writing, other props, or text.
-
-> Use case: stylized-concept. Original production FLOOR TEXTURES for EchoLoop, a sober low top-down time-research facility in a concrete bunker. Exact 3:2 canvas with 3 columns by 2 rows of equal square cells, full bleed with no lines dividing the six cells. Only flat ground orthographic, no objects with height. Render as a deliberately restrained 40x40 pixel texture enlarged with nearest-neighbor per cell, not HD detail. Keep at least 85 percent of each tile almost smooth and low contrast: broad cloudy patches of dark blue gray/iron teal terrazzo, few coherent worn clusters and faint warm flecks; use about 5 close shades, no grain, no stippling, no salt-and-pepper pixels, no visual noise. Match all four boundary colors tile to tile. First three top row cells are mutually seamless: same material plain slab, same material with a short subtle irregular hairline joining two broad paint stains, same material with one SMALL flush drain inset centered (dark grate occupying no more than a quarter of tile width). Bottom row left repeats plain slab with a shallow dark navy shadow from top edge fading into SAME floor. Bottom row middle is the same floor with a slightly worn pair of narrow, broken ochre painted lane stripes along the center, horizontal across it, muted and desaturated. Bottom row right is that same floor with equivalent vertical lane stripes. Crisp 16-bit shape clusters at actual 40px tile scale. No giant marks, no borders, bevels, words, lettering, emblems, furniture or perspective. Standard opaque RGB.
-
-</details>
+벽 상판과 앞면의 재질은 구역별 벽 아틀라스를 사용합니다. 통로 표시는 타일맵에서 문과 이동 벽의 방향을 읽어 자동으로 그립니다. Graytail의 2.5D 원근과 조명은 시각적 방향을 잡는 데 참고했습니다. [Graytail Steam](https://store.steampowered.com/app/2888960/Graytail/) · [Concode 개발 일지](https://steamcommunity.com/app/2888960/announcements/)
 
 ## 지하 연구소 개편
 
 Graytail의 원근과 조명에서 공간감을 만드는 방식을 살펴봤습니다. EchoLoop는 2D 맵에 월드 좌표 기준 조명을 합성하고, 각 구역의 벽에 관측 장비·배전반·시간 동기화 코일을 배치합니다. [Graytail Steam](https://store.steampowered.com/app/2888960/Graytail/) · [Concode 개발 업데이트](https://steamcommunity.com/app/2888960/allnews/)
 
-퍼즐 오브젝트와 벽 장비는 현재 게임에서 불러오는 아틀라스에 담겨 있습니다. [퍼즐 오브젝트](../assets/lab_bunker_objects.png) · [벽 장비](../assets/lab_depth_equipment.png)
+열쇠와 발판은 같은 아틀라스를 사용합니다. 벽 장비는 걸린 위치에 맞춰 입체로 그립니다. [퍼즐 오브젝트](../assets/lab_bunker_objects.png)
 
 <details>
 <summary>지하 연구소 생성 프롬프트</summary>
@@ -114,13 +87,3 @@ Graytail의 원근과 조명에서 공간감을 만드는 방식을 살펴봤습
 > Use case: stylized-concept. Original tightly art-directed EchoLoop game sprite atlas for a subterranean time research bunker. Transparent RGBA, exact four-column by three-row equal square grid; one isolated centered prop per cell, wide transparent gutters, no dividers. Low top-down orthographic with visible south-facing relief, richly hand-rendered HD pixel art, worn olive-gray concrete housings and graphite enamel, brass and oxidized copper trim, a small crisp screen or practical indicator where relevant. Legible at 40px. Row 1: numbered by position only, horizontal closed amber-striped blast gate; exact matching horizontal open gate with only side jambs and lintel and a transparent opening; vertical closed north-south brass-ribbed armored gate; matching vertical open gate with end jambs and transparent passage. Row 2: three nearly identical horizontal golden ward keys for a gentle float animation; a compact unlit bronze pressure plate. Row 3: same pressed pressure plate with a clear turquoise light; closed circular vault hatch on a graphite square base; same exit hatch with a clear luminous mint core; a compact square trench of four steel spikes with restrained copper-red edges. Strong state silhouettes, subtly weathered industrial surfaces, no extra prop, no writing, no scene or floor, true transparent background.
 
 </details>
-
-## 초기 벽 설비
-
-내장 ImageGen으로 [벽 설비 아틀라스](../assets/lab_fixtures.png)의 제어 패널, 배관, 서비스 그릴을 만들었습니다.
-
-환경의 명암과 상호작용 요소의 색 대비를 조사했습니다. [Hyper Light Drifter](https://store.steampowered.com/app/257850/Hyper_Light_Drifter/) · [CrossCode](https://www.radicalfishgames.com/presskit/sheet.php?p=crosscode) · [UNSIGHTED](https://store.steampowered.com/app/1062110/UNSIGHTED/)
-
-### 벽 설비 생성 프롬프트
-
-> Use case: stylized-concept. Generate a transparent game sprite atlas for EchoLoop's original graphite and muted violet time lab. Exactly three equally spaced square cells in one horizontal row, 3:1 canvas. One small WALL-INSET fixture centered inside each cell with wide transparent gutters: left a low rectangular violet industrial control panel with a tiny desaturated turquoise waveform screen; center a dark metal conduit panel carrying two muted copper stripes; right a recessed ventilation and service grille with three dim warm indicator pixels. Each distinct fixture is a flat projection viewed from directly above with a slight visible south bevel, made to fit inside a 40px square structural wall cap. Deliberate crisp coarse pixel-art clusters, subdued contrasts and lights, matching an indigo graphite industrial wall. No floor, no props outside the three fixtures, no label, text, border, lettering, characters, or background. Genuine transparent alpha.

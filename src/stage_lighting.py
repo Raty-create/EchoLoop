@@ -13,6 +13,7 @@ from camera import Camera
 from entities.player import PlayerState
 from exit_art import EXIT_COLORS, exit_light_strength
 from light_texture import make_light_texture, soft_glow_texture
+from perspective import PerspectiveView
 from point_light import Occluder, PointLight, ShadowCaster
 from shadow_shapes import ActorShadow
 from stages.tile_map import TileMap
@@ -77,7 +78,7 @@ class StageLighting:
         self._exit_light = PointLight(x, y + 6 * scale, scale, EXIT_COLORS[number - 1],
                                       static_casters, reach=96, strength=0.54)
 
-    def draw_point_lights(self, camera: Camera, layer: WorldLayer) -> None:
+    def draw_point_lights(self, camera: PerspectiveView, layer: WorldLayer) -> None:
         casters: list[ShadowCaster] = list(layer.gate_occluders)
         for actor in layer.actors:
             left, right, bottom, top = actor.collision_bounds

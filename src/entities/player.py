@@ -369,8 +369,8 @@ class Player:
         bottom = ground[1] - round(anchor[1] * height / source_height)
         return left + width / 2, bottom + height / 2, width, height
 
-    def _screen_ground(self, camera: Camera | None) -> tuple[int, int]:
-        x, y = camera.world_to_screen(self.x, self.y) if camera else (self.x, self.y)
+    def _screen_ground(self, camera: Camera) -> tuple[int, int]:
+        x, y = camera.world_to_screen(self.x, self.y)
         return round(x), round(y + self.SPRITE_FOOT_OFFSET)
 
     def _draw_ground_shadow(self, ground: tuple[int, int], visibility: float) -> None:
@@ -392,7 +392,7 @@ class Player:
         Player._sprite_sheet = None
 
     def draw(
-        self, camera: Camera | None = None, *, tint: Color = (255, 255, 255), alpha: int = 255,
+        self, camera: PerspectiveView, *, tint: Color = (255, 255, 255), alpha: int = 255,
         shadow_visibility: float = 1.0,
     ) -> None:
         """Draw the current state, direction, and animation frame."""
@@ -404,16 +404,4 @@ class Player:
         ground = self._screen_ground(camera)
         self._draw_ground_shadow(ground, shadow_visibility)
         destination = self._sprite_destination_rect(ground, source[2], source[3])
-        if isinstance(camera, PerspectiveView):
-            camera.draw_billboard(sheet, source, ground, destination, tint=tint, alpha=alpha)
-            return
-        modulated = tint != (255, 255, 255) or alpha != 255
-        if modulated:
-            sdl.SDL_SetTextureColorMod(sheet.texture, *tint)
-            sdl.SDL_SetTextureAlphaMod(sheet.texture, alpha)
-        try:
-            sheet.clip_composite_draw(*source, 0, "none", *destination)
-        finally:
-            if modulated:
-                sdl.SDL_SetTextureColorMod(sheet.texture, 255, 255, 255)
-                sdl.SDL_SetTextureAlphaMod(sheet.texture, 255)
+        camera.draw_billboard(sheet, source, ground, destination, tint=tint, alpha=alpha)

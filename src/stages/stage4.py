@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from camera import Camera
 from entities.clone import Clone, CloneState
 from entities.door_motion import DoorMotion
 from entities.player import Player
 from entities.sliding_wall import SlidingWall
 from entities.trap import Trap
+from perspective import PerspectiveView
 from stages.journals import JOURNALS
 from stages.stage1 import Stage1
 from stages.tile_map import TileMap
@@ -189,10 +189,9 @@ class Stage4(Stage1):
         self.failure_reason = reason
         self._failure_frames_remaining = self.FAILURE_DISPLAY_FRAMES
 
-    def _draw_map(self, camera: Camera | None, layer: WorldLayer | None) -> None:
+    def _draw_map(self, camera: PerspectiveView, layer: WorldLayer) -> None:
         self._draw_tiles(
             camera, layer,
-            door_open=self.door_open,
             door_fraction=self._door_motion.open_fraction,
             active_switches=self.active_switches,
             switch_marks=self._switch_marks,
@@ -206,7 +205,7 @@ class Stage4(Stage1):
         for trap in self.traps:
             trap.draw(camera)
 
-    def draw(self, camera: Camera | None = None, layer: WorldLayer | None = None) -> None:
+    def draw(self, camera: PerspectiveView, layer: WorldLayer) -> None:
         self._draw_map(camera, layer)
         for clone in self.clones:
             self._draw_echo(clone, camera, layer)

@@ -24,12 +24,10 @@ class HudTests(unittest.TestCase):
         cls.stage2_map = TileMap.from_file(
             Path(__file__).parent / "fixtures" / "stage2_map.txt",
             40,
-            TileMap.STAGE2_TILESET_PATH,
         )
         cls.stage3_map = TileMap.from_file(
             Path(__file__).parent / "fixtures" / "stage3_map.txt",
             40,
-            Stage3.TILESET_PATH,
         )
 
     def test_hud_no_longer_reserves_a_top_band(self) -> None:

@@ -50,8 +50,6 @@ class DoorArt:
     OPEN_LIGHT = (135, 241, 191)
     LEAF_LENGTH = DOOR_LEAF_LENGTH
     LEAF_HEIGHT = 39
-    # Shear the leaf projection slightly so edge-on poses still read.
-    VIEW_SHEAR = 0.23
 
     def __init__(self, tile_size: int) -> None:
         self._atlas = pico2d.load_image(str(self.ATLAS_PATH))
@@ -59,11 +57,10 @@ class DoorArt:
 
     def draw(
         self, x: float, y: float, world_y: float, *, horizontal: bool,
-        open_fraction: float, layer: WorldLayer | None, switch_mark: SwitchMark | None = None,
-        view: PerspectiveView | None = None,
+        open_fraction: float, layer: WorldLayer, view: PerspectiveView,
+        switch_mark: SwitchMark | None = None,
     ) -> None:
         s = self._scale
-        foreground = layer if layer is not None else WorldLayer()
         color = self.OPEN_LIGHT if open_fraction == 1.0 else self.CLOSED_LIGHT
         hinge_x, hinge_y, dx, dy = door_leaf_pose(x, y, s, horizontal, open_fraction)
         hinge_depth = world_y + hinge_y - y
@@ -77,40 +74,24 @@ class DoorArt:
         self._atlas.clip_composite_draw(
             *self.THRESHOLD, axis, "none", x, y, 40 * s, 6 * s,
         )
-        leaf = (hinge_x, hinge_y, dx, dy)
-        if view is not None:
-            leaf = (*leaf, view)
-        foreground.add(hinge_depth + min(0.0, dy), self._draw_leaf, *leaf)
-        if view is None:
-            foreground.add(hinge_depth - s, self._draw_jamb, hinge_x, hinge_y, color, switch_mark)
-            foreground.add(latch_depth - s, self._draw_strike, latch_x, latch_y)
-        else:
-            foreground.add(hinge_depth - s, self._draw_raised_post,
-                           hinge_x, hinge_y, view, 5, self.JAMB, color, switch_mark)
-            foreground.add(latch_depth - s, self._draw_raised_post,
-                           latch_x, latch_y, view, 3, self.STRIKE)
-        if layer is None:
-            foreground.draw()
+        layer.add(hinge_depth + min(0.0, dy), self._draw_leaf, hinge_x, hinge_y, dx, dy, view)
+        layer.add(hinge_depth - s, self._draw_raised_post,
+                  hinge_x, hinge_y, view, 5, self.JAMB, color, switch_mark)
+        layer.add(latch_depth - s, self._draw_raised_post, latch_x, latch_y, view, 3, self.STRIKE)
 
     def _draw_leaf(
-        self, x: float, y: float, dx: float, dy: float, view: PerspectiveView | None = None,
+        self, x: float, y: float, dx: float, dy: float, view: PerspectiveView,
     ) -> None:
         # Build a thick panel from a face, its metal top, and the exposed edge.
         half_thickness = 4.2 / self.LEAF_LENGTH
         nx, ny = -dy * half_thickness, dx * half_thickness
-        lift = 23 * self._scale
-        shear = self.VIEW_SHEAR
-        back_visible = dx - dy * shear < 0
-        if view is not None:
-            eye_x, eye_y = view.eye_on_plane
-            back_visible = (eye_x - x) * nx + (eye_y - y) * ny > 0
+        eye_x, eye_y = view.eye_on_plane
+        back_visible = (eye_x - x) * nx + (eye_y - y) * ny > 0
         if back_visible:
             nx, ny = -nx, -ny
 
         def project(px: float, py: float, top: bool = False) -> Point:
-            if view is not None:
-                return view.raised_point(x + px, y + py, self.LEAF_HEIGHT * self._scale if top else 0)
-            return x + px - py * shear, y + py + (lift if top else 0)
+            return view.raised_point(x + px, y + py, self.LEAF_HEIGHT * self._scale if top else 0)
 
         hinge_front = project(-nx, -ny)
         tip_front = project(dx - nx, dy - ny)
@@ -146,19 +127,6 @@ class DoorArt:
         )
         sdl.SDL_RenderGeometry(sdl.renderer, self._atlas.texture, vertices, 4, QUAD_INDICES, 6)
 
-    def _draw_jamb(self, x: float, y: float, color: Color, switch_mark: SwitchMark | None) -> None:
-        s = self._scale
-        self._atlas.clip_draw(*self.JAMB, x, y + 14 * s, 10 * s, 28 * s)
-        if switch_mark is None:
-            pico2d.draw_rectangle(
-                x - 2 * s, y + 21 * s, x + 2 * s, y + 23 * s, *color, filled=True,
-            )
-        else:
-            draw_switch_mark(x, y + 22 * s, s, switch_mark, color == self.OPEN_LIGHT)
-
-    def _draw_strike(self, x: float, y: float) -> None:
-        s = self._scale
-        self._atlas.clip_draw(*self.STRIKE, x, y + 12 * s, 6 * s, 24 * s)
 
     def _draw_raised_post(
         self, x: float, y: float, view: PerspectiveView, half: float,

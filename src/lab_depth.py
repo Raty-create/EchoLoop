@@ -11,7 +11,6 @@ from surface_geometry import Color, Point, draw_surface
 from systems.collision import AABB
 
 if TYPE_CHECKING:
-    from camera import Camera
     from entities.player import Player
     from stages.tile_map import TileMap
 
@@ -28,22 +27,19 @@ class PartitionFaces:
 
 def partition_faces(
     x: float, y: float, size: int, edges: tuple[bool, bool, bool],
-    view: PerspectiveView | None = None,
+    view: PerspectiveView,
 ) -> PartitionFaces:
     half = size / 2
     left, right, bottom, top = x - half, x + half, y - half, y + half
-    shift = round(size * LabDepthRoom.TOP_SHIFT)
     rise = round(size * LabDepthRoom.HEIGHT)
 
     def cap(px: float, py: float) -> Point:
-        if view is not None:
-            return view.raised_point(px, py, rise * LabDepthRoom.Z_SCALE)
-        return px + shift, py + rise
+        return view.raised_point(px, py, rise * LabDepthRoom.Z_SCALE)
 
     fl, fr = cap(left, bottom), cap(right, bottom)
     bl, br = cap(left, top), cap(right, top)
     front, west, east = edges
-    eye_x = view.viewport_width / 2 if view is not None else left
+    eye_x = view.viewport_width / 2
     side = None
     if west and eye_x <= left:
         side = ((left, top), (left, bottom), fl, bl)
@@ -82,7 +78,6 @@ class LabDepthRoom:
 
     WORKBENCH = (10, 6)
     HEIGHT = 0.76
-    TOP_SHIFT = 0.16
     Z_SCALE = 2.0
     MIN_OPACITY = 0.23
     FADE_PER_SECOND = 4.8
@@ -100,10 +95,8 @@ class LabDepthRoom:
         self._player: Player | None = None
         self._elapsed = 0.0
 
-    def opacity_at(self, column: int, row: int, whole_stage: bool) -> float | None:
-        if whole_stage or (self._entry_lab and 7 <= column <= 13 and 4 <= row <= 8):
-            return self.wall_opacity.get((column, row))
-        return None
+    def opacity_at(self, column: int, row: int) -> float:
+        return self.wall_opacity.get((column, row), 1.0)
 
     def has_workbench(self, column: int, row: int) -> bool:
         return self._entry_lab and (column, row) == self.WORKBENCH
@@ -112,17 +105,15 @@ class LabDepthRoom:
         self._player = player
         self._elapsed += delta_time
 
-    def prepare(self, camera: Camera | None) -> None:
+    def prepare(self, view: PerspectiveView) -> None:
         player = self._player
         if player is None or self._elapsed <= 0:
             return
-        perspective = camera if isinstance(camera, PerspectiveView) else None
         foot_y = player.y + player.SPRITE_FOOT_OFFSET
-        gx, gy = camera.world_to_screen(player.x, foot_y) if camera else (player.x, foot_y)
+        gx, gy = view.world_to_screen(player.x, foot_y)
         foot_x_on_plane, foot_y_on_plane = round(gx), round(gy)
-        scale = perspective.scale_on_plane(foot_y_on_plane) if perspective is not None else 1.0
-        x, y = (perspective.project_plane(foot_x_on_plane, foot_y_on_plane)
-                if perspective is not None else (foot_x_on_plane, foot_y_on_plane))
+        scale = view.scale_on_plane(foot_y_on_plane)
+        x, y = view.project_plane(foot_x_on_plane, foot_y_on_plane)
         size = player.RENDER_SIZE * scale
         # Ignore hands, effects and transparent sprite padding around the main body.
         body = (x - size * 0.25, x + size * 0.25, y + size * 0.08, y + size * 0.91)
@@ -132,15 +123,13 @@ class LabDepthRoom:
         for tile, (wall_x, wall_y, edges) in self._wall_positions.items():
             current = self.wall_opacity[tile]
             coverage = 0.0
-            if (self.opacity_at(*tile, perspective is not None) is not None
-                    and abs(wall_x - player.x) < 5 * self._size
+            if (abs(wall_x - player.x) < 5 * self._size
                     and wall_y - self._size / 2 < foot_y < wall_y + 3 * self._size):
-                px, py = camera.world_to_screen(wall_x, wall_y) if camera else (wall_x, wall_y)
-                faces = partition_faces(px, py, self._size, edges, perspective)
+                px, py = view.world_to_screen(wall_x, wall_y)
+                faces = partition_faces(px, py, self._size, edges, view)
                 for face in (faces.top, faces.front, faces.side):
                     if face is not None:
-                        polygon = (tuple(perspective.project_plane(*point) for point in face)
-                                   if perspective is not None else face)
+                        polygon = tuple(view.project_plane(*point) for point in face)
                         coverage += _overlap_area(polygon, body) / body_area
             fraction = (coverage - self.FADE_START_COVERAGE) / (
                 self.FULL_FADE_COVERAGE - self.FADE_START_COVERAGE
@@ -150,16 +139,14 @@ class LabDepthRoom:
 
 
 class LabModel:
-    def __init__(self, x: float, y: float, scale: float, view: PerspectiveView | None) -> None:
+    def __init__(self, x: float, y: float, scale: float, view: PerspectiveView) -> None:
         self.x, self.y, self.scale, self.view = x, y, scale, view
-        self._eye_x = (view.eye_on_plane[0] - x) / scale if view is not None else float("-inf")
+        self._eye_x = (view.eye_on_plane[0] - x) / scale
 
     def point(self, dx: float, dy: float, height: float) -> Point:
         scale = self.scale
-        if self.view is not None:
-            return self.view.raised_point(self.x + dx * scale, self.y + dy * scale,
-                                          height * scale * LabDepthRoom.Z_SCALE)
-        return self.x + (dx + height * 0.21) * scale, self.y + (dy + height) * scale
+        return self.view.raised_point(self.x + dx * scale, self.y + dy * scale,
+                                      height * scale * LabDepthRoom.Z_SCALE)
 
     def block(
         self,
@@ -217,7 +204,7 @@ class LabModel:
             draw_surface((upper[0], upper[i], upper[i + 1], upper[i + 2]), lid)
 
 
-def draw_workbench(x: float, y: float, scale: float, view: PerspectiveView | None = None) -> None:
+def draw_workbench(x: float, y: float, scale: float, view: PerspectiveView) -> None:
     """Build a steel lab bench with raised cabinetry and a terminal."""
     model = LabModel(x, y, scale, view)
     block, panel = model.block, model.panel
@@ -271,9 +258,6 @@ def draw_facility_prop(
             block(left, -9, left + 9, 8, 20, 23,
                   (101, 113, 107), (61, 73, 73), (80, 94, 88))
             panel(left + 1, left + 6, 20, 22, -9, (160, 171, 150))
-
-
-RAISED_LANDMARKS = range(6)
 
 
 def draw_mounted_equipment(
