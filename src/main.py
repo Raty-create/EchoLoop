@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from ctypes import byref, c_int
 from pathlib import Path
@@ -45,6 +46,8 @@ STAGE_FADE_IN_SECONDS = 0.40
 ENDING_FADE_SECONDS = 1.2
 ENDING = "ending"
 TITLE = "title"
+DEBUG_KEYS = frozenset((pico2d.SDLK_b, pico2d.SDLK_c, pico2d.SDLK_F3, pico2d.SDLK_q))
+DEBUG_KEYS_ENABLED = not getattr(sys, "frozen", False)
 
 STAGES_PATH = Path(__file__).parent / "stages"
 STAGES = {
@@ -285,6 +288,8 @@ def handle_events() -> bool:
                 effects.level = pause_menu.effects_level
             continue
         if event.type not in (pico2d.SDL_KEYDOWN, pico2d.SDL_KEYUP):
+            continue
+        if not DEBUG_KEYS_ENABLED and event.key in DEBUG_KEYS:
             continue
         key_down = event.type == pico2d.SDL_KEYDOWN
         if ending_screen is not None:

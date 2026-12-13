@@ -977,6 +977,25 @@ class GameFlowTests(unittest.TestCase):
             self.assertEqual(main.show_hitboxes, original)
             self.assertIs(main.stage, current_stage)
 
+    def test_release_ignores_debug_keys_and_keeps_stage_restart(self) -> None:
+        main.load_stage(2)
+        current_stage = main.stage
+        hitboxes = main.show_hitboxes
+        vision_enabled = current_stage.vision_enabled
+        with patch.object(main, "DEBUG_KEYS_ENABLED", False):
+            for key in (pico2d.SDLK_b, pico2d.SDLK_c, pico2d.SDLK_F3, pico2d.SDLK_q):
+                with self.subTest(key=key):
+                    self._key(key)
+                    self._key(key, pico2d.SDL_KEYUP)
+                    self.assertIsNone(main.fade_target)
+                    self.assertIs(main.stage, current_stage)
+                    self.assertEqual(main.show_hitboxes, hitboxes)
+                    self.assertEqual(main.stage.vision_enabled, vision_enabled)
+
+            self._key(pico2d.SDLK_r)
+            self.assertIsNot(main.stage, current_stage)
+            self.assertEqual(main.stage_number, 2)
+
     def test_q_toggles_vision_for_all_stages_and_preserves_debug_mode(self) -> None:
         self.addCleanup(lambda: setattr(main.stage, "vision_enabled", True))
         for number in range(1, 7):
