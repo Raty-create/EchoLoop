@@ -1,9 +1,15 @@
+import ctypes
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
+import pico2d.pico2d as sdl
+
+from camera import Camera
+from light_texture import draw_world_texture
 from player_vision import PlayerVision
 from stages.tile_map import TileMap
 
@@ -60,6 +66,56 @@ class PlayerVisionTests(unittest.TestCase):
         self.assertEqual(vision._pixels[edge_index], 255)
         alphas = [vision._pixels[edge_index - 4 * step] for step in range(1, 6)]
         self.assertEqual(alphas, [244, 174, 81, 11, 0])
+
+    def test_sight_and_memory_bands_with_the_same_opacity_both_fade(self) -> None:
+        vision = PlayerVision(TileMap(["#######", "#P.K.E#", "#######"], 40))
+        row = vision._height // 2
+        visible = (1 << 25) - 1
+        remembered = ((1 << 20) - 1) << 40
+        vision._visible = [visible] * vision._height
+        vision._seen = [visible | remembered] * vision._height
+        vision._update_shading()
+        vision._advance_fades(255)
+        pixels = (row * vision._width) * 4 + 3
+        self.assertEqual(vision._pixels[pixels + 24 * 4], 248)
+        self.assertEqual(vision._pixels[pixels + 59 * 4], 248)
+        self.assertEqual(vision._pixels[pixels + 60 * 4], 255)
+
+    def test_upload_crops_changed_columns_and_rows_and_keeps_the_buffer_pitch(self) -> None:
+        vision = self.vision
+        vision._texture = Mock()
+        vision._fading = {(2, 0): 1 << 11, (4, 158): 1 << 17}
+        vision._advance_fades(255)
+        view = Camera(200, 120, vision._world_width, vision._world_height)
+        with (
+            patch.object(sdl, "renderer", None, create=True),
+            patch.object(sdl, "SDL_UpdateTexture", return_value=0) as upload,
+            patch("player_vision.draw_world_texture"),
+        ):
+            vision.draw(view)
+            vision.draw(view)
+        upload.assert_called_once()
+        _, rect_pointer, pixels, pitch = upload.call_args.args
+        rect = ctypes.cast(rect_pointer, ctypes.POINTER(sdl.SDL_Rect)).contents
+        self.assertEqual((rect.x, rect.y, rect.w, rect.h), (11, 2, 7, 3))
+        self.assertEqual(pitch, vision._width * 4)
+        self.assertEqual(pixels.value, ctypes.addressof(vision._buffer) + 2 * pitch + 11 * 4)
+
+    def test_draw_crops_to_the_camera_without_moving_the_world_texture(self) -> None:
+        view = Camera(200, 120, 1200, 900)
+        view.x, view.y = 400, 300
+        image = Mock(w=400, h=300)
+        with (
+            patch.object(sdl, "renderer", None, create=True),
+            patch.object(sdl, "canvas_height", 120, create=True),
+            patch.object(sdl, "SDL_RenderCopyF") as copy,
+        ):
+            draw_world_texture(image, view, 1200, 900)
+        copy.assert_called_once()
+        _, texture, source, dest = copy.call_args.args
+        self.assertIs(texture, image.texture)
+        self.assertEqual((source.x, source.y, source.w, source.h), (132, 159, 69, 42))
+        self.assertEqual((dest.x, dest.y, dest.w, dest.h), (-4, -3, 207, 126))
 
     def test_retracting_wall_reveals_passage_without_moving_the_player(self) -> None:
         tile_map = TileMap([

@@ -12,7 +12,7 @@ import pico2d.pico2d as sdl
 from camera import Camera
 from entities.player import PlayerState
 from exit_art import EXIT_COLORS, exit_light_strength
-from light_texture import make_light_texture, soft_glow_texture
+from light_texture import draw_world_texture, make_light_texture, soft_glow_texture
 from perspective import PerspectiveView
 from point_light import Occluder, PointLight, ShadowCaster
 from shadow_shapes import ActorShadow
@@ -95,20 +95,16 @@ class StageLighting:
         strength = exit_light_strength(elapsed) * (0.93 + 0.07 * math.sin(2.5 * elapsed))
         self._exit_light.draw(camera, moving, strength)
 
-    def _draw_world_texture(self, texture: pico2d.Image, camera: Camera) -> None:
-        width = self._map.width * self._map.tile_size
-        height = self._map.height * self._map.tile_size
-        x, y = camera.world_to_screen(width / 2, height / 2)
-        texture.draw(x, y, width, height)
-
     def draw(
         self, camera: Camera, *, collected_keys: set[tuple[int, int]],
         active_switches: Iterable[tuple[int, int]],
     ) -> None:
         if self._textures is None:
             self._textures = self._bake()
+        width = self._map.width * self._map.tile_size
+        height = self._map.height * self._map.tile_size
         for texture in self._textures:
-            self._draw_world_texture(texture, camera)
+            draw_world_texture(texture, camera, width, height)
         if self._signal is None:
             self._signal = soft_glow_texture()
         for tile in self._map.key_locations:

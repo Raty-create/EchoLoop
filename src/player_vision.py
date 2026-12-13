@@ -12,7 +12,7 @@ import pico2d
 import pico2d.pico2d as sdl
 
 from camera import Camera
-from light_texture import make_light_texture
+from light_texture import draw_world_texture, make_light_texture
 from point_light import Occluder, projected_shadow, rasterize_polygon
 from systems.collision import AABB
 
@@ -27,25 +27,29 @@ def _rasterize_convex(points: tuple[tuple[float, float], ...], rows: list[int], 
     collected edge by edge instead of testing every edge on every scanline.
     """
     height = len(rows)
-    left: dict[int, float] = {}
-    right: dict[int, float] = {}
+    rising: list[float | None] = [None] * height
+    falling: list[float | None] = [None] * height
+    start, stop = height, 0
     for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]):
         if y0 == y1:
             continue
         if y0 > y1:
             x0, x1, y0, y1 = x1, x0, y1, y0
+            crossings = falling
+        else:
+            crossings = rising
         slope = (x1 - x0) / (y1 - y0)
-        for row in range(max(0, math.ceil(y0 - 0.5)), min(height, math.ceil(y1 - 0.5))):
-            x = x0 + (row + 0.5 - y0) * slope
-            first = left.get(row)
-            if first is None:
-                left[row] = x
-            elif x < first:
-                left[row], right[row] = x, first
-            else:
-                right[row] = x
-    for row, x1 in right.items():
-        low, high = max(0, math.ceil(left[row] - 0.5)), min(width - 1, math.floor(x1 - 0.5))
+        first, last = max(0, math.ceil(y0 - 0.5)), min(height, math.ceil(y1 - 0.5))
+        start, stop = min(start, first), max(stop, last)
+        for row in range(first, last):
+            crossings[row] = x0 + (row + 0.5 - y0) * slope
+    for row in range(start, stop):
+        x0, x1 = rising[row], falling[row]
+        if x0 is None or x1 is None:
+            continue
+        if x0 > x1:
+            x0, x1 = x1, x0
+        low, high = max(0, math.ceil(x0 - 0.5)), min(width - 1, math.floor(x1 - 0.5))
         if low <= high:
             rows[row] |= ((1 << (high - low + 1)) - 1) << low
 
@@ -56,7 +60,6 @@ class PlayerVision:
     MEMORY_FEATHER = 8
     RANGE = 290
     MEMORY_ALPHA = 158
-    WALL_FACE_WIDTH = 24
     FADE_SECONDS = 0.23
     FOG_COLOR = (8, 14, 23)
 
@@ -64,18 +67,24 @@ class PlayerVision:
         self._map = tile_map
         self._world_width = tile_map.width * tile_map.tile_size
         self._world_height = tile_map.height * tile_map.tile_size
-        # Raised walls need their full footprint exposed so a
-        # billboard in front of the wall is not cut off by the floor mask.
-        self._wall_face_width = tile_map.tile_size if tile_map.zone_style is not None else self.WALL_FACE_WIDTH
         self._width = math.ceil(self._world_width / self.SAMPLE_SIZE)
         self._height = math.ceil(self._world_height / self.SAMPLE_SIZE)
         self._sx, self._sy = self._width / self._world_width, self._height / self._world_height
+        self._radius_x = math.floor(self.RANGE * self._sx)
+        self._radius_y = math.floor(self.RANGE * self._sy)
+        self._circle_spans = tuple(
+            math.floor(math.sqrt(max(0, self.RANGE ** 2 - (dy / self._sy) ** 2)) * self._sx)
+            for dy in range(-self._radius_y, self._radius_y + 1)
+        )
         doors = [tile_map.bounds_for_tile(tile) for tile in tile_map._find_tiles(tile_map.DOOR)]
         self._walls = self._wall_casters(tile_map)
         self._closed = self._walls + tuple(Occluder(bounds, 63) for bounds in doors)
         self._closed_barriers = tuple(
             tile_map.bounds_for_tile(tile) for tile in tile_map._find_tiles(tile_map.SLIDING_WALL)
         )
+        self._barrier_bounds: tuple[AABB, ...] = ()
+        self._barrier_casters: tuple[Occluder, ...] = ()
+        self._barrier_rows: list[int] = []
         self._controls = tuple(
             tile for marker in (
                 *tile_map.SWITCH_TILES, tile_map.DOOR, tile_map.SLIDING_WALL,
@@ -86,7 +95,8 @@ class PlayerVision:
         self._closed_rows = self._solid_rows(self._closed)
         self._visible = [0] * self._height
         self._seen = [0] * self._height
-        self._face_steps = round(self._wall_face_width * self._sx)
+        # Reveal the full wall footprint so the floor mask does not cut off a front billboard.
+        self._face_steps = round(tile_map.tile_size * self._sx)
         # Rows a feathered edge can reach from a changed sight or memory row.
         self._feather_reach = max(math.ceil(width * self._sx)
                                   for width in (self.MEMORY_FEATHER, self.VISIBLE_FEATHER))
@@ -97,8 +107,8 @@ class PlayerVision:
         self._buffer = (ctypes.c_ubyte * len(self._pixels)).from_buffer(self._pixels)
         self._fading: dict[tuple[int, int], int] = {}
         self._texture: pico2d.Image | None = None
-        # Rows of the pixel buffer not yet uploaded to the texture, as [first, last).
-        self._dirty_rows: tuple[int, int] | None = None
+        # Half-open (left, top, right, bottom) texture coordinates pending upload.
+        self._dirty_bounds: tuple[int, int, int, int] | None = None
 
     @staticmethod
     def _wall_casters(tile_map: TileMap) -> tuple[Occluder, ...]:
@@ -165,13 +175,17 @@ class PlayerVision:
     def _advance_fades(self, step: int) -> None:
         if not self._fading:
             return
-        rows = [row for row, _ in self._fading]
-        first, last = min(rows), max(rows) + 1
-        if self._dirty_rows is not None:
-            first, last = min(first, self._dirty_rows[0]), max(last, self._dirty_rows[1])
-        self._dirty_rows = first, last
+        top, bottom = self._height, 0
+        columns = 0
         # Apply the same fade to a run of alpha bytes in one slice operation.
         for (row, target), remaining in tuple(self._fading.items()):
+            columns |= remaining
+            if row < top:
+                top = row
+            if row >= bottom:
+                bottom = row + 1
+            table = self._fade_table(step, target)
+            row_start = row * self._width * 4 + 3
             pending = 0
             while remaining:
                 column = (remaining & -remaining).bit_length() - 1
@@ -179,9 +193,9 @@ class PlayerVision:
                 length = (shifted ^ (shifted + 1)).bit_length() - 1
                 run = ((1 << length) - 1) << column
                 remaining ^= run
-                start = (row * self._width + column) * 4 + 3
+                start = row_start + column * 4
                 region = slice(start, start + length * 4, 4)
-                alpha = self._pixels[region].translate(self._fade_table(step, target))
+                alpha = self._pixels[region].translate(table)
                 self._pixels[region] = alpha
                 if alpha.count(target) != length:
                     pending |= run
@@ -189,16 +203,25 @@ class PlayerVision:
                 self._fading[row, target] = pending
             else:
                 del self._fading[row, target]
+        left, right = (columns & -columns).bit_length() - 1, columns.bit_length()
+        if self._dirty_bounds is not None:
+            old_left, old_top, old_right, old_bottom = self._dirty_bounds
+            left, top = min(left, old_left), min(top, old_top)
+            right, bottom = max(right, old_right), max(bottom, old_bottom)
+        self._dirty_bounds = left, top, right, bottom
 
     def _update_mask(self, column: int, row: int, door_open: bool, barriers: tuple[AABB, ...]) -> None:
         x, y = (column + 0.5) / self._sx, self._world_height - (row + 0.5) / self._sy
         reach = self.RANGE
-        radius_x, radius_y = math.floor(reach * self._sx), math.floor(reach * self._sy)
+        radius_x, radius_y = self._radius_x, self._radius_y
         top, bottom = max(0, row - radius_y), min(self._height, row + radius_y + 1)
         start, stop = max(0, column - radius_x), min(self._width, column + radius_x + 1)
         blocked = [0] * (bottom - top)
-        moving = tuple(Occluder(bounds, 63) for bounds in barriers)
-        for caster in (self._walls if door_open else self._closed) + moving:
+        if barriers != self._barrier_bounds:
+            self._barrier_bounds = barriers
+            self._barrier_casters = tuple(Occluder(bounds, 63) for bounds in barriers)
+            self._barrier_rows = self._solid_rows(self._barrier_casters) if barriers else []
+        for caster in (self._walls if door_open else self._closed) + self._barrier_casters:
             left, right, lower, upper = caster.bounds
             dx, dy = max(0, left - x, x - right), max(0, lower - y, y - upper)
             if dx * dx + dy * dy <= reach * reach:
@@ -209,8 +232,7 @@ class PlayerVision:
 
         visible = [0] * self._height
         for sample_row in range(top, bottom):
-            dy = (sample_row - row) / self._sy
-            span = math.floor(math.sqrt(max(0, reach * reach - dy * dy)) * self._sx)
+            span = self._circle_spans[sample_row - row + radius_y]
             left, right = max(0, column - span), min(self._width - 1, column + span)
             if left <= right:
                 radius_bits = ((1 << (right - left + 1)) - 1) << left
@@ -221,8 +243,8 @@ class PlayerVision:
         steps = self._face_steps
         lower, upper = max(0, top - steps), min(self._height, bottom + steps)
         wall_rows = (self._wall_rows if door_open else self._closed_rows)[lower:upper]
-        if moving:
-            movable = self._solid_rows(moving)[lower:upper]
+        if self._barrier_rows:
+            movable = self._barrier_rows[lower:upper]
             wall_rows = [fixed | extra for fixed, extra in zip(wall_rows, movable)]
         window = visible[lower:upper]
         for _ in range(steps):
@@ -239,10 +261,17 @@ class PlayerVision:
             seen[sample_row] |= bits
         previous = self._sight_rows
         self._sight_rows = range(lower, upper)
+        old_visible = self._visible
         self._visible = visible
         if previous:
             lower, upper = min(lower, previous.start), max(upper, previous.stop)
-        self._update_shading(range(lower, upper))
+        # A moving sight radius can leave the same rows visible behind nearby walls.
+        while lower < upper and old_visible[lower] == visible[lower]:
+            lower += 1
+        while lower < upper and old_visible[upper - 1] == visible[upper - 1]:
+            upper -= 1
+        if lower < upper:
+            self._update_shading(range(lower, upper))
 
     @staticmethod
     def _inset(rows: list[int]) -> list[int]:
@@ -265,11 +294,18 @@ class PlayerVision:
         start, stop = max(0, first - reach), min(self._height, last + reach)
         offset = first - start
         # Contract each mask so the alpha ramp stays inside the revealed area.
-        layers = tuple(sorted(
+        bands = sorted(
             self._feather(self._seen[start:stop], self.MEMORY_FEATHER, self.MEMORY_ALPHA)
             + self._feather(self._visible[start:stop], self.VISIBLE_FEATHER, 0),
             key=lambda layer: -layer[0],
-        ))
+        )
+        layers: list[tuple[int, list[int]]] = []
+        for alpha, mask in bands:
+            if layers and alpha == layers[-1][0]:
+                # Rounding can give a memory band and a sight band the same opacity.
+                layers[-1] = alpha, [a | b for a, b in zip(layers[-1][1], mask)]
+            else:
+                layers.append((alpha, mask))
         if not self._shade_layers:
             self._shade_layers = tuple((alpha, [0] * self._height) for alpha, _ in layers)
         previous = self._shade_layers
@@ -281,19 +317,18 @@ class PlayerVision:
             if not changed:
                 continue
             unassigned = changed
-            targets: dict[int, int] = {}
             for alpha, mask in reversed(layers):
                 # The clearest layer wins where current sight overlaps memory.
                 affected = unassigned & mask[local]
                 unassigned ^= affected
-                targets[alpha] = targets.get(alpha, 0) | affected
-            for alpha, affected in targets.items():
                 key = row, alpha
-                pending = (self._fading.get(key, 0) & ~changed) | affected
-                if pending:
-                    self._fading[key] = pending
-                else:
-                    self._fading.pop(key, None)
+                current = self._fading.get(key, 0)
+                if affected or current & changed:
+                    pending = (current & ~changed) | affected
+                    if pending:
+                        self._fading[key] = pending
+                    else:
+                        del self._fading[key]
         for (_, stored), (_, mask) in zip(previous, layers):
             stored[first:last] = mask[offset:offset + last - first]
 
@@ -313,17 +348,15 @@ class PlayerVision:
         if self._texture is None:
             self._texture = make_light_texture(self._width, self._height, self._buffer,
                                                sdl.SDL_BLENDMODE_BLEND)
-        elif self._dirty_rows is not None:
-            # Upload only the rows a fade touched; the whole mask is several megabytes.
-            first, last = self._dirty_rows
+        elif self._dirty_bounds is not None:
+            left, top, right, bottom = self._dirty_bounds
             pitch = self._width * 4
-            rect = sdl.SDL_Rect(0, first, self._width, last - first)
-            pixels = ctypes.c_void_p(ctypes.addressof(self._buffer) + first * pitch)
+            rect = sdl.SDL_Rect(left, top, right - left, bottom - top)
+            pixels = ctypes.c_void_p(ctypes.addressof(self._buffer) + top * pitch + left * 4)
             if sdl.SDL_UpdateTexture(self._texture.texture, ctypes.byref(rect), pixels, pitch) != 0:
                 raise RuntimeError("Unable to update the player vision mask.")
-        self._dirty_rows = None
-        x, y = camera.world_to_screen(self._world_width / 2, self._world_height / 2)
-        self._texture.draw(x, y, self._world_width, self._world_height)
+        self._dirty_bounds = None
+        draw_world_texture(self._texture, camera, self._world_width, self._world_height)
 
     def draw_remembered_controls(self, camera: Camera) -> None:
         for tile in self._controls:
