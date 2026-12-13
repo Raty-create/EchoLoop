@@ -112,10 +112,13 @@ class GameFlowTests(unittest.TestCase):
     @patch.object(main.pico2d_backend, "audio_on", True)
     def test_title_volume_slider_clicks_drags_and_adjusts_the_effect_channels(self, mix_volume) -> None:
         self.addCleanup(main.load_stage, 1)
+        self.addCleanup(setattr, main, "effects_volume", main.effects_volume)
         main.title_screen = TitleScreen()
         menu = main.title_screen.menu
         self.assertTrue(self._click_title_button("설정"))
         self.assertEqual(menu.page, "settings")
+        self.assertTrue(self._click_title_button("사운드"))
+        self.assertEqual(menu.page, "sound")
         left, right, bottom, top = menu._slider(main.camera.viewport_width, main.camera.viewport_height)
         y = round((bottom + top) / 2)
         mid = round((left + right) / 2)
@@ -133,8 +136,8 @@ class GameFlowTests(unittest.TestCase):
         self.assertEqual(menu.effects_volume, 50)
         mix_volume.assert_called_with(-1, 64)
         self.assertTrue(self._click_title_button("뒤로"))
-        self.assertEqual(menu.page, "main")
-        self.assertTrue(self._click_title_button("설정"))
+        self.assertEqual(menu.page, "settings")
+        self.assertTrue(self._click_title_button("사운드"))
         self.assertEqual(menu.effects_volume, 50)
 
     @patch.object(main.pico2d_backend, "Mix_Volume")
@@ -146,6 +149,7 @@ class GameFlowTests(unittest.TestCase):
         main.title_screen = TitleScreen()
         menu = main.title_screen.menu
         self.assertTrue(self._click_title_button("설정"))
+        self.assertTrue(self._click_title_button("사운드"))
         width, height = main.camera.viewport_width, main.camera.viewport_height
         left, right, bottom, top = menu._slider(width, height, "music")
         effects_bottom, effects_top = menu._slider(width, height)[2:]
@@ -179,6 +183,36 @@ class GameFlowTests(unittest.TestCase):
         self.assertEqual(levels, [(0.5, 0.5), (0.0, 0.0), (1.0, 1.0)])
         self.assertTrue(self._click_title_button("뒤로"))
         self.assertEqual(menu.page, "main")
+
+    def test_settings_key_guide_shows_only_player_controls_on_title_and_pause(self) -> None:
+        self.addCleanup(main.load_stage, 1)
+        for paused in (False, True):
+            with self.subTest(paused=paused):
+                main.load_stage(1)
+                if paused:
+                    self._key(pico2d.SDLK_ESCAPE)
+                    menu = main.pause_menu
+                else:
+                    main.title_screen = TitleScreen()
+                    menu = main.title_screen.menu
+
+                self.assertTrue(self._click_title_button("설정"))
+                self.assertTrue(self._click_title_button("키 가이드"))
+                self.assertEqual(menu.page, "key_guide")
+                with patch.object(pico2d, "draw_rectangle"), patch.object(menu, "_draw_label") as draw_label:
+                    menu.draw(main.camera.viewport_width, main.camera.viewport_height)
+                labels = [drawn.args[0] for drawn in draw_label.call_args_list]
+                self.assertEqual(labels[0], "키 가이드")
+                self.assertEqual(labels[1:-1:2], ["↑ ↓ ← →", "Space", "Enter", "F", "R", "Esc"])
+                self.assertEqual(labels[-1], "뒤로")
+
+                self._key(pico2d.SDLK_ESCAPE)
+                self.assertEqual(menu.page, "settings")
+                self.assertTrue(self._click_title_button("키 가이드"))
+                self.assertTrue(self._click_title_button("뒤로"))
+                self.assertEqual(menu.page, "settings")
+                if paused:
+                    self.assertIs(main.pause_menu, menu)
 
     def test_title_hover_grows_and_shrinks_over_multiple_ticks(self) -> None:
         self.addCleanup(main.load_stage, 1)
@@ -333,11 +367,14 @@ class GameFlowTests(unittest.TestCase):
         menu = main.pause_menu
         self.assertTrue(self._click_title_button("설정"))
         self.assertEqual(menu.page, "settings")
+        self.assertTrue(self._click_title_button("사운드"))
         left, right, bottom, top = menu._slider(main.camera.viewport_width, main.camera.viewport_height)
         y = round((bottom + top) / 2)
         self._title_mouse(pico2d.SDL_MOUSEBUTTONDOWN, round((left + right) / 2), y)
         self._title_mouse(pico2d.SDL_MOUSEBUTTONUP, round((left + right) / 2), y)
         mix_volume.assert_called_with(-1, 64)
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertEqual(menu.page, "settings")
         self.assertTrue(self._click_title_button("화면 효과"))
         self.assertEqual(main.effects.level, 0.5)
         self._key(pico2d.SDLK_ESCAPE)
@@ -363,6 +400,7 @@ class GameFlowTests(unittest.TestCase):
         self._key(pico2d.SDLK_ESCAPE)
         menu = main.pause_menu
         self.assertTrue(self._click_title_button("설정"))
+        self.assertTrue(self._click_title_button("사운드"))
         left, right, bottom, top = menu._slider(
             main.camera.viewport_width, main.camera.viewport_height, "music"
         )
@@ -374,6 +412,8 @@ class GameFlowTests(unittest.TestCase):
         mix_volume_music.assert_called_with(16)
         self.assertEqual(main.music.track, "stage1")
 
+        self._key(pico2d.SDLK_ESCAPE)
+        self.assertEqual(menu.page, "settings")
         self._key(pico2d.SDLK_ESCAPE)
         self._key(pico2d.SDLK_ESCAPE)
         self.assertIsNone(main.pause_menu)

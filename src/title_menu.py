@@ -25,6 +25,18 @@ class TitleMenu:
     PRIMARY_LABELS = ("플레이", "아니오")
     # Main-page buttons that finish the menu with an action for the caller.
     ACTIONS = {"플레이": "play", "예": "quit"}
+    OPEN_PAGES = {"설정": "settings", "사운드": "sound", "키 가이드": "key_guide", "종료": "confirm_exit"}
+    PARENT_PAGE = {"settings": "main", "sound": "settings", "key_guide": "settings", "confirm_exit": "main"}
+    # Page heading and panel half-height.
+    SETTINGS_PAGES = {"settings": ("설정", 144), "sound": ("사운드", 130), "key_guide": ("키 가이드", 196)}
+    KEY_GUIDE = (
+        ("↑ ↓ ← →", "8방향 이동"),
+        ("Space", "발판 누르기"),
+        ("Enter", "기록 저장 및 분신 생성"),
+        ("F", "가까운 문서 읽기·닫기"),
+        ("R", "스테이지 다시 시작"),
+        ("Esc", "일시정지·계속하기"),
+    )
     # Settings sliders, top to bottom: attribute holding the percent, label and
     # the action returned to the caller when the value changes.
     SLIDERS = {
@@ -41,7 +53,9 @@ class TitleMenu:
         self._hovered: str | None = None
         self._pressed: str | None = None
         self._dragging: str | None = None
-        self._hover = dict.fromkeys((*self.MAIN_LABELS, "예", "아니오", "뒤로", "화면 효과"), 0.0)
+        self._hover = dict.fromkeys((
+            *self.MAIN_LABELS, "예", "아니오", "뒤로", "사운드", "키 가이드", "화면 효과",
+        ), 0.0)
         self._font = None
         self._labels: dict[str, pico2d.Image] = {}
 
@@ -52,12 +66,17 @@ class TitleMenu:
                 "예": centered_bounds(x - 67, y - 35, 55, 20),
                 "아니오": centered_bounds(x + 67, y - 35, 55, 20),
             }
+        if self.page == "main":
+            return self._main_buttons(width, height)
+        _, half_height = self.SETTINGS_PAGES[self.page]
+        buttons = {"뒤로": centered_bounds(x, y - half_height + 35, 55, 19)}
         if self.page == "settings":
-            return {
-                "화면 효과": centered_bounds(x, y - 48, 100, 19),
-                "뒤로": centered_bounds(x, y - 106, 55, 19),
-            }
-        return self._main_buttons(width, height)
+            buttons.update({
+                "사운드": centered_bounds(x, y + 52, 100, 19),
+                "키 가이드": centered_bounds(x, y + 4, 100, 19),
+                "화면 효과": centered_bounds(x, y - 53, 100, 19),
+            })
+        return buttons
 
     def _main_buttons(self, width: int, height: int) -> dict[str, AABB]:
         x = width / 2
@@ -70,7 +89,7 @@ class TitleMenu:
 
     @staticmethod
     def _slider(width: int, height: int, name: str = "effects") -> AABB:
-        offset = {"music": 52, "effects": 2}[name]
+        offset = {"music": 42, "effects": -15}[name]
         return centered_bounds(width / 2, height / 2 + offset, min(149, width / 2 - 38), 3)
 
     def _show_page(self, page: str, width: int, height: int) -> None:
@@ -90,7 +109,7 @@ class TitleMenu:
         if event.type == pico2d.SDL_KEYDOWN and event.key == pico2d.SDLK_ESCAPE:
             if self.page == "main":
                 return self._escape_main_page(width, height)
-            self._show_page("main", width, height)
+            self._show_page(self.PARENT_PAGE[self.page], width, height)
             return None
         if event.type not in (pico2d.SDL_MOUSEMOTION, pico2d.SDL_MOUSEBUTTONDOWN,
                               pico2d.SDL_MOUSEBUTTONUP):
@@ -101,7 +120,7 @@ class TitleMenu:
         moving = event.type == pico2d.SDL_MOUSEMOTION
         if not moving and event.button != pico2d.SDL_BUTTON_LEFT:
             return None
-        if self.page == "settings":
+        if self.page == "sound":
             x, y = self._pointer
             if event.type == pico2d.SDL_MOUSEBUTTONDOWN:
                 for name in self.SLIDERS:
@@ -134,7 +153,7 @@ class TitleMenu:
         if clicked == "화면 효과":
             self.effects_level = EffectLevel.next(self.effects_level)
             return "effects"
-        page = {"설정": "settings", "종료": "confirm_exit", "아니오": "main", "뒤로": "main"}.get(clicked)
+        page = self.PARENT_PAGE[self.page] if clicked in ("아니오", "뒤로") else self.OPEN_PAGES.get(clicked)
         if page is not None:
             self._show_page(page, width, height)
         return None
@@ -159,12 +178,29 @@ class TitleMenu:
                 self._box(centered_bounds(x, y, half_width, 78), self.PANEL, self.BORDER)
                 self._draw_label(self.QUIT_PROMPT, x, y + 29, 1.12)
             else:
-                self._box(centered_bounds(x, y, half_width, 148), self.PANEL, self.BORDER)
-                self._draw_label("설정", x, y + 116, 1.25)
-                for name in self.SLIDERS:
-                    self._draw_slider(width, height, name)
+                title, half_height = self.SETTINGS_PAGES[self.page]
+                if self.page == "key_guide":
+                    half_width = min(224, x - 12)
+                self._box(centered_bounds(x, y, half_width, half_height), self.PANEL, self.BORDER)
+                self._draw_label(title, x, y + half_height - 30, 1.25)
+                if self.page == "sound":
+                    for name in self.SLIDERS:
+                        self._draw_slider(width, height, name)
+                elif self.page == "key_guide":
+                    self._draw_key_guide(x - half_width + 21, x + half_width - 21, y + 112)
         for label, bounds in self._buttons(width, height).items():
             self._draw_button(label, bounds)
+
+    def _draw_key_guide(self, left: float, right: float, top: float) -> None:
+        key_width = min(112, (right - left) / 3)
+        text_left = left + key_width + 20
+        for index, (key, description) in enumerate(self.KEY_GUIDE):
+            y = top - 42 * index
+            pico2d.draw_rectangle(left, y - 17, right, y + 17, *self.BUTTON, filled=True)
+            pico2d.draw_rectangle(left, y - 15, left + key_width, y + 15, *self.ACTIVE_BUTTON, filled=True)
+            pico2d.draw_rectangle(left, y - 15, left + key_width, y + 15, *self.ACCENT)
+            self._draw_label(key, left + key_width / 2, y, 0.9, max_width=key_width - 10)
+            self._draw_label(description, text_left, y, 0.92, align_left=True, max_width=right - text_left - 8)
 
     def _draw_slider(self, width: int, height: int, name: str) -> None:
         left, right, bottom, top = self._slider(width, height, name)
@@ -202,7 +238,10 @@ class TitleMenu:
         pico2d.draw_rectangle(left, bottom, right, top, *fill, filled=True)
         pico2d.draw_rectangle(left, bottom, right, top, *border)
 
-    def _draw_label(self, label: str, x: float, y: float, scale: float = 1) -> None:
+    def _draw_label(
+        self, label: str, x: float, y: float, scale: float = 1, *,
+        align_left: bool = False, max_width: float | None = None,
+    ) -> None:
         if label not in self._labels:
             if self._font is None:
                 font_dir = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
@@ -224,7 +263,10 @@ class TitleMenu:
                 return
             self._labels[label] = pico2d.Image(texture)
         image = self._labels[label]
-        image.draw(x, y, image.w * scale, image.h * scale)
+        if max_width is not None:
+            scale = min(scale, max_width / image.w)
+        draw_width = image.w * scale
+        image.draw(x + draw_width / 2 if align_left else x, y, draw_width, image.h * scale)
 
     def close(self) -> None:
         self._labels.clear()
